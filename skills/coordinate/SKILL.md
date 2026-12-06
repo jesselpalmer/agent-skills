@@ -26,39 +26,29 @@ Default to **one coordinator plus up to five simultaneous subagents**. The coord
 Allocate slots dynamically. Five independent workers can start when nothing needs review. As changes finish, shift capacity to fixes and reviews, for example three workers and two reviewers. Prioritize clearing a review queue before opening more branches. Reduce concurrency when tests contend for resources or changes overlap. Release finished agents and refill without waiting for a whole batch. Overlap unrelated work with CI waits. Isolate shared resources such as ports and test databases. Serialize conflicting edits and start dependent work once its prerequisite lands, unless the user requests stacked changes.
 
 1. For **each item**, create a unique local branch and a separate Git worktree from the fetched target. Follow project and host conventions for naming, placement, and attaching worktrees. Keep the same branch and worktree through fixes for that item. Never give two writers the same checkout.
-2. Spawn a new worker with the absolute worktree path, branch, scope, acceptance criteria, and relevant project instructions. Require it to verify its location, work only there, add appropriate tests, run local checks, and commit only its own changes. Have it return the commit, checks, and gaps. Forbid delegation, remote writes, and cleanup by workers and reviewers.
+2. Spawn a new worker with the absolute worktree path, branch, scope, acceptance criteria, and relevant project instructions. Pass applicable restrictions from the user and calling skill to every worker, fixer, and reviewer. Require the worker to verify its location, work only there, add appropriate tests, run local checks, and commit only its own changes. Have it return the commit, checks, and gaps. Forbid delegation, remote writes, and cleanup by workers and reviewers.
 3. Inspect the full proposed diff, status, and local evidence. Use the repository's CI definitions to run applicable checks locally, including integration or visual checks where the change warrants them. Resolve failures and material verification gaps. Keep the candidate fixed during review.
 
-## Choose independent review perspectives
+## Require clean independent reviews
 
-Choose the required reviews from the actual diff and consequences of failure before dispatch. Every change gets a **general reviewer** who checks the whole change against the requirements, traces affected callers, and challenges correctness, edge cases, maintainability, and regression coverage. One reviewer usually suffices for a small, low-risk change.
+Choose the required perspectives before dispatch. Always include a general reviewer of the entire diff, requirements, callers, edge cases, maintainability, and regression coverage. One is enough for small low-risk edits. Add a specialist for meaningful behavior changes or elevated risk. Add a third for a distinct risk. Honor any specific review questions supplied by the user or calling skill.
 
-For meaningful behavior changes or elevated risk, add a **second reviewer** with a distinct question. Use a third when another independent failure mode warrants it. Select only relevant perspectives.
-
-| Change | What a specialist should investigate |
+| Change | Useful specialist question |
 | --- | --- |
-| MVP feature or API | Walk an actual user journey, including invalid input, interrupted flows, retries, and compatibility with existing clients. |
-| Redesign | Check the rendered result across screen sizes, keyboard and focus behavior, accessibility, and loading, empty, and error states. |
-| Auth or sensitive data | Trace authorization across users and tenants, input boundaries, and disclosure through logs or responses. |
-| Database or background jobs | Check data integrity, concurrency, duplicate execution, migration compatibility, and recovery after partial failure. |
-| Dependency upgrade | Check breaking changes against call sites, transitive and lockfile changes, supported runtimes, and clean install or build evidence. |
-| Performance-sensitive code | Check representative workloads, query counts, resource use, and evidence for claimed improvements. |
+| Feature or API | What happens on invalid input, interruption, retries, or older clients? |
+| Redesign | Can users complete the flow by keyboard and on small screens, including error states? |
+| Permissions | Can one user or tenant access another's data? |
+| Storage or jobs | Can retries, concurrent writes, or a partial migration corrupt data? |
+| Dependencies | Are the changed sources trustworthy and all affected consumers compatible? |
+| Performance | What happens to query counts, memory, and latency under a representative workload? |
 
-Prefer concrete checks from different perspectives over duplicating the same review. For example, pair a correctness review of a checkout redesign with a keyboard and mobile walkthrough. Run reviewers independently in parallel on the same frozen candidate when slots and resources allow. Otherwise run them sequentially. Keep required perspectives even when slots are scarce.
+Use the installed `$panel` protocol or sibling `../panel/SKILL.md` when available. Run it directly as the coordinator with the chosen perspectives inside the existing slot limit. Pass the exact base and head and all applicable constraints. Its verdict supplies this review step once. Do not add a second panel or delegate coordination. Only the coordinator acts on the result.
 
-## Require clean local reviews every time
+If `$panel` is absent, apply the same essentials yourself. Spawn a fresh read-only subagent per perspective on every pass, with no inherited conversation (`fork_turns="none"` or equivalent). Provide the original requirements, neutral acceptance criteria, applicable instructions, worktree, exact commits, and question. Withhold implementation notes, prior reviews, and conclusions. Require full merge-base diff inspection, relevant callers and tests, evidence and locations, material gaps, reviewed commits, and CLEAN, FINDINGS, or BLOCKED. Forbid edits, external actions, and further delegation. Stagger reviewers if necessary. Keep the work frozen until all perspectives finish.
 
-**No push or PR until local checks pass, every finding is resolved, and the latest verdict for every required perspective is CLEAN on the same candidate.** This also applies to later pushes to an open PR. Batch fixes locally to limit CI runs.
+**Before local completion, any push, PR creation, or merge, require passing checks, resolution of every finding, and an explicit current CLEAN from every required perspective on the same candidate.** A missing, incomplete, or unavailable review blocks the item. Continue independent work.
 
-Spawn a brand-new read-only agent for each perspective on every pass, with no inherited conversation (`fork_turns="none"` when available, or equivalent isolation). Never resume a reviewer. Give only the original requirements, neutral acceptance criteria, assigned perspective, applicable instructions, worktree path, and exact base and head commits. Exclude worker summaries, prior findings, other verdicts, and your own conclusions. Keep review notes outside the checkout. If independent review is unavailable, hold that item and explain why.
-
-Use a brief like this, filling in the details directly.
-
-> Independently review the proposed change in [worktree] against [requirements]. Your focus is [specific question]. Read the applicable repo instructions. Verify HEAD is [head] and inspect the full merge-base diff from [base] to [head], relevant callers, and tests. Investigate your question in depth and flag concrete issues anywhere in the change. Report what you checked, material gaps, and each issue with location, impact, and reproduction or evidence. Return the reviewed commits and FINDINGS, BLOCKED, or CLEAN. Use CLEAN only after completing the assigned review with zero issues. Do not edit, publish, delegate, or consult other agents or review history.
-
-Collect all verdicts before changing the candidate. Combine duplicate findings and resolve disagreements with evidence. One outstanding finding blocks the item even if every other reviewer approves. Track each finding until fixed or disproved. An omitted earlier finding remains open until accounted for. Never cycle through reviewers to obtain a favorable answer.
-
-Send necessary fixes to a fresh fixer, rerun affected checks, and repeat **all required perspectives with new agents on the full revised change**. Add perspectives if new risks emerge. If a finding was disproved without edits, require a fresh clean pass for that perspective. An incomplete review, disputed unresolved issue, or stalled fix blocks that item. Continue independent work.
+Track findings across passes. Resolve disagreements with evidence. An omitted finding remains open. If disproved without edits, get a fresh clean pass for that perspective. Send necessary fixes to a fresh fixer, batch them locally to limit CI cost, rerun affected checks, and repeat all required perspectives on the full revised change with new reviewers. Never seek new verdicts merely to obtain approval.
 
 ## Publish independently and merge in order
 
