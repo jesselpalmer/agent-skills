@@ -141,6 +141,17 @@ class InstallerTests(unittest.TestCase):
         self.cli("panel")
         self.assertEqual((actual / "panel").resolve(), self.repo / "skills/panel")
 
+    def test_equivalent_spelling_on_case_insensitive_filesystem(self):
+        alternate = self.repo.with_name(self.repo.name.upper())
+        if not alternate.exists() or not alternate.samefile(self.repo):
+            self.skipTest("Case-sensitive filesystem")
+        self.dest.mkdir(parents=True)
+        existing = self.dest / "ship"
+        existing.symlink_to(alternate / "skills/ship")
+        self.assertIn("Already linked", self.cli("ship"))
+        self.assertEqual(os.readlink(existing), str(alternate / "skills/ship"))
+        self.assertTrue((self.dest / "panel").samefile(self.repo / "skills/panel"))
+
     def test_late_conflict_cannot_overwrite_or_nest(self):
         original = Path.symlink_to
 
