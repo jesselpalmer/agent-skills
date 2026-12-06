@@ -1,29 +1,66 @@
-# Agent skills
+# Agent skills for Codex
 
-Reusable skills for software development in Codex. Each skill lives in its own folder under [`skills/`](skills/).
+Choose the skill that matches your goal. Each command works directly in a project chat. The installer includes the other skills it needs.
 
-| Skill | When to use it | What happens |
+| Start with | Example | Also installs |
 | --- | --- | --- |
-| [`$ship`](skills/ship/SKILL.md) · Ship One Task | You know the exact change you want. | Codex implements it, gets independent reviews, handles at most one PR, and stops. |
-| [`$coordinate`](skills/coordinate/SKILL.md) · Project Coordinator | You have a broader goal or several issues. | Codex splits the work into independent changes and keeps them moving in parallel. |
-| [`$deps`](skills/deps/SKILL.md) · Dependency Maintenance | You want to investigate or fix dependency issues. | Codex checks package warnings, advisories, and Dependabot PRs. Repairs use `$coordinate`. |
-| [`$panel`](skills/panel/SKILL.md) · Independent Review Panel | You want a second opinion on code, a plan, a design, or a skill. | Fresh reviewers examine the same version independently. You get one read-only report with evidence and a verdict. |
+| [`$panel`](skills/panel/SKILL.md) | `$panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
+| [`$ship`](skills/ship/SKILL.md) | `$ship Fix issue #42 and leave the PR open.` | `panel` |
+| [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish the onboarding redesign. Local only, up to two changes.` | `ship`, `panel` |
+| [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `coordinate`, `ship`, `panel` |
 
-> **`$ship`, `$coordinate`, and `$deps` can push branches, open and merge pull requests, and clean up merged branches and worktrees.** Add `local only` to keep repairs local. Repository permissions and branch protections still apply. Standalone `$panel` is read-only.
+> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, and bare `$deps`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
 
-### Try it
+## Install
 
-Open a project in Codex and pick a skill and stopping point.
+On macOS or Linux, use Python 3.9 or later. The installer uses only the standard library and links folders into `~/.agents/skills`. Clone into a location you plan to keep.
 
-| Stop after | One task | Broader goal |
-| --- | --- | --- |
-| Local review | `$ship Fix the checkout focus trap. Local only.` | `$coordinate Improve keyboard navigation. Local only, up to two changes.` |
-| Opening PRs | `$ship Fix issue #42. Leave the PR open.` | `$coordinate Update dependencies. Leave PRs open for my review.` |
-| Merging eligible PRs | `$ship Preserve the cart after a failed payment.` | `$coordinate Finish the onboarding redesign using the design spec.` |
+```sh
+git clone https://github.com/jesselpalmer/agent-skills.git
+cd agent-skills
+python3 install.py
+```
+
+Omit skill names to install all four. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs both Ship One Task and Independent Review Panel. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+
+It checks the entire selection for missing files and conflicting destinations before adding links. Matching links are reused. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
+
+Restart Codex if a new skill does not appear. See the [Codex skills guide](https://learn.chatgpt.com/docs/build-skills) for discovery locations. Reviews need independent subagents, implementation needs Git worktrees, and publishing requires suitable repository access.
+
+### Updating an earlier installation
+
+- **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with your chosen names. Existing links pick up edits immediately. Rerunning adds any newly required links.
+- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills directory. Refresh them together. Check for project-local copies with the same names.
+- **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Current delivery workflows pause before implementation if a required sibling is missing or incompatible. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
+
+## How the skills work together
+
+```text
+$deps          Finds and verifies dependency problems
+  $coordinate  Schedules independent items
+    $ship      Delivers one change through its requested stopping point
+      $panel   Reviews the exact candidate and returns a verdict
+```
+
+The same lead follows the linked instructions. Each step returns to its caller. Entering another skill never expands permissions, resets the stopping point, or starts another management layer.
+
+### Independent reviews
+
+Try `$panel Review this PR`, `$panel Review my uncommitted changes`, or `$panel Review this plan`. A direct panel defaults to three perspectives. It reports evidence, disagreements, and a verdict of **CLEAN**, **FINDINGS**, or **BLOCKED**. It posts nothing to GitHub.
+
+During delivery, a small low-risk change gets one reviewer. Higher risks get additional perspectives. Each reviewer starts fresh without implementation discussion or previous verdicts. The lead tracks unresolved issues across passes. A revised candidate gets fresh reviews from all required perspectives.
+
+### One change or a queue
+
+With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI.
+
+Both use the same per-item checks. Local verification and independent reviews must pass before publication. Repository permissions, protections, and required approvals still apply.
+
+**CI billing exception.** The default allows an eligible merge when provider evidence shows cost alone prevented checks, equivalent local checks passed, and repository rules permit merging. Add `require green CI` to disable this exception. Use repository protections for rules that need enforcement.
 
 ### Dependency maintenance
 
-Start with `$deps audit only` for a report. **Bare `$deps` requests fixes, independent local review, publication, eligible merges, and cleanup.** It covers vulnerabilities, broken dependency resolution, and actionable install warnings. It can reuse suitable Dependabot PRs after checking the exact revision.
+Start with `$deps audit only` for a prioritized report. Bare `$deps` requests repairs through eligible merges. It covers vulnerabilities, broken dependency resolution, and actionable install warnings. It can reuse suitable Dependabot PRs after checking the exact revision. After a merge it checks the target and reports outstanding risks.
 
 | Prompt | Scope |
 | --- | --- |
@@ -31,54 +68,11 @@ Start with `$deps audit only` for a report. **Bare `$deps` requests fixes, indep
 | `$deps include routine updates, leave PRs open` | Include compatible upgrades and stop before merging. |
 | `$deps include major upgrades` | Also consider optional breaking migrations. Continue through eligible merges. |
 
-Audits work independently. For repairs, install `$coordinate` too or keep its folder alongside `deps`. If it is missing, the run stops after the audit.
+## Development and feedback
 
-### Independent review
+Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Use the [workflow scenarios](tests/workflows.md) to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
-Try `$panel Review this PR`, `$panel Review my uncommitted changes`, or `$panel Review this design for usability, accessibility, and implementation risk`. Provide the target when it is not already clear from the chat.
-
-On its own, `$panel` defaults to three fresh reviewers with distinct questions. They can work in parallel or take turns. The lead checks the evidence, preserves unresolved disagreements, and reports **CLEAN**, **FINDINGS**, or **BLOCKED**. It leaves the target unchanged and posts nothing to GitHub.
-
-### How delivery uses reviews
-
-With `$ship`, the main agent implements the task and delegates review. With `$coordinate`, one coordinator manages up to five simultaneous subagents, subject to session limits. Workers and reviewers share those slots. You can ask for fewer.
-
-When available, `$panel` supplies the review step in `$ship` and `$coordinate`. Dependency repairs use that same step through `$coordinate`. A small low-risk edit gets one reviewer. Higher risks call for additional perspectives. Reviewers see the requirements and code without the implementation conversation or previous verdicts. For example, one reviewer can trace checkout logic while another tests keyboard navigation and a third checks access to receipts.
-
-Delivery skills keep fixes local until checks pass, every finding is accounted for, and all required reviewers report a clean result on the same change. A revised commit gets fresh reviews. If the session cannot provide an independent reviewer, that item waits.
-
-**CI billing exception.** The workflow permits a merge when provider evidence shows that cost alone prevented checks from running, equivalent checks passed locally, and repository rules permit it. You can require green CI in your prompt. The skill is a set of instructions. Use repository protections for rules that need enforcement.
-
-## Install skills
-
-Use a Codex environment with independent subagents for reviews and Git worktrees for implementation. Publishing also requires authenticated access to the repository host. You can install `$panel` alone. The delivery skills retain their independent review instructions when it is absent.
-
-For a new installation on macOS or Linux, clone the repository into a directory you plan to keep.
-
-```sh
-git clone https://github.com/jesselpalmer/agent-skills.git
-cd agent-skills
-```
-
-From the repository root, link the skills into your personal Codex skills directory. To install just one, keep only its name on the `for` line. Changes in this checkout will apply to the linked skills.
-
-```sh
-mkdir -p "$HOME/.agents/skills"
-for skill in ship coordinate deps panel; do
-  target="$HOME/.agents/skills/$skill"
-  if [ -e "$target" ] || [ -L "$target" ]; then
-    echo "Keeping the existing installation at $target."
-  else
-    ln -s "$PWD/skills/$skill" "$target"
-  fi
-done
-```
-
-You can also copy selected skill folders into your personal skills directory. Restart Codex if a skill does not appear. See the [Codex skills guide](https://learn.chatgpt.com/docs/build-skills) for installation locations.
-
-## Feedback
-
-For a bug report, include the prompt, what you expected, what happened, and any relevant Codex or repository constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
+For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
 
 ## License
 
