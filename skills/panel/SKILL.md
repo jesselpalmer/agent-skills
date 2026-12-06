@@ -35,7 +35,7 @@ Adapt questions to the actual risks. If a requested perspective is unavailable, 
 
 ## Collect independent evidence
 
-Spawn a new read-only subagent for each perspective on **every pass**. Use no inherited conversation (`fork_turns="none"` or equivalent isolation). Never reuse reviewers. Count them within the caller's existing pool, including other active agents. For standalone reviews default to at most five simultaneous helpers, excluding the lead. Honor lower user and runtime limits. Schedule in waves when needed. When resuming the identical pinned candidate, preserve completed current verdicts. Retry only missing, interrupted, or disproved perspectives and cover any added requirements.
+Spawn a new read-only subagent for each perspective on **every pass**. Use no inherited conversation (`fork_turns="none"` or equivalent isolation). Never reuse reviewers. Count them within the caller's existing pool, including other active agents. For standalone reviews default to at most five simultaneous helpers, excluding the lead. Honor lower user and runtime limits. Schedule in waves when needed. When resuming the identical pinned candidate, preserve completed current verdicts. Use a fresh reviewer for missing or interrupted work, for a blocked perspective once its blocker clears, or after a finding is disproved. Cover any added requirements.
 
 Give each reviewer only the same target and version, neutral original requirements, applicable instructions and safety limits, relevant source material, and their assigned question. Withhold implementation summaries, suspected bugs, earlier findings, peer verdicts, and your preferred conclusion. Keep notes outside the target. If the necessary evidence contains prior discussion, identify that limitation.
 

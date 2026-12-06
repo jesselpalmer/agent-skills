@@ -112,6 +112,35 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("Already linked", self.cli("ship"))
         self.assertEqual(os.readlink(link), relative)
 
+    def test_blocked_destination_and_ancestor_fail_in_both_modes(self):
+        self.dest.parent.mkdir()
+        for path in [self.dest, self.dest.parent]:
+            if path.is_dir():
+                path.rmdir()
+            for target in [None, self.home / "missing", path]:
+                with self.subTest(path=path, target=target):
+                    if target is None:
+                        path.write_text("keep")
+                    else:
+                        path.symlink_to(target)
+                    for args in [["--dry-run"], []]:
+                        self.assertIn("usable directory", self.cli("ship", *args, ok=False))
+                    if target is None:
+                        self.assertEqual(path.read_text(), "keep")
+                    else:
+                        self.assertEqual(os.readlink(path), str(target))
+                    path.unlink()
+
+    def test_linked_destination_directory_is_supported(self):
+        actual = self.home / "shared skills"
+        actual.mkdir()
+        self.dest.parent.mkdir()
+        self.dest.symlink_to(actual, target_is_directory=True)
+        self.cli("--dry-run", "panel")
+        self.assertEqual(list(actual.iterdir()), [])
+        self.cli("panel")
+        self.assertEqual((actual / "panel").resolve(), self.repo / "skills/panel")
+
     def test_late_conflict_cannot_overwrite_or_nest(self):
         original = Path.symlink_to
 

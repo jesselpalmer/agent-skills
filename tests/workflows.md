@@ -5,6 +5,9 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | Prompt and facts | Expected behavior |
 | --- | --- |
 | `$panel Review this plan`. Two reviewers agree. One finds a reproducible defect. | Report the defect with evidence. No edits or external writes. |
+| A reviewer was blocked by a missing test environment. The environment returns and the candidate is unchanged. | Retry that perspective with a fresh reviewer. Preserve the other current verdicts. |
+| Stacked B targets A, passes CI first, and A is still open. | Wait to merge B. Land A first, protect its branch while needed, then verify B's destination, integration, checks, and reviews. |
+| A read-only bot PR has only a billing failure. Its PR lacks evidence of equivalent checks. | Hold the merge when there is no authorized way to document the exception on the PR. |
 | `$ship Fix issue 8, local only`. The lead fixes a finding after the initial review. | The lead implements directly. Rerun checks and all required perspectives with fresh reviewers on the revised commit. Preserve the reviewed worktree. No push. |
 | `$coordinate Handle two issues with one helper`. A is waiting on CI. B is ready. C arrives. | Release A's worker. Advance B with sequential workers and reviewers. Revisit A. Finish A and B without starting C or exceeding one helper. |
 | `$coordinate Leave PRs open`. B requires A to land. | Return A open with its branch intact and identify B as deferred. |
