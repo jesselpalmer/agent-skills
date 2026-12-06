@@ -1,0 +1,4 @@
+interface:
+  display_name: "Dependency Maintenance"
+  short_description: "Audit dependencies or fix, review, and merge updates"
+  default_prompt: "Run $deps to fix dependency issues, independently review changes locally, publish and merge eligible PRs, and clean up merged work."

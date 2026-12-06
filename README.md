@@ -6,12 +6,13 @@ Reusable skills for software development in Codex. Each skill lives in its own f
 | --- | --- | --- |
 | [`$ship`](skills/ship/SKILL.md) · Ship One Task | You know the exact change you want. | Codex implements it, gets independent reviews, handles at most one PR, and stops. |
 | [`$coordinate`](skills/coordinate/SKILL.md) · Project Coordinator | You have a broader goal or several issues. | Codex splits the work into independent changes and keeps them moving in parallel. |
+| [`$deps`](skills/deps/SKILL.md) · Dependency Maintenance | You want to investigate or fix dependency issues. | Codex checks package warnings, advisories, and Dependabot PRs. Repairs use `$coordinate`. |
 
 > **An unrestricted run can push branches, open and merge pull requests, and clean up merged branches and worktrees.** Start with `local only` to inspect the results before publishing anything. Repository permissions and branch protections still apply.
 
 ### Try it
 
-Open a project in Codex and pick a skill and stopping point. Either skill can stop locally, leave PRs open, or continue through merge.
+Open a project in Codex and pick a skill and stopping point.
 
 | Stop after | One task | Broader goal |
 | --- | --- | --- |
@@ -19,17 +20,29 @@ Open a project in Codex and pick a skill and stopping point. Either skill can st
 | Opening PRs | `$ship Fix issue #42. Leave the PR open.` | `$coordinate Update dependencies. Leave PRs open for my review.` |
 | Merging eligible PRs | `$ship Preserve the cart after a failed payment.` | `$coordinate Finish the onboarding redesign using the design spec.` |
 
+### Dependency maintenance
+
+Start with `$deps audit only` for a report. **Bare `$deps` requests fixes, independent local review, publication, eligible merges, and cleanup.** It covers vulnerabilities, broken dependency resolution, and actionable install warnings. It can reuse suitable Dependabot PRs after checking the exact revision.
+
+| Prompt | Scope |
+| --- | --- |
+| `$deps security only, local only` | Prepare and review security fixes without remote changes. |
+| `$deps include routine updates, leave PRs open` | Include compatible upgrades and stop before merging. |
+| `$deps include major upgrades` | Also consider optional breaking migrations. Continue through eligible merges. |
+
+Audits work independently. For repairs, install `$coordinate` too or keep its folder alongside `deps`. If it is missing, the run stops after the audit.
+
 ### How review works
 
 With `$ship`, the main agent implements the task and delegates review. With `$coordinate`, one coordinator manages up to five simultaneous subagents, subject to session limits. Workers and reviewers share those slots. You can ask for fewer.
 
 Every change gets a fresh reviewer who sees the requirements and code without the implementation conversation or previous verdicts. Higher-risk changes get additional perspectives. For example, one reviewer can trace checkout logic while another tests keyboard navigation and a third checks access to receipts.
 
-Both skills keep fixes local until checks pass, every finding is accounted for, and all required reviewers report a clean result on the same change. A revised commit gets fresh reviews. If the session cannot provide an independent reviewer, that item waits.
+Delivery skills keep fixes local until checks pass, every finding is accounted for, and all required reviewers report a clean result on the same change. A revised commit gets fresh reviews. If the session cannot provide an independent reviewer, that item waits.
 
 **CI billing exception.** The workflow permits a merge when provider evidence shows that cost alone prevented checks from running, equivalent checks passed locally, and repository rules permit it. You can require green CI in your prompt. The skill is a set of instructions. Use repository protections for rules that need enforcement.
 
-## Install either or both skills
+## Install skills
 
 Use a Codex environment with Git worktrees and independent subagents. Publishing also requires authenticated access to the repository host.
 
@@ -44,7 +57,7 @@ From the repository root, link the skills into your personal Codex skills direct
 
 ```sh
 mkdir -p "$HOME/.agents/skills"
-for skill in ship coordinate; do
+for skill in ship coordinate deps; do
   target="$HOME/.agents/skills/$skill"
   if [ -e "$target" ] || [ -L "$target" ]; then
     echo "Keeping the existing installation at $target."
@@ -54,7 +67,7 @@ for skill in ship coordinate; do
 done
 ```
 
-You can also copy either skill folder into your personal skills directory. Each works independently. Restart Codex if a skill does not appear. See the [Codex skills guide](https://learn.chatgpt.com/docs/build-skills) for installation locations.
+You can also copy selected skill folders into your personal skills directory. Restart Codex if a skill does not appear. See the [Codex skills guide](https://learn.chatgpt.com/docs/build-skills) for installation locations.
 
 ## Feedback
 
