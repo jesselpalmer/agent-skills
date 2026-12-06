@@ -66,7 +66,7 @@ def install(selected, destination, dry_run=False):
             raise ValueError(f"Incompatible workflow version in {source}. Use one complete release.")
         version = current
         link = destination / name
-        if link.is_symlink() and link.resolve(strict=False) == source and link.is_dir():
+        if link.is_symlink() and link.is_dir() and link.samefile(source):
             print(f"Already linked  {link}")
         elif link.is_symlink() or link.exists():
             raise ValueError(
