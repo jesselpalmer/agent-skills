@@ -7,8 +7,9 @@ Reusable skills for software development in Codex. Each skill lives in its own f
 | [`$ship`](skills/ship/SKILL.md) · Ship One Task | You know the exact change you want. | Codex implements it, gets independent reviews, handles at most one PR, and stops. |
 | [`$coordinate`](skills/coordinate/SKILL.md) · Project Coordinator | You have a broader goal or several issues. | Codex splits the work into independent changes and keeps them moving in parallel. |
 | [`$deps`](skills/deps/SKILL.md) · Dependency Maintenance | You want to investigate or fix dependency issues. | Codex checks package warnings, advisories, and Dependabot PRs. Repairs use `$coordinate`. |
+| [`$panel`](skills/panel/SKILL.md) · Independent Review Panel | You want a second opinion on code, a plan, a design, or a skill. | Fresh reviewers examine the same version independently. You get one read-only report with evidence and a verdict. |
 
-> **An unrestricted run can push branches, open and merge pull requests, and clean up merged branches and worktrees.** Start with `local only` to inspect the results before publishing anything. Repository permissions and branch protections still apply.
+> **`$ship`, `$coordinate`, and `$deps` can push branches, open and merge pull requests, and clean up merged branches and worktrees.** Add `local only` to keep repairs local. Repository permissions and branch protections still apply. Standalone `$panel` is read-only.
 
 ### Try it
 
@@ -32,11 +33,17 @@ Start with `$deps audit only` for a report. **Bare `$deps` requests fixes, indep
 
 Audits work independently. For repairs, install `$coordinate` too or keep its folder alongside `deps`. If it is missing, the run stops after the audit.
 
-### How review works
+### Independent review
+
+Try `$panel Review this PR`, `$panel Review my uncommitted changes`, or `$panel Review this design for usability, accessibility, and implementation risk`. Provide the target when it is not already clear from the chat.
+
+On its own, `$panel` defaults to three fresh reviewers with distinct questions. They can work in parallel or take turns. The lead checks the evidence, preserves unresolved disagreements, and reports **CLEAN**, **FINDINGS**, or **BLOCKED**. It leaves the target unchanged and posts nothing to GitHub.
+
+### How delivery uses reviews
 
 With `$ship`, the main agent implements the task and delegates review. With `$coordinate`, one coordinator manages up to five simultaneous subagents, subject to session limits. Workers and reviewers share those slots. You can ask for fewer.
 
-Every change gets a fresh reviewer who sees the requirements and code without the implementation conversation or previous verdicts. Higher-risk changes get additional perspectives. For example, one reviewer can trace checkout logic while another tests keyboard navigation and a third checks access to receipts.
+When available, `$panel` supplies the review step in `$ship` and `$coordinate`. Dependency repairs use that same step through `$coordinate`. A small low-risk edit gets one reviewer. Higher risks call for additional perspectives. Reviewers see the requirements and code without the implementation conversation or previous verdicts. For example, one reviewer can trace checkout logic while another tests keyboard navigation and a third checks access to receipts.
 
 Delivery skills keep fixes local until checks pass, every finding is accounted for, and all required reviewers report a clean result on the same change. A revised commit gets fresh reviews. If the session cannot provide an independent reviewer, that item waits.
 
@@ -44,7 +51,7 @@ Delivery skills keep fixes local until checks pass, every finding is accounted f
 
 ## Install skills
 
-Use a Codex environment with Git worktrees and independent subagents. Publishing also requires authenticated access to the repository host.
+Use a Codex environment with independent subagents for reviews and Git worktrees for implementation. Publishing also requires authenticated access to the repository host. You can install `$panel` alone. The delivery skills retain their independent review instructions when it is absent.
 
 For a new installation on macOS or Linux, clone the repository into a directory you plan to keep.
 
@@ -57,7 +64,7 @@ From the repository root, link the skills into your personal Codex skills direct
 
 ```sh
 mkdir -p "$HOME/.agents/skills"
-for skill in ship coordinate deps; do
+for skill in ship coordinate deps panel; do
   target="$HOME/.agents/skills/$skill"
   if [ -e "$target" ] || [ -L "$target" ]; then
     echo "Keeping the existing installation at $target."

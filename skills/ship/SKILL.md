@@ -27,19 +27,15 @@ When selected implicitly, use only the stages the user requested. Questions and 
 
 ## Review locally before every push
 
-Freeze the candidate. Spawn a **new independent read-only subagent for each perspective on every pass**. Use `fork_turns="none"` or equivalent isolation. Never reuse a reviewer. Keep prior findings outside the checkout. Give each reviewer only the original requirements, neutral acceptance criteria, repository instructions, worktree path, commits, and assigned question.
+Freeze the candidate. Always get a general review of the complete change for correctness, regressions, maintainability, and tests. For meaningful behavior changes or elevated risk, add a second perspective. For example, test keyboard navigation, trace tenant isolation, or check dependency compatibility. Add a third for another distinct risk.
 
-- Always get one whole-change review for correctness, regressions, maintainability, and tests.
-- For meaningful behavior changes or elevated risk, add a second perspective. For example, have someone exercise keyboard navigation for a UI change, trace tenant isolation for permissions, or investigate compatibility for a dependency upgrade.
-- Add a third when another distinct risk warrants it. Run reviews concurrently when possible, or sequentially when capacity is limited.
+Use the installed `$panel` protocol or sibling `../panel/SKILL.md` when available. Run it directly as the lead with those perspectives, exact commits, and applicable constraints. Its verdict supplies this review step once. The lead owns implementation and delivery.
 
-Use a brief like this.
+If `$panel` is absent, spawn a fresh independent read-only subagent per perspective on every pass. Use `fork_turns="none"` or equivalent isolation. Give only original requirements, neutral acceptance criteria, applicable instructions, worktree, exact base and head, and assigned question. Withhold prior findings and conclusions. Require inspection of the full merge-base diff, callers, and tests. Collect reviewed commits, evidence, actionable findings with locations, material gaps, and CLEAN, FINDINGS, or BLOCKED. Forbid edits, publication, and delegation. Run in parallel when possible, otherwise sequentially.
 
-> Independently review [requirements] in [worktree]. Follow repo guidance. Verify HEAD is [head]. Inspect the full merge-base diff from [base] to [head], callers, and tests. Investigate [question] and flag issues anywhere in the change. Report both commits, evidence, and all actionable findings with locations and impact. Return CLEAN only after a complete review with zero issues, FINDINGS for defects, or BLOCKED for incomplete verification. Do not edit, publish, delegate, or consult prior reviews.
+Collect all verdicts before editing. Keep unresolved findings open even when omitted later. Resolve disagreements with evidence. If disproved without edits, get a fresh clean pass for that perspective. Batch fixes locally, rerun checks, and repeat all required perspectives with new reviewers on the full revised change.
 
-Collect all verdicts. Track each finding until fixed or disproved with evidence, even if a later reviewer omits it. Resolve disagreements on the merits. Batch fixes locally, rerun checks, and repeat **all** required perspectives with fresh agents on any revised candidate. If evidence disproves a finding without edits, obtain a fresh clean pass for that perspective.
-
-**Require passing local checks, resolution of every finding, and a current CLEAN verdict from every required perspective on the same candidate.** Apply this before declaring local-only work complete, pushing, opening or updating a PR, and merging. If independent review is unavailable or progress stalls, keep the work and report the blocker.
+**Before local completion, any push, PR creation or update, and merge, require passing local checks, resolution of every finding, and an explicit current CLEAN from every required perspective on the same candidate.** If independent review is unavailable or incomplete, keep the work and report the blocker.
 
 ## Finish once
 

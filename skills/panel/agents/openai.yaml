@@ -1,0 +1,4 @@
+interface:
+  display_name: "Independent Review Panel"
+  short_description: "Get independent, read-only reviews from several angles"
+  default_prompt: "Use $panel to review this from three independent perspectives, reconcile the findings, and recommend changes without editing anything."
