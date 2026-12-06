@@ -51,6 +51,9 @@ def workflow_version(source):
 
 def install(selected, destination, dry_run=False):
     # Check the entire request before creating even the destination directory.
+    for directory in (*reversed(destination.parents), destination):
+        if (directory.is_symlink() or directory.exists()) and not directory.is_dir():
+            raise ValueError(f"Expected a usable directory at {directory}. Nothing changed.")
     pending = []
     version = None
     for name in installation_order(selected):
