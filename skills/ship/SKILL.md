@@ -31,11 +31,11 @@ Freeze the candidate. Always get a general review of the complete change for cor
 
 Use the installed `$panel` protocol or sibling `../panel/SKILL.md` when available. Run it directly as the lead with those perspectives, exact commits, and applicable constraints. Its verdict supplies this review step once. The lead owns implementation and delivery.
 
-If `$panel` is absent, spawn a fresh independent read-only subagent per perspective on every pass. Use `fork_turns="none"` or equivalent isolation. Give only original requirements, neutral acceptance criteria, applicable instructions, worktree, exact base and head, and assigned question. Withhold prior findings and conclusions. Require inspection of the full merge-base diff, callers, and tests. Collect reviewed commits, evidence, actionable findings with locations, material gaps, and CLEAN, FINDINGS, or BLOCKED. Forbid edits, publication, and delegation. Run in parallel when possible, otherwise sequentially.
+If `$panel` is absent, spawn a fresh independent read-only subagent per perspective on every pass. Use `fork_turns="none"` or equivalent isolation. Give only original requirements, neutral acceptance criteria, applicable instructions, worktree, exact base and head, and assigned question. Withhold prior findings and conclusions. Keep notes outside the checkout and tell reviewers to avoid prior verdicts and review history. Require inspection of the full merge-base diff, callers, and tests. Collect reviewed commits, evidence, actionable findings with locations, material gaps, and CLEAN, FINDINGS, or BLOCKED. Forbid edits, publication, and delegation. Run in parallel when possible, otherwise sequentially.
 
 Collect all verdicts before editing. Keep unresolved findings open even when omitted later. Resolve disagreements with evidence. If disproved without edits, get a fresh clean pass for that perspective. Batch fixes locally, rerun checks, and repeat all required perspectives with new reviewers on the full revised change.
 
-**Before local completion, any push, PR creation or update, and merge, require passing local checks, resolution of every finding, and an explicit current CLEAN from every required perspective on the same candidate.** If independent review is unavailable or incomplete, keep the work and report the blocker.
+**Before local completion, any push, PR creation or update, and merge, require passing local checks, resolution of every finding, and an explicit current CLEAN from every required perspective on the same candidate.** If fixes stall or independent review is unavailable or incomplete, keep the work and report the blocker.
 
 ## Finish once
 
