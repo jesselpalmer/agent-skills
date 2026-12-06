@@ -1,0 +1,146 @@
+"""Exercise the real installer under temporary homes, without touching user skills."""
+
+import itertools
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import install
+
+
+ROOT = Path(install.__file__).resolve().parent
+CHAINS = {
+    "panel": ["panel"],
+    "ship": ["panel", "ship"],
+    "coordinate": ["panel", "ship", "coordinate"],
+    "deps": ["panel", "ship", "coordinate", "deps"],
+}
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.repo = self.home / "checkout with spaces"
+        self.dest = self.home / ".agents" / "skills"
+        shutil.copytree(ROOT / "skills", self.repo / "skills")
+        shutil.copy2(ROOT / "install.py", self.repo)
+
+    def cli(self, *args, ok=True):
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "install.py"), *args],
+            env=dict(os.environ, HOME=str(self.home)), cwd=self.home,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_every_selection_and_repeat(self):
+        for n in range(1, len(CHAINS) + 1):
+            for names in itertools.combinations(CHAINS, n):
+                with self.subTest(names=names):
+                    want = set().union(*(CHAINS[name] for name in names))
+                    self.cli(*names)
+                    self.cli(*reversed(names))
+                    self.assertEqual({p.name for p in self.dest.iterdir()}, want)
+                    for name in want:
+                        link = self.dest / name
+                        self.assertTrue(link.is_symlink())
+                        self.assertEqual(link.resolve(), self.repo / "skills" / name)
+                        link.unlink()
+
+    def test_default_preview_and_order(self):
+        self.assertIn("Would link", self.cli("--dry-run"))
+        self.assertFalse(self.dest.parent.exists())
+        self.cli()
+        self.assertEqual({p.name for p in self.dest.iterdir()}, set(CHAINS))
+        for name, order in CHAINS.items():
+            self.assertEqual(install.installation_order([name, name]), order)
+
+    def test_invalid_or_missing_dependency_writes_nothing(self):
+        self.assertIn("Unknown skill", self.cli("panel", "../ship", ok=False))
+        (self.repo / "skills/ship/SKILL.md").unlink()
+        self.assertIn("ship/SKILL.md", self.cli("deps", ok=False))
+        self.assertFalse(self.dest.parent.exists())
+
+    def test_existing_directory_blocks_entire_request(self):
+        old = self.dest / "deps"
+        old.mkdir(parents=True)
+        (old / "SKILL.md").write_text("customized")
+        for args in [[], ["--dry-run"]]:
+            self.assertIn("Existing installation", self.cli(*args, ok=False))
+        self.assertEqual(list(self.dest.iterdir()), [old])
+        self.assertEqual((old / "SKILL.md").read_text(), "customized")
+        self.assertEqual(list(old.iterdir()), [old / "SKILL.md"])
+
+    def test_incompatible_sibling_blocks_before_linking(self):
+        file = self.repo / "skills/ship/SKILL.md"
+        file.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "999999"', file.read_text()))
+        self.assertIn("Incompatible", self.cli("deps", ok=False))
+        self.assertFalse(self.dest.parent.exists())
+
+    def test_upgrade_from_single_link_and_physical_sibling_resolution(self):
+        self.dest.mkdir(parents=True)
+        entry = self.dest / "coordinate"
+        entry.symlink_to(self.repo / "skills/coordinate")
+        self.cli("coordinate")
+        self.assertTrue((self.dest / "ship").is_symlink())
+        self.assertTrue((self.dest / "panel").is_symlink())
+        file = (entry / "SKILL.md").resolve()
+        for name in ("ship", "panel"):
+            relative = re.search(r'\]\((\.\./[\w-]+/SKILL\.md)\)', file.read_text()).group(1)
+            file = (file.parent / relative).resolve(strict=True)
+            self.assertEqual(file, self.repo / "skills" / name / "SKILL.md")
+
+    def test_dangling_foreign_and_equivalent_links(self):
+        self.dest.mkdir(parents=True)
+        link = self.dest / "panel"
+        for target in [self.home / "missing", ROOT / "skills/panel"]:
+            link.symlink_to(target)
+            self.cli("ship", ok=False)
+            self.assertEqual(os.readlink(link), str(target))
+            link.unlink()
+        relative = os.path.relpath(self.repo / "skills/panel", self.dest)
+        link.symlink_to(relative)
+        self.assertIn("Already linked", self.cli("ship"))
+        self.assertEqual(os.readlink(link), relative)
+
+    def test_late_conflict_cannot_overwrite_or_nest(self):
+        original = Path.symlink_to
+
+        def race(link, target, **kwargs):
+            link.mkdir()
+            return original(link, target, **kwargs)
+
+        with patch.object(Path, "symlink_to", race), self.assertRaises(FileExistsError):
+            install.install(["panel"], self.dest)
+        self.assertEqual(list((self.dest / "panel").iterdir()), [])
+
+    def test_cycle_rejected(self):
+        with patch.dict(install.REQUIRES, panel=("ship",)):
+            with self.assertRaisesRegex(ValueError, "Circular"):
+                install.install(["deps"], self.dest)
+        self.assertFalse(self.dest.exists())
+
+    def test_docs_and_required_links_match_installer(self):
+        self.assertEqual(set(install.REQUIRES), {p.parent.name for p in install.SKILLS.glob("*/SKILL.md")})
+        versions = set()
+        for name, required in install.REQUIRES.items():
+            path = install.SKILLS / name / "SKILL.md"
+            text = path.read_text()
+            links = re.findall(r"\]\(\.\./([\w-]+)/SKILL\.md\)", text)
+            self.assertEqual(set(links), set(required), name)
+            versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.M).group(1))
+            self.assertIn(f"(skills/{name}/SKILL.md)", (ROOT / "README.md").read_text())
+        self.assertEqual(len(versions), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

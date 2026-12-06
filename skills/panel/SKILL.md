@@ -1,6 +1,8 @@
 ---
 name: panel
 description: Run a read-only panel of fresh independent subagents on code, a PR, a design, a plan, a document, or a skill. Use for an explicit panel review, multiple independent perspectives, or the review stage of a delivery skill. Return evidence, disagreements, and a verdict. Skip ordinary single-review requests unless a caller selects this protocol.
+metadata:
+  workflow-version: "1"
 ---
 
 # Independent Review Panel
@@ -19,20 +21,21 @@ When another skill calls this protocol, the existing lead runs it directly. Pres
 
 1. Identify the target, requirements, decision the review should inform, and relevant constraints. Resolve ambiguity from context first. If there are materially different possible targets, ask which one to review.
 2. Identify the exact version. For a PR or branch, record the repo, base and head, and inspect the full merge-base diff. For a single commit, use its requested comparison or parent. For uncommitted work, include relevant staged, unstaged, and untracked changes and record a digest or equivalent snapshot identity. For other artifacts, use a revision, file hash, or the same supplied text or images. Do not silently substitute a nearby version.
-3. Choose perspectives **before** reading verdicts. A standalone panel defaults to three independent reviewers. Honor requested roles and counts. For delivery, use the caller's required set, including one reviewer for a small low-risk change when appropriate. Keep a general review of the entire target and give specialists distinct failure modes to investigate.
+3. Choose and record perspectives **before** reading verdicts. A standalone panel defaults to three independent reviewers. Honor requested roles and counts. For delivery, always include a general review of the full diff, requirements, callers, regressions, maintainability, and tests. One reviewer suffices for small low-risk edits. Add a specialist for meaningful behavior changes or elevated risk and a third for another distinct risk. Cover all caller-required questions. Keep required perspectives on subsequent passes and add any newly relevant ones.
 
 | Target | General question | Possible specialist questions |
 | --- | --- | --- |
 | Code or PR | Does it meet the requirements without regressions? | Can a caller cross a permission boundary? Which failures or races lack coverage? |
 | UI or design | Can users complete the intended journey? | Does it work with keyboard and assistive technology? What happens on small screens or in error states? |
 | Dependencies | Are all affected paths addressed? | Can the update execute unexpected code? Do supported runtimes and consumers remain compatible? |
+| Storage, jobs, or APIs | Do existing consumers still work? | What happens on retries, concurrent writes, partial migrations, or heavy load? |
 | Plan, document, or skill | Is it correct, complete, and actionable? | What assumption breaks first? Could a reasonable reader take an unintended action? |
 
 Adapt questions to the actual risks. If a requested perspective is unavailable, disclose the gap. Do not quietly drop it or impersonate multiple reviewers.
 
 ## Collect independent evidence
 
-Spawn a new read-only subagent for each perspective on **every pass**. Use no inherited conversation (`fork_turns="none"` or equivalent isolation). Never reuse reviewers. Count them within the caller's existing pool, including other active agents. For standalone reviews default to at most five simultaneous helpers, excluding the lead. Honor lower user and runtime limits. Schedule in waves when needed.
+Spawn a new read-only subagent for each perspective on **every pass**. Use no inherited conversation (`fork_turns="none"` or equivalent isolation). Never reuse reviewers. Count them within the caller's existing pool, including other active agents. For standalone reviews default to at most five simultaneous helpers, excluding the lead. Honor lower user and runtime limits. Schedule in waves when needed. When resuming the identical pinned candidate, preserve completed current verdicts. Retry only missing, interrupted, or disproved perspectives and cover any added requirements.
 
 Give each reviewer only the same target and version, neutral original requirements, applicable instructions and safety limits, relevant source material, and their assigned question. Withhold implementation summaries, suspected bugs, earlier findings, peer verdicts, and your preferred conclusion. Keep notes outside the target. If the necessary evidence contains prior discussion, identify that limitation.
 
@@ -42,7 +45,7 @@ Use a brief like this.
 
 ## Reconcile and report
 
-Wait for all requested perspectives or account for failures. Verify that all reviewed the same target and recheck its identity, including live base and head for a current PR. For an explicitly pinned historical review, limit the verdict to that version. If a moving target changed, set aside stale verdicts and repeat every required perspective on the new version, or report a blocker. If a reviewer was interrupted, retry with a fresh agent when feasible. Missing isolation or required evidence prevents a clean verdict.
+Collect all requested perspectives or account for failures. In delivery mode, let the lead schedule unrelated work while waiting. Verify that all reviewed the same target and recheck its identity, including live base and head for a current PR. For a pinned review, limit the verdict to that version. Delivery reviews are pinned and the lead separately verifies live integration before acting. If a moving review target changed, set aside stale verdicts and repeat every required perspective on the new version, or report a blocker. Missing isolation or required evidence prevents a clean verdict.
 
 Combine duplicates. Check claims against the artifact and evidence. Keep valid minority findings even when other reviewers disagree. Record the reason for rejecting a finding. Track earlier unresolved issues until fixed or disproved. If evidence disproves an issue on an unchanged candidate, obtain a fresh clean pass for that perspective before clearing it. Never repeat reviews merely to obtain approval.
 

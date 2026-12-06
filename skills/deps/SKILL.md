@@ -1,6 +1,8 @@
 ---
 name: deps
 description: Audit or repair dependencies, Dependabot alerts and PRs, package advisories, deprecations, and install warnings. A bare $deps run uses $coordinate to review fixes, publish and merge eligible PRs, and clean up. Supports audit-only, local-only, and open-PR modes. Use for dependency maintenance, excluding general application security audits.
+metadata:
+  workflow-version: "1"
 ---
 
 # Dependency Maintenance
@@ -20,7 +22,7 @@ Honor narrower instructions, including time and item limits. Interpret â€œauditâ
 
 By default, address verified vulnerabilities, broken dependency resolution, and actionable install warnings. **Security only** limits changes to remediating vulnerabilities. **Include routine updates** adds compatible upgrades. **Include major upgrades** also considers optional breaking migrations. Isolate and test a necessary breaking security fix even when optional upgrades are out of scope. Preserve user and repository restrictions.
 
-For repairs, read the installed `$coordinate` skill or the sibling `../coordinate/SKILL.md` relative to this file. Use its scheduling, worktree, independent review, CI, merge, and cleanup rules with the limits below. Use one coordinator and one pool of subagents. If unavailable, complete the audit, report that repairs require `$coordinate`, and stop. Audit-only runs work independently.
+Audits work independently. For repairs, read [the coordinator workflow](../coordinate/SKILL.md) and follow its required links before dispatch. Resolve each link from the **physical** skill file after following symlinks. Use only siblings in this trusted installation with matching workflow versions. If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current agent-skills release, and stop before repairs.
 
 ## Protect the environment before running tools
 
@@ -35,7 +37,7 @@ Apply these rules to workers and reviewers too. Start with static inspection of 
 1. Identify the target commit, pinned tools and runtimes, package managers, manifests, independent lockfiles, workspace root and members. Use project-native tools in each tree. For each scan record the revision, tool, scope, exclusions, and whether it completed. Verify on-disk inputs match the named revision or inspect an isolated snapshot of that commit. Label a requested working-tree scan separately. Preserve local edits and keep audit-only scratch activity outside the checkout.
 2. Inspect accessible Dependabot alerts, security and version PRs, failed update jobs, relevant scans, and installation warnings. Record unavailable, stale, or partial results as unknown. Separate an unsuccessful scan from a successful scan that found issues.
 3. Cover the root and all in-scope workspaces, including build, development, and CI dependencies. Check effective filters and omissions. Report production exposure separately. For npm, explicitly include dev dependencies even under production settings. In workspaces, verify root inclusion and use supported workspace flags or separate runs as needed.
-4. For npm, inspect the committed tree with `npm ls --all --package-lock-only --include=dev`. In a workspace, include the root (for example, `--workspaces --include-workspace-root` where supported). When approved, use `npm audit --json --include=dev` for advisories. Adapt to the pinned version and other ecosystems.
+4. For npm, inspect the committed tree with `npm ls --all --package-lock-only --include=dev`. For that tree listing in a workspace, include the root with `--workspaces --include-workspace-root` where supported. Verify coverage separately for each command. When approved, use `npm audit --json --include=dev` for advisories. Adapt to the pinned version and other ecosystems.
    Use `npm outdated --json --include=dev` for direct dependency drift (add `--all` for transitive drift) and `npm explain` for installed paths only against a matching installation that includes development dependencies. On a fresh, stale, or production-only checkout, prepare that installation in isolation, compare locked versions with approved registry metadata, or report drift coverage as unknown. npm can silently skip failed metadata lookups. Require evidence of successful coverage before calling packages current, even if the output is empty.
 5. Reconcile duplicate reports by advisory, package, affected versions, paths, and workspaces. Prioritize exploitation, reachability, severity, exposure, and broken builds. Track unknown reachability. Distinguish security issues from deprecations, peer or engine conflicts, and optional upgrades. Report unrelated application findings separately.
 
@@ -43,20 +45,18 @@ Apply these rules to workers and reviewers too. Start with static inspection of 
 
 ## Choose a repair for each finding
 
+Give the bounded queue to the coordinator in this same lead. Carry the original authority, stopping point, ownership, safety limits, baseline, and the checks below through each item and retry. Supply dependency compatibility and supply-chain questions for the item's single independent review. Require clean review before delivery. Retain the result for the follow-up below.
+
 - First check for a matching Dependabot PR. Verify repository, target branch, exact head, and the entire grouped diff against scope. For a suitable PR, use a dedicated isolated checkout of its head. Skip duplicate implementation, pushes, and PR creation. Apply the same local checks and fresh independent reviews **before accepting it**, even though it is already published. Respect local-only and open-PR limits.
-- If the bot PR needs edits or includes unrelated changes, hold it. When useful, prepare a narrower fix on a separate owned branch and explain the overlap. Leave the original PR open. Never rewrite or delete a bot-owned branch. When merging an eligible PR, avoid branch deletion options and respect host-managed lifecycle behavior.
-- For new fixes, follow the coordinator's branch and worktree process. If current ranges allow a patch, try a targeted lockfile refresh first. Check every affected copy. Otherwise update the responsible direct dependency or parent. Use overrides only with compatibility evidence, justification, and a removal condition.
+- If the bot PR needs edits or includes unrelated changes, hold it. When useful, prepare a narrower fix on a separate owned branch and explain the overlap. Leave the original PR open. Treat bot PRs as read-only except for an authorized eligible merge. Never rewrite or delete a bot-owned branch. When merging an eligible PR, avoid branch deletion options and respect host-managed lifecycle behavior.
+- If current ranges allow a patch, try a targeted lockfile refresh first. Check every affected copy. Otherwise update the responsible direct dependency or parent. Use overrides only with compatibility evidence, justification, and a removal condition.
 - Address warnings at the source. For breaking changes, inspect migration guidance and exercise affected consumers. Avoid blanket forced upgrades, deleting lockfiles, suppressing warnings, weakening checks, or dismissing alerts to clear the report.
 - Parallelize independent trees. Combine compatible, related fixes sharing a lockfile where useful. Serialize competing edits and refresh from the target after merges. If a prerequisite cannot land in the selected mode, preserve finished work and defer the dependent item with the required order. Never wait for a merge outside scope.
 
-## Verify before delivery
-
-Pin the intended base and candidate head on first inspection, including for existing bot PRs. If the head lacks target commits, also verify the prospective merge in isolation against the current target. Check for conflicts, newly affected consumers, and regressions in the combined tree. Record both commits and the integration result. Hold an unverified integration. Repeat when either revision changes.
+## Supply dependency checks and follow up
 
 Inspect manifest and lockfile changes for new sources, scripts, unexpected versions, and unrelated churn. Verify a reproducible install with pinned tools, run applicable checks, and exercise affected behavior. Repeat the baseline scans on the same scope. Explain differences in coverage. Confirm each claimed fix across all affected paths and investigate new findings. Hold changes with material gaps, regressions, or unverified fixes. Account for unrelated pre-existing advisories separately.
 
-Require the coordinator's clean independent review on the exact candidate for every repair, including local completion and existing PRs. Supply dependency compatibility and supply-chain questions to its review step. When available, the coordinator uses `$panel` for that same review. Do not run a second panel.
+Apply these checks to existing bot PRs too, including the prospective merge when the branch is behind. On bot updates, recheck the whole grouped diff against scope. Use the shared delivery rules for stale reviews and live revision checks, even when leaving a PR open.
 
-Record the exact local revision for local-only results. Before the first push, verify the local head and refresh the target. For **any existing PR**, recheck the live target and head before updating it, merging, or reporting it as reviewed, including when leaving it open. If either changed, repeat scope and integration checks. Any changed candidate or materially changed base requires fresh verification and all independent reviews again. If the current revision cannot be verified, report the earlier revision and hold the PR. Bind merges to the reviewed head where supported.
-
-Stop at the selected stage. After merges, rescan the target and refresh accessible alerts. Report before and after coverage, affected versions and paths, PRs, outstanding risks, and next actions. Distinguish locally verified, merged pending rescan, fixed on target, and confirmed alert closure. Check the closure reason. A dismissal does not prove a fix.
+After each item returns, retain its exact local revision and delivery state. After each confirmed merge, rescan the target and refresh accessible alerts before reprioritizing related fixes. Report before and after coverage, affected versions and paths, PRs, outstanding risks, and next actions. Distinguish locally verified, merged pending rescan, fixed on target, and confirmed alert closure. Check the closure reason. A dismissal does not prove a fix.
