@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Coordinator"
+  short_description: "Coordinate parallel coding, independent reviews, and PRs"
+  default_prompt: "Use $coordinate to break my project goal into tasks, run them in parallel, and merge each change after independent review."
