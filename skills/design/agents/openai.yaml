@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design Proposal"
+  short_description: "Draft, independently review, and refine a software design"
+  default_prompt: "Use $design to propose a design for this feature, get independent feedback, and refine the proposal before implementation."

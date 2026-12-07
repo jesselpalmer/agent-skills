@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reconcile Project Status"
+  short_description: "Check project records against what the code delivers"
+  default_prompt: "Use $reconcile to compare this project’s tracked work with the code and suggest corrections with evidence, without changing anything."

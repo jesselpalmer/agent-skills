@@ -2,7 +2,7 @@
 name: coordinate
 description: Organize a software goal or backlog into parallel, independently reviewed changes. Use for coordinated features, redesigns, MVPs, migrations, and maintenance. Full runs can open and merge PRs. Skip ordinary single edits, advice, and standalone reviews.
 metadata:
-  workflow-version: "1"
+  workflow-version: "2"
 ---
 
 # Project Coordinator

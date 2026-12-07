@@ -2,7 +2,7 @@
 name: deps
 description: Audit or repair dependencies, Dependabot alerts and PRs, package advisories, deprecations, and install warnings. A bare $deps run uses $coordinate to review fixes, publish and merge eligible PRs, and clean up. Supports audit-only, local-only, and open-PR modes. Use for dependency maintenance, excluding general application security audits.
 metadata:
-  workflow-version: "1"
+  workflow-version: "2"
 ---
 
 # Dependency Maintenance
