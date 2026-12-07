@@ -12,7 +12,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 | [`$panel`](skills/panel/SKILL.md) | `$panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
 | [`$ship`](skills/ship/SKILL.md) | `$ship Fix issue #42 and leave the PR open.` | `panel`, `prune` |
 | [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `ship` |
-| [`$coverage`](skills/coverage/SKILL.md) | `$coverage Find gaps in checkout retries and add regression tests.` | Nothing |
+| [`$coverage`](skills/coverage/SKILL.md) | `$coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `ship`, `coordinate`, `ci`, `wrap` |
 | [`$ci`](skills/ci/SKILL.md) | `$ci Diagnose the failures on PR #42.` | `panel`, `prune`, `ship`, `coordinate` |
 | [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `panel`, `prune`, `ship`, `coordinate` |
 | [`$release`](skills/release/SKILL.md) | `$release Plan the next release and draft the notes.` | `panel`, `prune`, `ship` |
@@ -103,6 +103,15 @@ Use `$ci` to investigate failing checks before deciding whether to fix code or r
 ### Test coverage
 
 Run `$coverage` to find high-risk gaps, add local tests, and verify which regressions they catch. Narrow the scope with a feature, diff, or coverage target. For a read-only report, try `$coverage Audit only. What could break in this PR without failing a test?` The skill works with or without a coverage report.
+
+For larger requests, `$coverage` can rank overlapping gaps with `$triage`, diagnose failed checks with `$ci`, and prepare a handoff with `$wrap`. Ask for independent review to use `$panel`. One delivery uses `$ship` and a queue uses `$coordinate`. Internal routing keeps changes local unless you request publication.
+
+```text
+$coverage Strengthen retry tests and have $panel review the result locally.
+$coverage Cover the two highest-risk independent gaps in parallel. Leave both PRs open.
+```
+
+If you installed the original standalone skill, rerun `python3 install.py coverage` to link its helpers.
 
 ### Dependency maintenance
 

@@ -16,7 +16,24 @@ For questions, plans, and audits, report findings without editing the checkout. 
 1. Identify the revision and local changes in scope. Read the project’s test instructions, CI commands, coverage configuration, and nearby tests. For a diff, follow changed decisions into callers and existing tests outside the diff.
 2. Establish a baseline with the relevant suite and existing coverage tooling where available. Record failures, skips, suite selection, and measurement scope. Check report freshness, omitted files, and whether all relevant suites contributed. Without reliable metrics, continue by tracing behavior and label the limits.
 3. Compare expected behavior from contracts, callers, and documented regressions with what tests actually assert across layers. Look for missing branches, boundaries, error recovery, and side effects. A line can run while a regression goes undetected. For example, a retry test that checks only success could pass after a duplicate write.
-4. Rank concrete failure scenarios by impact, likelihood, and strength of existing protection. Cite the code and nearest test, explain what could slip through, and name the assertion that would catch it. Separate confirmed gaps from uncertain requirements or incomplete evidence. Stop here for an audit.
+4. Rank concrete failure scenarios by impact, likelihood, and strength of existing protection. Cite the code and nearest test, explain what could slip through, and name the assertion that would catch it. Separate confirmed gaps from uncertain requirements or incomplete evidence. For an audit, return the ranked evidence and any requested read-only review or handoff. Skip implementation.
+
+## Reuse the right workflow
+
+Choose the route **before editing**. Keep a focused local change in the requested checkout. A large gap list alone does not request multiple worktrees, reviews, or PRs. If another workflow already owns delivery, apply the coverage steps inside its assigned scope and return evidence to that lead. Never start a second queue or repeat a current review.
+
+Read only the instructions needed for the route. Resolve linked siblings from this file’s physical location after following symlinks. Require the same trusted installation and matching workflow version. If a required step is unavailable, hold that step and anything dependent on it. Continue independent analysis, explain the gap, and suggest `python3 install.py coverage` from a compatible checkout for missing skills.
+
+| When | What to reuse |
+| --- | --- |
+| Many gaps compete for a goal or overlap | Apply [triage](../triage/SKILL.md) to the evidence. Group duplicates, separate priority from readiness, and identify shared fixtures or prerequisites. Ranking alone stays read-only. |
+| One change needs delivery, such as a PR | Follow [ship](../ship/SKILL.md) in full. Resolve authority and verify its review prerequisites before preparing a candidate. Apply the test steps below in its checkout. A request to open a PR stops with it open. |
+| Several independent changes need coordinated delivery or the user requests parallel implementation | Follow [coordinate](../coordinate/SKILL.md) with a bounded queue. Keep coupled assertions together. Default to local only. Count discovery against the original limits. |
+| Independent review is requested | Use [panel](../panel/SKILL.md) on the exact result. Ask which regressions still pass, whether assertions test the contract, and whether measurements are comparable. For an explicit panel, retain the default three perspectives unless the user specifies otherwise. During delivery fold the requested coverage review into its required review, preserving all required perspectives and renewing review after fixes. |
+| A failing, missing, or stuck CI check affects the evidence | Use [ci](../ci/SKILL.md) for read-only diagnosis tied to the tested revision. Return findings to the current lead. Diagnosis grants no rerun or repair authority. |
+| A handoff is requested or a larger run leaves work to resume | Use [wrap](../wrap/SKILL.md) for a read-only handoff with remaining risks, retained work, and the next check. |
+
+Keep one lead and the narrowest applicable permissions, stopping point, and remaining budget across handoffs. Internal routing never activates direct invocation defaults. Honor explicit delivery instructions, including any tighter limits. Pass each item its revision, local inputs, failure scenario, expected assertion, baseline, and verification commands. Recheck that the gap still exists on the assigned candidate. Flag missing local inputs instead of testing a different change.
 
 ## Close and verify gaps
 
@@ -24,4 +41,5 @@ For questions, plans, and audits, report findings without editing the checkout. 
 - Keep changes focused on tests and necessary fixtures. Preserve thresholds, exclusions, and existing assertions. If behavior contradicts a clear contract, demonstrate and report the defect. Keep a failing reproducer separate from passing changes unless requested. Fix production behavior only within scope. Flag ambiguous expectations instead of locking in accidental behavior.
 - Confirm new cases are discovered and run. Where practical, demonstrate that a plausible regression fails the new assertion for the expected reason using an isolated copy or a known broken revision. Run focused tests and the relevant broader checks on the intended code. Distinguish baseline failures, new failures, and unverified cases.
 - Repeat comparable measurements with the same suite selection, instrumentation, and file scope. Report the metric, denominator, before and after, and any requested target still unmet. Explain incomparable results. When numbers are unavailable or unchanged, identify the specific regressions now caught.
+- Across changes, verify the combined result on the actual target when merged. Label isolated combinations as prospective and identify their inputs. Never add percentages from separate runs or claim a combined target from individual passes.
 - Review the diff for incidental artifacts. Report tests changed, commands and outcomes, blockers, and the highest remaining risks. If no meaningful gap is supported, explain the evidence and leave the suite alone.
