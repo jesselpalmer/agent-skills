@@ -1,6 +1,6 @@
 ---
 name: do-the-things
-description: Check a software backlog against delivered work, rank what remains against a goal, coordinate delivery, and leave a handoff. Use when the user wants the whole sequence, including choosing what to ship. Skip isolated status checks, prioritization, single fixes, and delivery of an already chosen queue.
+description: Check a software backlog against delivered work, rank what remains against a goal, coordinate delivery, and leave a handoff. A bare run can open and merge PRs and clean up merged work. Use when the user wants the whole sequence, including choosing what to ship. Skip isolated status checks, prioritization, single fixes, and delivery of an already chosen queue.
 metadata:
   workflow-version: "2"
 ---
