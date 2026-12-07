@@ -70,10 +70,9 @@ Before enqueueing or enabling automatic merge, verify how the host enforces thes
 
 Confirm the intended destination received the reviewed change. Verify the merged PR, original head, and resulting target commit, accounting for squash, rebase, or queue integration. Investigate discrepancies before claiming success or cleaning up.
 
-Only remove permitted resources created by this run after confirmed merge. Recheck ownership, dependencies, active users, local changes, new commits, and host deletion. Preserve anything shared, dirty, still needed, or uncertain. Never force cleanup.
+Only at cleanup or when checking automation that could delete resources, read **Shared cleanup rules** in [Prune Merged Work](../prune/SKILL.md). Resolve the sibling from this skill's physical file after following symlinks. Require the same trusted installation and matching workflow version. If missing or incompatible, skip cleanup, hold actions that could trigger deletion, and report how to run `python3 install.py ship` from the current agent-skills release.
 
-- **Worktrees.** Explicitly inventory untracked and ignored paths, including nested directories and submodules, without exposing contents. Check for tracked edits hidden by index flags such as skip-worktree or assume-unchanged. Ordinary clean status can hide user files. Keep the checkout unless all extra contents are known disposable outputs of this run and no writer can race removal.
-- **Branches.** Keep branches needed by retained checkouts. For each eligible local or remote deletion, require the operation itself to compare the current tip with the original reviewed head and delete only on a match, atomically. Preserve normal ownership and worktree safeguards. A prior lookup followed by deletion by name is insufficient. Retain the branch if the tip differs or conditional deletion is unavailable.
+Apply those rules in this lead, including to host-managed deletion. Only remove permitted resources created by this run for this item, after confirmed merge in full delivery. Pin deletion to the original reviewed head. Only this run's proven disposable outputs may be discarded. Preserve adopted resources. Never start a standalone sweep.
 
 ## Report at every stopping point
 
