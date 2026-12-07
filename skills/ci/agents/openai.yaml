@@ -1,0 +1,4 @@
+interface:
+  display_name: "CI Diagnosis"
+  short_description: "Trace failing or missing checks and explain the next step"
+  default_prompt: "Use $ci to diagnose this CI failure, show the evidence, and recommend the next step without making changes or rerunning jobs."
