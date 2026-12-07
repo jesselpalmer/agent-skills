@@ -10,9 +10,17 @@ from pathlib import Path
 SKILLS = Path(__file__).resolve().parent / "skills"
 REQUIRES = {
     "panel": (),
-    "ship": ("panel",),
+    "prune": (),
+    "ship": ("panel", "prune"),
     "coordinate": ("ship",),
     "deps": ("coordinate",),
+    "triage": (),
+    "reconcile": (),
+    "ci": ("coordinate",),
+    "ready": (),
+    "design": ("panel",),
+    "wrap": ("prune",),
+    "release": ("ship", "panel"),
 }
 
 

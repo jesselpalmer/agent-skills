@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prune Merged Work"
+  short_description: "Inspect or remove merged Git branches and worktrees"
+  default_prompt: "Use $prune to preview which branches and worktrees can be removed safely and explain what to keep."
