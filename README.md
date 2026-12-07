@@ -9,7 +9,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 | [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish the onboarding redesign. Local only, up to two changes.` | `ship`, `panel` |
 | [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `coordinate`, `ship`, `panel` |
 
-> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, and bare `$deps`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
+> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, and `$deps`, including `$deps security only`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
 
 ## Install
 
@@ -46,15 +46,15 @@ The same lead follows the linked instructions. Each step returns to its caller. 
 
 ### Independent reviews
 
-Try `$panel Review this PR`, `$panel Review my uncommitted changes`, or `$panel Review this plan`. A direct panel defaults to three perspectives. It reports evidence, disagreements, and a verdict of **CLEAN**, **FINDINGS**, or **BLOCKED**. It posts nothing to GitHub.
+Try `$panel Review this PR`, `$panel Review my uncommitted changes`, or `$panel Review this plan`. A direct panel defaults to three perspectives. It reports evidence, disagreements, and a verdict of **CLEAN**, **FINDINGS**, or **BLOCKED**. It posts nothing to GitHub. Ask “Is this safe to merge?” to include how the change works with the target branch.
 
 During delivery, a small low-risk change gets one reviewer. Higher risks get additional perspectives. Each reviewer starts fresh without implementation discussion or previous verdicts. The lead tracks unresolved issues across passes. A revised candidate gets fresh reviews from all required perspectives.
 
 ### One change or a queue
 
-With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI.
+With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
-Both use the same per-item checks. Local verification and independent reviews must pass before publication. Repository permissions, protections, and required approvals still apply.
+Both use the same per-item checks. Local verification and independent reviews must pass before publication. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 **CI billing exception.** The default allows an eligible merge when provider evidence shows cost alone prevented checks, equivalent local checks passed, and repository rules permit merging. Add `require green CI` to disable this exception. Use repository protections for rules that need enforcement.
 
@@ -64,6 +64,7 @@ Start with `$deps audit only` for a prioritized report. Bare `$deps` requests re
 
 | Prompt | Scope |
 | --- | --- |
+| `$deps security only` | Limit repairs to vulnerabilities. Continue through eligible merges. |
 | `$deps security only, local only` | Prepare and review security fixes without remote changes. |
 | `$deps include routine updates, leave PRs open` | Include compatible upgrades and stop before merging. |
 | `$deps include major upgrades` | Also consider optional breaking migrations. Continue through eligible merges. |
