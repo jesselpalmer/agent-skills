@@ -9,6 +9,8 @@ metadata:
 
 Establish what is true for the requested scope and which records need correction. Return a read-only report by default, including for bare `$reconcile`. Keep prioritization, repository edits (including roadmap files), implementation, merges, and releases separate.
 
+In every mode, redact secrets and audience-restricted details from reports, proposals, and tracker updates. Check excerpts, old and new values, and link text and destinations. Replace unsafe links with safe references. If a correction needs sensitive disclosure, hold it and explain the gap without exposing the data.
+
 ## Check both directions
 
 1. Identify the project, items or time window, and what counts as delivered. Use the requested branch, release, or environment. For an unspecified code target, use the project's default branch and state that assumption. Record the observation time and exact revision. Label stale or local snapshots. Resolve material ambiguity before drawing conclusions.
