@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Coverage"
+  short_description: "Find coverage gaps and add focused regression tests"
+  default_prompt: "Use $coverage to find the most consequential gaps in this project's tests, add local tests, and verify what they catch."

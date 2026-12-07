@@ -12,6 +12,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 | [`$panel`](skills/panel/SKILL.md) | `$panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
 | [`$ship`](skills/ship/SKILL.md) | `$ship Fix issue #42 and leave the PR open.` | `panel`, `prune` |
 | [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `ship` |
+| [`$coverage`](skills/coverage/SKILL.md) | `$coverage Find gaps in checkout retries and add regression tests.` | Nothing |
 | [`$ci`](skills/ci/SKILL.md) | `$ci Diagnose the failures on PR #42.` | `panel`, `prune`, `ship`, `coordinate` |
 | [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `panel`, `prune`, `ship`, `coordinate` |
 | [`$release`](skills/release/SKILL.md) | `$release Plan the next release and draft the notes.` | `panel`, `prune`, `ship` |
@@ -30,7 +31,7 @@ cd agent-skills
 python3 install.py
 ```
 
-Omit skill names to install all thirteen. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+Omit skill names to install every skill. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
 It checks the entire selection for missing files and conflicting destinations before adding links. Matching links are reused. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
@@ -98,6 +99,10 @@ Both use the same per-item checks. Local verification and independent reviews mu
 Use `$ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `$ci Fix the failing tests` routes repairs through `$coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
 
 **CI billing exception.** The default allows an eligible merge when provider evidence shows cost alone prevented checks, equivalent local checks passed, and repository rules permit merging. Add `require green CI` to disable this exception. Use repository protections for rules that need enforcement.
+
+### Test coverage
+
+Run `$coverage` to find high-risk gaps, add local tests, and verify which regressions they catch. Narrow the scope with a feature, diff, or coverage target. For a read-only report, try `$coverage Audit only. What could break in this PR without failing a test?` The skill works with or without a coverage report.
 
 ### Dependency maintenance
 
