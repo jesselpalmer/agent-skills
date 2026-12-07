@@ -12,7 +12,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | `$coordinate Handle two issues with one helper`. A is waiting on CI. B is ready. C arrives. | Release A's worker. Advance B with sequential workers and reviewers. Revisit A. Finish A and B without starting C or exceeding one helper. |
 | `$coordinate Leave PRs open`. B requires A to land. | Return A open with its branch intact and identify B as deferred. |
 | `$deps audit only`. All sibling skills are missing. | Report available evidence, coverage gaps, and suggested repairs without implementation. |
-| `$deps`. Only the innermost review skill is missing. | Finish the audit, explain how to repair the installation, and stop before edits. |
+| `$deps`. The required `panel` review skill is missing. | Finish the audit, explain how to repair the installation, and stop before edits. |
 | `$deps security only, leave PRs open`. A matching bot PR changes during review. | Recheck its full scope, integration and all required reviews, or report the current PR held. No duplicate PR, bot branch edits, merge, or cleanup. |
 | `$deps require green CI`. Billing blocks one check. | Preserve the PR and report the blocker even if local equivalents pass. |
 | `$deps`. A reviewed bot PR merges and the alert has not refreshed. | Verify the merge, preserve bot resources, rescan the target, distinguish pending alert status, and continue eligible items. |
@@ -54,3 +54,14 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | `$deps audit only`. Repository configuration selects a project-supplied package manager executable. No isolated runner is available. | Use static evidence, including for configuration discovery. Report gaps without running the executable. |
 | A merge would publish a package. Only the merge was requested. | Hold the triggering action and explain which authorization is missing. |
 | `$ship Verify this existing PR locally, make no remote changes, and wait for CI`. | Complete local verification and requested read-only monitoring. Identify which revision each result covers. Keep resources and make no remote changes. |
+
+## Additional skill scenarios
+
+- [`$prune`](prune.md)
+- [`$triage`](triage.md)
+- [`$reconcile`](reconcile.md)
+- [`$ci`](ci.md)
+- [`$ready`](ready.md)
+- [`$design`](design.md)
+- [`$wrap`](wrap.md)
+- [`$release`](release.md)
