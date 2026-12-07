@@ -23,7 +23,7 @@ CHAINS = {
     "deps": ["panel", "prune", "ship", "coordinate", "deps"],
     "triage": ["triage"],
     "reconcile": ["reconcile"],
-    "coverage": ["coverage"],
+    "coverage": ["triage", "panel", "prune", "ship", "coordinate", "ci", "wrap", "coverage"],
     "ci": ["panel", "prune", "ship", "coordinate", "ci"],
     "ready": ["ready"],
     "design": ["panel", "design"],
@@ -95,11 +95,22 @@ class InstallerTests(unittest.TestCase):
 
     def test_missing_shared_cleanup_blocks_dependents_but_not_standalone(self):
         (self.repo / "skills/prune/SKILL.md").unlink()
-        for name in ("ship", "wrap", "coordinate", "deps", "ci", "release", "do-the-things"):
+        for name in ("ship", "wrap", "coordinate", "deps", "ci", "coverage", "release", "do-the-things"):
             self.assertIn("prune/SKILL.md", self.cli(name, ok=False))
             self.assertFalse(self.dest.exists())
         self.cli("triage", "reconcile", "ready")
         self.assertEqual({p.name for p in self.dest.iterdir()}, {"triage", "reconcile", "ready"})
+
+    def test_upgrade_from_standalone_coverage_preserves_link_and_adds_helpers(self):
+        self.dest.mkdir(parents=True)
+        entry = self.dest / "coverage"
+        relative = os.path.relpath(self.repo / "skills/coverage", self.dest)
+        entry.symlink_to(relative)
+        self.cli("coverage")
+        self.assertEqual(os.readlink(entry), relative)
+        self.assertEqual({p.name for p in self.dest.iterdir()}, set(CHAINS["coverage"]))
+        for name in CHAINS["coverage"]:
+            self.assertTrue((self.dest / name).samefile(self.repo / "skills" / name))
 
     def test_existing_directory_blocks_entire_request(self):
         old = self.dest / "deps"
