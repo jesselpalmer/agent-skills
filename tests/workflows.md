@@ -61,6 +61,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 - [`$prune`](prune.md)
 - [`$triage`](triage.md)
 - [`$reconcile`](reconcile.md)
+- [`$coverage`](coverage.md)
 - [`$ci`](ci.md)
 - [`$ready`](ready.md)
 - [`$design`](design.md)
