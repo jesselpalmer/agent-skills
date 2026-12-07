@@ -19,7 +19,7 @@ Separate our work from pre-existing, shared, and unattributed work. Use creation
 
 Require a clear removal scope. Consider only branches or linked worktrees demonstrably created in this session. Honor any limits on repository, resource type, and specific names. Remote deletion needs explicit remote scope. Preserve adopted or uncertain resources and anything needed to resume. If scope is unclear, report what remains and the decision needed. Never expand to a repository sweep.
 
-Before removal, locate [prune](../prune/SKILL.md) relative to this skill's **physical** file after resolving symlinks. Read only the trusted sibling from the same installation with matching workflow version. If missing or incompatible, skip cleanup, suggest reinstalling both together with `python3 install.py wrap`, and still provide the handoff.
+Before removal, locate [prune](../prune/SKILL.md) relative to this skill's **physical** file after resolving symlinks. Read only the trusted sibling from the same installation with matching workflow version. If missing or incompatible, skip cleanup and still provide the handoff. Advise restoring an intact, trusted agent-skills checkout of the matching release first. Direct the user to its README upgrade guidance for copied skills or conflicting links and recommend running `python3 install.py wrap` only from that checkout.
 
 Apply its **Shared cleanup rules** and reporting requirements to the limited candidates only. Check dependencies beyond that list as needed without adding targets. Keep the session limits throughout verification and retries.
 
