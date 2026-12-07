@@ -4,6 +4,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 
 | Start with | Example | Also installs |
 | --- | --- | --- |
+| [`$do-the-things`](skills/do-the-things/SKILL.md) | `$do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap` |
 | [`$triage`](skills/triage/SKILL.md) | `$triage Pick the next three issues for the MVP.` | Nothing |
 | [`$reconcile`](skills/reconcile/SKILL.md) | `$reconcile Compare the roadmap and open issues with main.` | Nothing |
 | [`$design`](skills/design/SKILL.md) | `$design Propose a simpler checkout and review it before implementation.` | `panel` |
@@ -17,7 +18,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 | [`$wrap`](skills/wrap/SKILL.md) | `$wrap Summarize this session and tell me where to resume.` | `prune` |
 | [`$prune`](skills/prune/SKILL.md) | `$prune Show which branches and worktrees I can remove.` | Nothing |
 
-> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, and `$deps`, including `$deps security only`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
+> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, `$deps`, and `$do-the-things`, including bare `$deps` and bare `$do-the-things`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
 
 ## Install
 
@@ -29,7 +30,7 @@ cd agent-skills
 python3 install.py
 ```
 
-Omit skill names to install all twelve. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+Omit skill names to install all thirteen. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
 It checks the entire selection for missing files and conflicting destinations before adding links. Matching links are reused. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
@@ -52,6 +53,19 @@ $deps          Finds and verifies dependency problems
 ```
 
 The same lead follows the linked instructions. Each step returns to its caller. Entering another skill never expands permissions, resets the stopping point, or starts another management layer.
+
+### From backlog to handoff
+
+Run `$do-the-things` in a project chat when you want Codex to choose the work and carry it through. With no arguments it uses the current project goal. One lead checks the backlog against the code with `$reconcile`, ranks the gaps with `$triage`, delivers a bounded group of top priorities with `$coordinate`, and finishes with `$wrap`. It revisits priorities as changes land. Tracker corrections stay proposals unless you request updates.
+
+| Prompt | Stopping point |
+| --- | --- |
+| `$do-the-things Plan only for the pilot.` | Get a read-only assessment and ranked queue. |
+| `$do-the-things Improve accessibility. Two items, local only.` | Keep reviewed changes local. |
+| `$do-the-things Spend up to two hours on onboarding. Leave PRs open.` | Count discovery in the two hours. Report any unfinished work. |
+| `$do-the-things` | Deliver through eligible merges and leave a handoff. |
+
+Install just this workflow and its prerequisites with `python3 install.py do-the-things`.
 
 ### Choosing the next step
 

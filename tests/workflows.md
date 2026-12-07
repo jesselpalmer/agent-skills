@@ -57,6 +57,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 
 ## Additional skill scenarios
 
+- [`$do-the-things`](do-the-things.md)
 - [`$prune`](prune.md)
 - [`$triage`](triage.md)
 - [`$reconcile`](reconcile.md)
