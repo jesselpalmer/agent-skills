@@ -16,6 +16,7 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 - Before dispatch, read [the single-item workflow](../ship/SKILL.md) and its required instructions. Resolve links from the **physical** location of each skill file after following symlinks. Use only siblings from this same trusted installation with matching workflow versions. If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current agent-skills release. Return any available audit results.
 - For a backlog, use its priorities and dependencies. For a goal, infer a concrete finish line from the design, roadmap, code, or failing flow. Split the work into independently mergeable changes. Check existing work and PRs before assigning anything. No ticket is required.
 - State the scope, stopping point, and first assignments briefly. Resolve ordinary details from the project. Ask only about material ambiguities. Keep unrelated discoveries as suggestions.
+- Keep a private record outside the checkouts and retain its location for resume. Save the original goal, acceptance criteria, allowed actions, start time, absolute deadline, total limits, and usage. Update it before dispatch, including adoption of an existing PR. Record distinct items as they start, even if they leave no Git changes. Track pending actions and reconcile outcomes after each handoff.
 
 ## Schedule one shared pool
 
@@ -29,10 +30,12 @@ Default to **one coordinator plus up to five concurrent subagents**. Count worke
 
 ## Resume and finish
 
-Keep a private record outside the checkouts. Track each item's criteria, dependencies, owner, allowed stage, resource ownership, branch and path, base and head, checks, required perspectives and verdicts, unresolved findings, PR, and next action. Reconcile with Git and the host when resuming. Reuse current evidence and avoid duplicate agents or PRs.
+For each item track criteria, dependencies, owner, allowed stage, resource ownership, branch and path, base and head, checks, required perspectives and verdicts, unresolved findings, PR, and next action. On resume reconcile the record with Git, the host, and active agents. Keep the original deadline and consumed allowances. Recover missing limits from reliable evidence. Hold new starts if the remaining allowance is uncertain. Pause even ongoing time-limited work if the original deadline cannot be established. Reuse current evidence and avoid duplicate agents or PRs.
 
 Never advance a change without the single-item workflow's checks and current clean review. Respect protections and keep unmerged work. A local-only or open-PR result counts as finished for that requested stage. Return each result to any calling skill for its own follow-up, including rescans, before marking the item complete.
 
 Stop taking new items when the goal or limit is reached, eligible work is exhausted, or all remaining items are externally blocked. Honor stops promptly. Within the user's limits, monitor active work that can still progress. Preserve progress at a cutoff. Do not create a recurring schedule unless asked.
 
-Report meaningful progress. Finish with outcomes and PR links, distinguishing local, open, queued, merged, deferred, and blocked items. Include verification, exceptions, cleanup, retained work, and next actions.
+Check the original goal against the actual results before declaring success. Map each acceptance criterion to evidence and exact delivered revisions. For interacting items, verify the combined behavior on the target or in a permitted isolated integration without publishing or altering retained branches. If the combined result fails, route repairs through the same delivery and review checks within the remaining scope and limits or report the gap. If it cannot be checked, say so.
+
+Report meaningful progress. Finish with the stop reason and goal status (verified, partial, or unverified), including unmet criteria. A limit or an empty queue alone cannot establish success. List local, open, queued, merged, deferred, and blocked items. Include PR links, verification, exceptions, cleanup, retained work, and next actions.
