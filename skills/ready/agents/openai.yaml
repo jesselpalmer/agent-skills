@@ -1,0 +1,4 @@
+interface:
+  display_name: "Readiness Assessment"
+  short_description: "Assess launch readiness, blockers, and next steps"
+  default_prompt: "Use $ready to assess whether this project is ready for its next milestone and tell me what still needs work or verification."
