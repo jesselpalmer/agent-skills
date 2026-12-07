@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wrap Up a Session"
+  short_description: "Summarize progress and where to resume"
+  default_prompt: "Use $wrap to summarize this session, what remains, and where to resume without making changes."

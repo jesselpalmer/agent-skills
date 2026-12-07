@@ -4,10 +4,18 @@ Choose the skill that matches your goal. Each command works directly in a projec
 
 | Start with | Example | Also installs |
 | --- | --- | --- |
+| [`$triage`](skills/triage/SKILL.md) | `$triage Pick the next three issues for the MVP.` | Nothing |
+| [`$reconcile`](skills/reconcile/SKILL.md) | `$reconcile Compare the roadmap and open issues with main.` | Nothing |
+| [`$design`](skills/design/SKILL.md) | `$design Propose a simpler checkout and review it before implementation.` | `panel` |
+| [`$ready`](skills/ready/SKILL.md) | `$ready Is onboarding ready for a public beta?` | Nothing |
 | [`$panel`](skills/panel/SKILL.md) | `$panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
-| [`$ship`](skills/ship/SKILL.md) | `$ship Fix issue #42 and leave the PR open.` | `panel` |
-| [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish the onboarding redesign. Local only, up to two changes.` | `ship`, `panel` |
-| [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `coordinate`, `ship`, `panel` |
+| [`$ship`](skills/ship/SKILL.md) | `$ship Fix issue #42 and leave the PR open.` | `panel`, `prune` |
+| [`$coordinate`](skills/coordinate/SKILL.md) | `$coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `ship` |
+| [`$ci`](skills/ci/SKILL.md) | `$ci Diagnose the failures on PR #42.` | `panel`, `prune`, `ship`, `coordinate` |
+| [`$deps`](skills/deps/SKILL.md) | `$deps audit only` | `panel`, `prune`, `ship`, `coordinate` |
+| [`$release`](skills/release/SKILL.md) | `$release Plan the next release and draft the notes.` | `panel`, `prune`, `ship` |
+| [`$wrap`](skills/wrap/SKILL.md) | `$wrap Summarize this session and tell me where to resume.` | `prune` |
+| [`$prune`](skills/prune/SKILL.md) | `$prune Show which branches and worktrees I can remove.` | Nothing |
 
 > **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `$ship`, `$coordinate`, and `$deps`, including `$deps security only`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `$panel` and `$deps audit only` are read-only.
 
@@ -21,7 +29,7 @@ cd agent-skills
 python3 install.py
 ```
 
-Omit skill names to install all four. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs both Ship One Task and Independent Review Panel. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+Omit skill names to install all twelve. To select a subset, use the last command with names instead. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
 It checks the entire selection for missing files and conflicting destinations before adding links. Matching links are reused. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
@@ -30,8 +38,8 @@ Restart Codex if a new skill does not appear. See the [Codex skills guide](https
 ### Updating an earlier installation
 
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with your chosen names. Existing links pick up edits immediately. Rerunning adds any newly required links.
-- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills directory. Refresh them together. Check for project-local copies with the same names.
-- **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Current delivery workflows pause before implementation if a required sibling is missing or incompatible. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
+- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills directory. Refresh them together. This set uses workflow version 2 to account for the shared cleanup dependency. Check for project-local copies with the same names.
+- **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## How the skills work together
 
@@ -40,9 +48,26 @@ $deps          Finds and verifies dependency problems
   $coordinate  Schedules independent items
     $ship      Delivers one change through its requested stopping point
       $panel   Reviews the exact candidate and returns a verdict
+      $prune   Supplies the cleanup rules for eligible merged resources
 ```
 
 The same lead follows the linked instructions. Each step returns to its caller. Entering another skill never expands permissions, resets the stopping point, or starts another management layer.
+
+### Choosing the next step
+
+Use `$reconcile` to check whether the tracker matches the code. It proposes corrections first. Name the records and changes if you want tracker updates. Use `$triage` to decide what deserves attention next. It leaves the tracker alone. To turn a recommendation into work, name the delivery step and its limits in the same request.
+
+```text
+$reconcile Check the onboarding milestone against main. Leave the tracker alone.
+$triage Rank what remains. Then use $coordinate on the top two ready items, local only.
+$ready Assess the resulting onboarding flow for the beta. List any missing evidence.
+```
+
+`$design` develops a proposal, gathers independent feedback through `$panel`, and revises the proposal. `$ready` assesses whether an existing result meets a specific launch goal. `$release` starts with a version plan and draft notes. Specify preparation, tagging, or publication and its destination separately when you want those actions. A readiness verdict alone grants no publication authority.
+
+### Housekeeping
+
+`$wrap` summarizes one session. `$prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `$wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `$prune local`, `$prune remote`, or `$prune worktrees` to request removal of eligible resources in that category. **`$prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `$ship`, which can only clean up eligible resources created by its own run.
 
 ### Independent reviews
 
@@ -55,6 +80,8 @@ During delivery, a small low-risk change gets one reviewer. Higher risks get add
 With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
 Both use the same per-item checks. Local verification and independent reviews must pass before publication. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
+
+Use `$ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `$ci Fix the failing tests` routes repairs through `$coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
 
 **CI billing exception.** The default allows an eligible merge when provider evidence shows cost alone prevented checks, equivalent local checks passed, and repository rules permit merging. Add `require green CI` to disable this exception. Use repository protections for rules that need enforcement.
 
@@ -71,7 +98,7 @@ Start with `$deps audit only` for a prioritized report. Bare `$deps` requests re
 
 ## Development and feedback
 
-Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Use the [workflow scenarios](tests/workflows.md) to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
 For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
 

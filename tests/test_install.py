@@ -17,9 +17,17 @@ import install
 ROOT = Path(install.__file__).resolve().parent
 CHAINS = {
     "panel": ["panel"],
-    "ship": ["panel", "ship"],
-    "coordinate": ["panel", "ship", "coordinate"],
-    "deps": ["panel", "ship", "coordinate", "deps"],
+    "prune": ["prune"],
+    "ship": ["panel", "prune", "ship"],
+    "coordinate": ["panel", "prune", "ship", "coordinate"],
+    "deps": ["panel", "prune", "ship", "coordinate", "deps"],
+    "triage": ["triage"],
+    "reconcile": ["reconcile"],
+    "ci": ["panel", "prune", "ship", "coordinate", "ci"],
+    "ready": ["ready"],
+    "design": ["panel", "design"],
+    "wrap": ["prune", "wrap"],
+    "release": ["panel", "prune", "ship", "release"],
 }
 
 
@@ -42,19 +50,32 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def test_every_selection_and_repeat(self):
+    def test_every_selection_resolves_once_in_dependency_order(self):
+        # Exhaust the selection space in memory. Exercise filesystem behavior separately.
         for n in range(1, len(CHAINS) + 1):
             for names in itertools.combinations(CHAINS, n):
-                with self.subTest(names=names):
-                    want = set().union(*(CHAINS[name] for name in names))
-                    self.cli(*names)
-                    self.cli(*reversed(names))
-                    self.assertEqual({p.name for p in self.dest.iterdir()}, want)
-                    for name in want:
-                        link = self.dest / name
-                        self.assertTrue(link.is_symlink())
-                        self.assertEqual(link.resolve(), self.repo / "skills" / name)
-                        link.unlink()
+                want = set().union(*(CHAINS[name] for name in names))
+                order = install.installation_order(names)
+                self.assertCountEqual(order, want)
+                for name in order:
+                    for required in install.REQUIRES[name]:
+                        self.assertLess(order.index(required), order.index(name))
+
+    def test_links_and_repeat(self):
+        selections = [(name,) for name in CHAINS] + [
+            ("ship", "coordinate", "wrap"), ("design", "ci", "release", "ready"),
+        ]
+        for names in selections:
+            with self.subTest(names=names):
+                want = set().union(*(CHAINS[name] for name in names))
+                self.cli(*names)
+                self.cli(*reversed(names))
+                self.assertEqual({p.name for p in self.dest.iterdir()}, want)
+                for name in want:
+                    link = self.dest / name
+                    self.assertTrue(link.is_symlink())
+                    self.assertEqual(link.resolve(), self.repo / "skills" / name)
+                    link.unlink()
 
     def test_default_preview_and_order(self):
         self.assertIn("Would link", self.cli("--dry-run"))
@@ -69,6 +90,14 @@ class InstallerTests(unittest.TestCase):
         (self.repo / "skills/ship/SKILL.md").unlink()
         self.assertIn("ship/SKILL.md", self.cli("deps", ok=False))
         self.assertFalse(self.dest.parent.exists())
+
+    def test_missing_shared_cleanup_blocks_dependents_but_not_standalone(self):
+        (self.repo / "skills/prune/SKILL.md").unlink()
+        for name in ("ship", "wrap", "coordinate", "deps", "ci", "release"):
+            self.assertIn("prune/SKILL.md", self.cli(name, ok=False))
+            self.assertFalse(self.dest.exists())
+        self.cli("triage", "reconcile", "ready")
+        self.assertEqual({p.name for p in self.dest.iterdir()}, {"triage", "reconcile", "ready"})
 
     def test_existing_directory_blocks_entire_request(self):
         old = self.dest / "deps"
@@ -93,11 +122,20 @@ class InstallerTests(unittest.TestCase):
         self.cli("coordinate")
         self.assertTrue((self.dest / "ship").is_symlink())
         self.assertTrue((self.dest / "panel").is_symlink())
+        self.assertTrue((self.dest / "prune").is_symlink())
         file = (entry / "SKILL.md").resolve()
-        for name in ("ship", "panel"):
-            relative = re.search(r'\]\((\.\./[\w-]+/SKILL\.md)\)', file.read_text()).group(1)
-            file = (file.parent / relative).resolve(strict=True)
-            self.assertEqual(file, self.repo / "skills" / name / "SKILL.md")
+        self.assertEqual(file, self.repo / "skills/coordinate/SKILL.md")
+        pending = [file]
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            for link in re.findall(r'\]\((\.\./[\w-]+/SKILL\.md)(?:#[\w-]+)?\)', current.read_text()):
+                pending.append((current.parent / link).resolve(strict=True))
+        self.assertEqual(visited, {self.repo / "skills" / name / "SKILL.md"
+                                   for name in CHAINS["coordinate"]})
 
     def test_dangling_foreign_and_equivalent_links(self):
         self.dest.mkdir(parents=True)
@@ -171,11 +209,12 @@ class InstallerTests(unittest.TestCase):
 
     def test_docs_and_required_links_match_installer(self):
         self.assertEqual(set(install.REQUIRES), {p.parent.name for p in install.SKILLS.glob("*/SKILL.md")})
+        self.assertEqual(set(install.REQUIRES), set(CHAINS))
         versions = set()
         for name, required in install.REQUIRES.items():
             path = install.SKILLS / name / "SKILL.md"
             text = path.read_text()
-            links = re.findall(r"\]\(\.\./([\w-]+)/SKILL\.md\)", text)
+            links = re.findall(r"\]\(\.\./([\w-]+)/SKILL\.md(?:#[\w-]+)?\)", text)
             self.assertEqual(set(links), set(required), name)
             versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.M).group(1))
             self.assertIn(f"(skills/{name}/SKILL.md)", (ROOT / "README.md").read_text())
