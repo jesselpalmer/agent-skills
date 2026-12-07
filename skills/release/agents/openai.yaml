@@ -1,0 +1,4 @@
+interface:
+  display_name: "Software Release"
+  short_description: "Plan, prepare, and verify software releases"
+  default_prompt: "Use $release to propose the next version, draft release notes, and list readiness checks in chat without changing or publishing anything."
