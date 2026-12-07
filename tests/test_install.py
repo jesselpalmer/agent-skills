@@ -23,6 +23,7 @@ CHAINS = {
     "deps": ["panel", "prune", "ship", "coordinate", "deps"],
     "triage": ["triage"],
     "reconcile": ["reconcile"],
+    "coverage": ["coverage"],
     "ci": ["panel", "prune", "ship", "coordinate", "ci"],
     "ready": ["ready"],
     "design": ["panel", "design"],
