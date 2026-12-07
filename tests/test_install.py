@@ -28,6 +28,7 @@ CHAINS = {
     "design": ["panel", "design"],
     "wrap": ["prune", "wrap"],
     "release": ["panel", "prune", "ship", "release"],
+    "do-the-things": ["reconcile", "triage", "panel", "prune", "ship", "coordinate", "wrap", "do-the-things"],
 }
 
 
@@ -93,7 +94,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_missing_shared_cleanup_blocks_dependents_but_not_standalone(self):
         (self.repo / "skills/prune/SKILL.md").unlink()
-        for name in ("ship", "wrap", "coordinate", "deps", "ci", "release"):
+        for name in ("ship", "wrap", "coordinate", "deps", "ci", "release", "do-the-things"):
             self.assertIn("prune/SKILL.md", self.cli(name, ok=False))
             self.assertFalse(self.dest.exists())
         self.cli("triage", "reconcile", "ready")
