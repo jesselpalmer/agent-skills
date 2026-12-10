@@ -23,7 +23,7 @@ REQUIRES = {
     "design": ("panel",),
     "wrap": ("prune",),
     "release": ("ship", "panel"),
-    "do-the-things": ("reconcile", "triage", "coordinate", "wrap"),
+    "do-the-things": ("reconcile", "triage", "coordinate", "wrap", "backlog", "design", "coverage"),
 }
 
 
