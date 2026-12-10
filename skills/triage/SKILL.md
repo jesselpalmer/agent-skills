@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Prioritize a software backlog against a goal. Use to group duplicate issues, identify blockers, pick the next ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
+description: Prioritize a software backlog against a goal. Use to group duplicate issues, rank ready work, identify decisions and blockers, pick one ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
 metadata:
   workflow-version: "3"
 ---
@@ -23,9 +23,14 @@ Help the user decide what to work on next. Even a direct invocation is read-only
 
 Assess readiness for the next action. Separate product decisions, UX/UI flows or mockups, technical design choices, and implementation prerequisites. A ticket can be ready for discovery or design while implementation waits. Check acceptance criteria, verification access, ownership conflicts, and dependencies before recommending an execution start. Name the smallest missing decision or check and who can resolve it when known.
 
-1. Explain the criteria and decisive tradeoffs. Follow the user's priorities. Otherwise weigh impact on the goal, urgency, work unlocked, effort, and risk. Cite evidence and give confidence with reasons. Identify estimates, ties, and what could change the order. Avoid invented precision.
-2. Separate priority from readiness. Show the ranked choices, including important blocked work. Identify prerequisites, conflicting changes, and decisions needed. Explain what would unblock each hold. Account briefly for deferred, already covered, or excluded items. Qualify uncertain status.
-3. Recommend one ready ticket by default. Give its reference or proposed title, bounded scope, observable acceptance criteria, and a verification step. If nothing can start, say so and recommend the smallest step to remove a blocker or resolve uncertainty.
-4. For a queue, carry forward the goal, limits, and stopping point. Give the same details for each proposed change. Group independent starts, put prerequisites first, and schedule conflicting work separately. Flag uncertain overlaps and cycles. Respect capacity and leave blocked work out of the first group.
+Explain the decisive tradeoffs. Follow the user's priorities. Otherwise weigh impact on the goal, urgency, work unlocked, effort, and risk. Cite evidence, explain confidence, and flag estimates, ties, or facts that could change the order.
+
+For bare `$triage`, use five short sections. Say when a section has no supported entries. Adapt to narrower requests, including just one pick. Honor the caller's goal, format, limits, capacity, and stopping point.
+
+1. **Recommended next action** — Lead with one concrete move and why it matters now. Distinguish the highest overall priority, the strongest action Codex can take now, and the decision that unlocks the most work. Combine them when they coincide.
+2. **Ready for Codex** — Look past owner-only or blocked priorities. Rank 3–5 credible starts when justified, fewer or none otherwise. For each give a reference or proposed title, impact, bounded scope, observable acceptance criteria, and verification step. Identify independent concurrent starts. If none qualify, recommend the smallest useful unblock or evidence check.
+3. **Needs your decision** — Ask the specific questions in order of impact and name what each answer unlocks.
+4. **Blocked or dependent work** — Trace critical prerequisites in order, including important holds, who can clear them and how. Sequence conflicting changes, flag uncertain overlaps or cycles, and keep dependent work out of concurrent starts.
+5. **Backlog cleanup opportunities** — Propose supported duplicate, label, or status corrections. Briefly account for deferred, covered, or excluded work.
 
 If the user also requested delivery, return the queue to the lead for that separate step, such as `$coordinate`. The recommendation grants no execution authority.

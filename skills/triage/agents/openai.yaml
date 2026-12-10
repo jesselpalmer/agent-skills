@@ -1,4 +1,4 @@
 interface:
   display_name: "Backlog Triage"
-  short_description: "Rank backlog items and recommend what to tackle next"
-  default_prompt: "Use $triage to group duplicate backlog items, explain priorities and blockers, and recommend the next ticket without changing anything."
+  short_description: "Rank ready work, decisions, and blockers"
+  default_prompt: "Use $triage to recommend the next action, rank ready work, and flag decisions, dependencies, and backlog cleanup without changing anything."
