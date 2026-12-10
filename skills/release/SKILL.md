@@ -22,6 +22,8 @@ A draft on a hosting service is a remote write. Distinguish local tags, tag push
 
 For preparation read [ship](../ship/SKILL.md). For independent review read [panel](../panel/SKILL.md), including during preparation. Resolve links from each **physical** file after following symlinks. Require the needed siblings from this trusted installation with matching workflow versions. If unavailable, finish independent inspection and report how to run `python3 install.py release` from the current agent-skills release. Hold dependent work. Follow the protocols directly in this lead without starting another coordinator or inheriting broader defaults.
 
+For preparation, start or continue Ship’s pending allocation record before discovery or preflight resources. Reconcile interruptions before retry. Carry it across changes through final release verification, reserving inputs before merge. Revisit deferred cleanup after last use. Preserve deliverables and publication evidence.
+
 ## Establish the release
 
 1. Inspect project policy, recent releases, manifests, automation, and live destinations. Identify the repository, release line, exact candidate commit, and last applicable published baseline per product and channel. Verify ancestry and account for backports, reversions, and prior prereleases. For an initial release, state the starting scope. Label missing or conflicting evidence.

@@ -9,7 +9,7 @@ metadata:
 
 Bare `$ci` reports the current evidence and next action. Keep diagnosis read-only. Watching, rerunning, and repairing are separate requests. Implicit selection adds no authority. Honor tighter limits throughout, including on resume. A question about the skill starts no run.
 
-For requested remote delivery, apply the shared prerequisites and Ship preflight below during diagnosis. Keep standalone diagnosis independent.
+For repairs or delivery, apply the shared prerequisites below before allocating diagnostic or preflight resources. Use Ship’s pending allocation record from reproduction through final checks, reconciling interruptions before retry and revisiting deferred cleanup after last use. Start remote delivery preflight during diagnosis when applicable. Keep standalone diagnosis independent.
 
 ## Trace the failure
 
