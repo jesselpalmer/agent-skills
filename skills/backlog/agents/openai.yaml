@@ -1,0 +1,4 @@
+interface:
+  display_name: "Backlog Maintenance"
+  short_description: "Draft issues, organize trackers, and preserve work across sources"
+  default_prompt: "Use $backlog to propose concrete tracker changes and preserve source requirements. Apply only the changes I explicitly authorize."

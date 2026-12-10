@@ -23,6 +23,7 @@ CHAINS = {
     "deps": ["panel", "prune", "ship", "coordinate", "deps"],
     "triage": ["triage"],
     "reconcile": ["reconcile"],
+    "backlog": ["reconcile", "backlog"],
     "coverage": ["triage", "panel", "prune", "ship", "coordinate", "ci", "wrap", "coverage"],
     "ci": ["panel", "prune", "ship", "coordinate", "ci"],
     "ready": ["ready"],
@@ -100,6 +101,18 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse(self.dest.exists())
         self.cli("triage", "reconcile", "ready")
         self.assertEqual({p.name for p in self.dest.iterdir()}, {"triage", "reconcile", "ready"})
+
+    def test_backlog_requires_matching_tracker_instructions(self):
+        sibling = self.repo / "skills/reconcile/SKILL.md"
+        heading = "Apply only authorized tracker changes"
+        anchor = heading.lower().replace(" ", "-")
+        self.assertIn(f"## {heading}\n", sibling.read_text())
+        self.assertIn(f"](../reconcile/SKILL.md#{anchor})",
+                      (self.repo / "skills/backlog/SKILL.md").read_text())
+        sibling.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "999999"', sibling.read_text()))
+        self.assertIn("Incompatible workflow version", self.cli("backlog", ok=False))
+        self.assertFalse(self.dest.exists())
+        self.cli("triage")
 
     def test_ship_preflights_physical_prune_helper(self):
         relative = Path("prune/scripts/delete_local.py")
