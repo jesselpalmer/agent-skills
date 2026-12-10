@@ -2,7 +2,7 @@
 name: reconcile
 description: Compare software issues, PRs, project boards, and roadmaps with what the code actually delivers. Find stale, missing, or contradictory records and propose precise corrections. Read-only by default. Use for status accuracy. Skip backlog ranking, implementation, and ordinary code review.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Reconcile Project Status

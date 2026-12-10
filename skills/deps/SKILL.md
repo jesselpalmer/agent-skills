@@ -2,7 +2,7 @@
 name: deps
 description: Audit or repair dependencies, Dependabot alerts and PRs, package advisories, deprecations, and install warnings. A bare $deps run uses $coordinate to review fixes, publish and merge eligible PRs, and clean up. Supports audit-only, local-only, and open-PR modes. Use for dependency maintenance, excluding general application security audits.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Dependency Maintenance
@@ -22,7 +22,7 @@ Honor narrower instructions, including time and item limits. Interpret “audit�
 
 By default, address verified vulnerabilities, broken dependency resolution, and actionable install warnings. **Security only** limits changes to remediating vulnerabilities. **Include routine updates** adds compatible upgrades. **Include major upgrades** also considers optional breaking migrations. Isolate and test a necessary breaking security fix even when optional upgrades are out of scope. Preserve user and repository restrictions. These modifiers select the work. An explicit repair invocation such as `$deps security only` still uses full delivery unless narrowed, for example `$deps security only, local only`.
 
-Audits work independently. For repairs, read [the coordinator workflow](../coordinate/SKILL.md) and follow its required links before dispatch. Resolve each link from the **physical** skill file after following symlinks. Use only siblings in this trusted installation with matching workflow versions. If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current agent-skills release, and stop before repairs.
+Audits work independently. For repairs, read [the coordinator workflow](../coordinate/SKILL.md) and follow its required links before allocating delivery resources or dispatching. Start or continue Ship’s pending and completed creation records before audit or preflight allocations and maintain them through the final rescan, including private installs, caches, outputs and fixtures. Resolve each link from the **physical** skill file after following symlinks. Use only siblings in this trusted installation with matching workflow versions. If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current agent-skills release, and stop before repairs.
 
 For remote delivery, start the coordinator’s Ship preflight during the initial audit, before selecting fixes. Carry the results into dispatch and continue safe audit work while decisions are pending. Skip delivery preflight for audit alone.
 
@@ -65,5 +65,7 @@ Give the bounded queue to the coordinator in this same lead. Carry the original 
 Inspect manifest and lockfile changes for new sources, scripts, unexpected versions, and unrelated churn. Verify a reproducible install with pinned tools, run applicable checks, and exercise affected behavior. Repeat the baseline scans on the same scope. Explain differences in coverage. Confirm each claimed fix across all affected paths and investigate new findings. Hold changes with material gaps, regressions, or unverified fixes. Account for unrelated pre-existing advisories separately.
 
 Apply these checks to existing bot PRs too, including the prospective merge when the branch is behind. On bot updates, recheck the whole grouped diff against scope. Use the shared delivery rules for stale reviews and live revision checks, even when leaving a PR open.
+
+Reserve what the final target rescan needs. Preserve compact before/after evidence outside those paths, then release eligible resources to the lead for automatic cleanup. If a scan is blocked, retain needed inputs and report the pending check. Preserve shared stores, adopted checkouts and bot refs. Apply Ship’s host deletion checks even to bot merges.
 
 After each item returns, retain its exact local revision and delivery state. After each confirmed merge, rescan the target and refresh accessible alerts before reprioritizing related fixes. Report before and after coverage, affected versions and paths, PRs, outstanding risks, and next actions. Distinguish locally verified, merged pending rescan, fixed on target, and confirmed alert closure. Check the closure reason. A dismissal does not prove a fix.
