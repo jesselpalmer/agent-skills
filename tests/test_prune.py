@@ -1,0 +1,132 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/prune/scripts/delete_local.py"
+REF = "refs/heads/topic"
+
+
+class LocalDeletion(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=tmp.name, XDG_CONFIG_HOME=tmp.name, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
+                   GIT_AUTHOR_EMAIL="test@example.org", GIT_COMMITTER_EMAIL="test@example.org")
+        clean = patch.dict(os.environ, env, clear=True)
+        clean.start()
+        self.addCleanup(clean.stop)
+        self.git("init", "-b", "main")
+        self.git("commit", "--allow-empty", "-m", "first")
+        self.first = self.git("rev-parse", "HEAD")
+        self.git("commit", "--allow-empty", "-m", "second")
+        self.head = self.git("rev-parse", "HEAD")
+        self.git("branch", "topic")
+        self.supported = self.run_cmd("git", "-c", "hook.probe.event=reference-transaction",
+                                      "-c", "hook.probe.command=true", "hook", "list",
+                                      "reference-transaction").stdout.strip() == "probe"
+
+    def run_cmd(self, *cmd):
+        return subprocess.run(cmd, cwd=self.root, text=True, capture_output=True)
+
+    def git(self, *args):
+        result = self.run_cmd("git", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def delete(self, success=False, exclusive=True, ref=REF):
+        result = self.run_cmd(sys.executable, SCRIPT, *(["--exclusive"] if exclusive else []),
+                              ref, self.head)
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result
+
+    def hook(self, body):
+        path = self.root / ".git/hooks/reference-transaction"
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    def test_delete_or_refuse_unsupported_git(self):
+        self.git("pack-refs", "--all")
+        self.delete(success=self.supported)
+        self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
+        self.assertEqual(self.git("rev-parse", "main"), self.head)
+
+    def test_bare_repository_preserves_default_and_linked_branch(self):
+        self.git("clone", "--bare", ".", "bare.git")
+        self.root /= "bare.git"
+        self.delete(ref="refs/heads/main")
+        self.git("worktree", "add", "../linked", "topic")
+        self.delete()
+        self.git("worktree", "remove", "../linked")
+        result = self.delete(success=self.supported)
+        if self.supported:
+            self.assertEqual(result.stderr, "")
+        self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
+        self.assertEqual(self.git("symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+
+    def test_absence_diagnostics(self):
+        if not self.supported:
+            self.skipTest("Git lacks configured hooks")
+        os.environ["REAL_GIT"] = shutil.which("git")
+        wrapper = self.root / "git"
+        wrapper.write_text("""#!/bin/sh
+if test "$1" = show-ref; then
+    echo diagnostic >&2
+    if test "$FAIL_LOOKUP" = yes; then
+        echo 'error: reference does not exist' >&2
+        exit 1
+    fi
+fi
+exec "$REAL_GIT" "$@"
+""")
+        wrapper.chmod(0o755)
+        os.environ["PATH"] = str(self.root) + os.pathsep + os.environ["PATH"]
+        os.environ["FAIL_LOOKUP"] = "no"
+        self.assertEqual(self.delete(success=True).stderr, "diagnostic\n")
+        self.git("branch", "topic")
+        os.environ["FAIL_LOOKUP"] = "yes"
+        error = self.delete().stderr
+        self.assertIn("diagnostic\nerror: reference does not exist", error)
+        self.assertIn("absence unverified", error)
+
+    def test_loose_branch_and_merge_refusal(self):
+        self.git("switch", "topic")
+        self.git("commit", "--allow-empty", "-m", "unmerged")
+        self.head = self.git("rev-parse", "HEAD")
+        self.git("switch", "main")
+        self.delete()
+        self.assertEqual(self.git("rev-parse", REF), self.head)
+        self.git("merge", "--ff-only", "topic")
+        self.delete(success=self.supported)
+        self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
+
+    def test_exclusion_and_linked_checkout(self):
+        self.delete(exclusive=False)
+        self.git("worktree", "add", "other", "topic")
+        self.delete()
+        self.assertEqual(self.git("rev-parse", REF), self.head)
+
+    def test_native_veto(self):
+        self.hook('test "$1" != prepared')
+        self.delete()
+        self.assertEqual(self.git("rev-parse", REF), self.head)
+
+    def test_substitution_during_transaction(self):
+        if not self.supported:
+            self.skipTest("Git lacks configured hooks")
+        for value in (self.first, "ref: refs/heads/main"):
+            with self.subTest(value=value):
+                # Simulate an outside writer after preflight but before locking.
+                self.hook(f'if test "$1" = preparing; then echo "{value}" > .git/{REF}; fi')
+                self.delete()
+                self.assertEqual((self.root / ".git" / REF).read_text().strip(), value)
+                self.assertEqual(self.git("rev-parse", "main"), self.head)
+                (self.root / ".git" / REF).write_text(self.head + "\n")

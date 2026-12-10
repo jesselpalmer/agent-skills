@@ -40,7 +40,7 @@ Restart Codex if a new skill does not appear. See the [Codex skills guide](https
 ### Updating an earlier installation
 
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with your chosen names. Existing links pick up edits immediately. Rerunning adds any newly required links.
-- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills directory. Refresh them together. This set uses workflow version 2 to account for the shared cleanup dependency. Check for project-local copies with the same names.
+- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills directory. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
 - **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## How the skills work together
@@ -82,7 +82,7 @@ $ready Assess the resulting onboarding flow for the beta. List any missing evide
 
 ### Housekeeping
 
-`$wrap` summarizes one session. `$prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `$wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `$prune local`, `$prune remote`, or `$prune worktrees` to request removal of eligible resources in that category. **`$prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `$ship`, which can only clean up eligible resources created by its own run.
+`$wrap` summarizes one session. `$prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `$wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `$prune local`, `$prune remote`, or `$prune worktrees` to request removal of eligible resources in that category. **`$prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `$ship`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
 
 ### Independent reviews
 

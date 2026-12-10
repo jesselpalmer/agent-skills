@@ -2,7 +2,7 @@
 name: coordinate
 description: Organize a software goal or backlog into parallel, independently reviewed changes. Use for coordinated features, redesigns, MVPs, migrations, and maintenance. Full runs can open and merge PRs. Skip ordinary single edits, advice, and standalone reviews.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Project Coordinator
@@ -13,11 +13,11 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 
 - Directly invoking `$coordinate` to implement a goal requests delivery through eligible merges and cleanup. Respect narrower instructions such as local only, leave PRs open, require green CI, or a time or item limit. Planning and questions do not start delivery. Implicit selection grants no extra authority.
 - When another skill supplies a queue, inherit its scope, stopping point, restrictions, verification requirements, and reporting needs. Do not broaden the queue or reset any limits. Preserve the user's work and repository rules.
-- Before dispatch, read [the single-item workflow](../ship/SKILL.md) and its required instructions. Resolve links from the **physical** location of each skill file after following symlinks. Use only siblings from this same trusted installation with matching workflow versions. If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current agent-skills release. Return any available audit results.
+- Before allocating resources or dispatching, read [the single-item workflow](../ship/SKILL.md) and its required instructions. Resolve links from the **physical** location of each skill file after following symlinks. Use only siblings from this same trusted installation with matching workflow versions. If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current agent-skills release. Return any available audit results.
 - For remote delivery, run Ship’s preflight early for the queue. Carry forward the evidence and decisions, updating per target and item.
 - For a backlog, use its priorities and dependencies. For a goal, infer a concrete finish line from the design, roadmap, code, or failing flow. Split the work into independently mergeable changes. Check existing work and PRs before assigning anything. No ticket is required.
 - State the scope, stopping point, and first assignments briefly. Resolve ordinary details from the project. Ask only about material ambiguities. Keep unrelated discoveries as suggestions.
-- Keep a private record outside the checkouts and retain its location for resume. Save the original goal, acceptance criteria, allowed actions, start time, absolute deadline, total limits, and usage. Update it before dispatch, including adoption of an existing PR. Record distinct items as they start, even if they leave no Git changes. Track pending actions and reconcile outcomes after each handoff.
+- Start or continue the caller’s private run record before discovery or preflight allocations. Keep it outside the checkouts and retain its location for resume. Save the original goal, acceptance criteria, allowed actions, start time, absolute deadline, total limits, and usage. Update it before dispatch, including adoption of an existing PR. Record distinct items as they start, even if they leave no Git changes. Apply Ship’s pending and completed creation records here before and after each allocation, including queue-only resources, associated items and all consumers across items and final verification. Track pending actions and reconcile outcomes after each handoff.
 
 ## Schedule one shared pool
 
@@ -38,5 +38,7 @@ Never advance a change without the single-item workflow's checks and current cle
 Stop taking new items when the goal or limit is reached, eligible work is exhausted, or all remaining items are externally blocked. Honor stops promptly. Within the user's limits, monitor active work that can still progress. Preserve progress at a cutoff. Do not create a recurring schedule unless asked.
 
 Check the original goal against the actual results before declaring success. Map each acceptance criterion to evidence and exact delivered revisions. For a merged goal, refresh the intended target and verify the combined behavior at that exact revision, including earlier work that may have been reverted. If unavailable, leave current target success unverified. For unmerged work, label any permitted isolated integration as prospective and name the inputs. Do not publish it or alter retained branches. If the combined result fails, route repairs through the same delivery and review checks within the remaining scope and limits or report the gap. If it cannot be checked, say so.
+
+Carry deferred cleanup through resume and reconcile pending removals under Prune’s shared rules, including queue-only resources and host-triggered deletion. After each last use, including caller rescans and combined verification, run Ship’s cleanup again for released items within the original authority and limits. The coordinator also owns cleanup of disposable resources this run created for the queue, for caller follow-up or for private use across items. In authorized full delivery, automatically reclaim these under the same shared Prune rules referenced by Ship once all relevant merges are confirmed and the last checks and consumers finish. Assess recovery across the whole removal set. Preserve adopted or externally shared resources and anything needed for retries, investigation or resume. Record outcomes and surviving evidence locations.
 
 Report meaningful progress. Finish with the stop reason and goal status (verified, partial, or unverified), including unmet criteria. A limit or an empty queue alone cannot establish success. List local, open, queued, merged, deferred, and blocked items. Include PR links, verification, exceptions, cleanup, retained work, and next actions.

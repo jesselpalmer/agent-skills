@@ -2,7 +2,7 @@
 name: panel
 description: Run a read-only panel of fresh independent subagents on code, a PR, a design, a plan, a document, or a skill. Use for an explicit panel review, multiple independent perspectives, or the review stage of a delivery skill. Return evidence, disagreements, and a verdict. Skip ordinary single-review requests unless a caller selects this protocol.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Independent Review Panel

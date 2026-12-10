@@ -2,7 +2,7 @@
 name: release
 description: Plan a software release, choose versions, draft changelogs, prepare reviewed changes, check readiness, and publish specifically authorized tags, releases, or packages. Bare $release plans in chat. Skip ordinary PR delivery and standalone deployment.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Software Release
@@ -21,6 +21,8 @@ Keep one lead from planning through verification. State the requested stopping p
 A draft on a hosting service is a remote write. Distinguish local tags, tag pushes, hosted drafts and publication, asset uploads, registry uploads, channel promotion, deployments, and announcements. Permission for one does not grant the others. Apply the same boundaries to automatic effects. Use existing explicit authorization when it covers the resolved operation. Ask only about material uncertainty or missing authority before the affected step. Respect repository rules, permissions, and protections. Neither available credentials nor skill selection expands authority.
 
 For preparation read [ship](../ship/SKILL.md). For independent review read [panel](../panel/SKILL.md), including during preparation. Resolve links from each **physical** file after following symlinks. Require the needed siblings from this trusted installation with matching workflow versions. If unavailable, finish independent inspection and report how to run `python3 install.py release` from the current agent-skills release. Hold dependent work. Follow the protocols directly in this lead without starting another coordinator or inheriting broader defaults.
+
+For preparation, start or continue Ship’s pending allocation record before discovery or preflight resources. Reconcile interruptions before retry. Carry it across changes through final release verification, reserving inputs before merge. Revisit deferred cleanup after last use. Preserve deliverables and publication evidence.
 
 ## Establish the release
 

@@ -2,7 +2,7 @@
 name: ready
 description: Assess whether a project, feature, or MVP is ready for a milestone, pilot, or launch. Use for a go/no-go recommendation or to identify what remains before release. Inspect evidence read-only and return blockers, unknowns, and prioritized next tasks.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Readiness Assessment

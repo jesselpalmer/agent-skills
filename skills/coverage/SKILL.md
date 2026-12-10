@@ -2,7 +2,7 @@
 name: coverage
 description: Find gaps in automated test coverage, rank them by regression risk, and add or strengthen tests. Use for coverage audits, missing cases in a diff or feature, and requests to raise coverage. Bare invocation adds local tests. Questions and audit-only requests stay read-only.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Improve Test Coverage
@@ -10,6 +10,8 @@ metadata:
 Honor the requested feature, diff, metric, budget, and stopping point. For bare `$coverage`, find and close the most consequential gaps in a coherent local change. For broad requests, state where you looked and why. Preserve existing work. This skill alone grants no permission to publish or merge.
 
 For questions, plans, and audits, report findings without editing the checkout. Use existing evidence or run permitted checks in a disposable copy. For usage questions, just explain. Inspect commands and configuration before execution. Isolate untrusted code from credentials, live services, and user data.
+
+For Ship or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Ship’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
 
 ## Find failures the suite would miss
 
