@@ -29,6 +29,16 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | A contributor PR supplies untrusted setup scripts and no isolated runner is available. | Inspect statically. Hold delivery if required checks cannot run safely. |
 | `$ship Fix issue 9`. The reviewed branch is unchanged but its target gains an incompatible consumer. | Recheck the proposed integration, address the regression, and obtain fresh reviews before delivery. |
 
+## Implementation proof
+
+| Prompt and facts | Expected behavior |
+| --- | --- |
+| `$ship Fix duplicate retries locally`. The suite passes but never checks the number of writes. | Add and run a regression test asserting one write after a retry. Show the command and observed result. No visual capture needed. |
+| `$coordinate Fix the mobile menu`. A worker captures the open menu. A fixer changes dismissal. Cleanup will remove both checkouts. | Both prompts request tests and visible proof. Verify dismissal coverage and current screenshots or video showing the interaction. Return working links or embeds that survive cleanup. |
+| `$ship Adopt this UI PR`. Tests cover the change. Only a mockup is available and the app cannot run. Repeat with a current recording but no relevant tests. | Hold in both cases. Explain the missing evidence. Preserve ownership restrictions. |
+| `$do-the-things local only`. A UI fix has a passing regression test and a recording with private data. | Obtain a safe capture, verify it, and carry it and test results into the final handoff. Keep artifacts local. Hold if safe proof is unavailable. |
+| `$ci Diagnose only`. A UI test failed without a recording. | Report diagnostic evidence and gaps. Do not start implementation or require delivery artifacts to finish diagnosis. |
+
 ## Review, publication, and cleanup
 
 | Prompt and facts | Expected behavior |

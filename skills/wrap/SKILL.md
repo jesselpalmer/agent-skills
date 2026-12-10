@@ -31,4 +31,5 @@ Keep it short enough to resume from directly. Include what matters for this sess
 - Point to the evidence. Include useful artifact paths or links, check results and the revisions they cover, failures, skipped checks, and unknowns.
 - Identify owners where known. List relevant active jobs, agents, or automation, their last known state, how to check them, and any pending effects. Honor existing monitoring commitments.
 - Say what changed during closeout. Identify retained resources, locations, uncommitted work, and reasons to keep them.
+- If drafting a follow-up implementation prompt, require automated tests and observed results. For UI changes also request screenshots or video of the running change.
 - End with the next concrete action, who can take it, and where to resume. If nothing remains, say so.

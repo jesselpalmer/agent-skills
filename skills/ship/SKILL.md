@@ -52,6 +52,15 @@ In clean isolation compare the exact current target and candidate, including pro
 
 Only a reproducible, unrelated failure with no worsening, passing focused coverage of changed behavior and no material gap may proceed through local review and authorized PR publication with disclosure. Give reviewers the comparison. Hold new, changed, flaky, unexplained or relevant failures. Never suppress checks. Record exact revisions, environment, commands, outcomes, matching diagnostics, independence rationale and remaining risk. Refresh comparisons when inputs change.
 
+## Show that the change works
+
+Include these requirements in every implementation or repair prompt. Apply them to direct work and adopted candidates too.
+
+- For each changed behavior, add or strengthen automated tests. Include a regression case for fixes. Reuse an existing test if you can identify the assertion that already covers the case. Run the relevant tests and report their names, commands, and results. For changes without runtime behavior, run the relevant validation and explain its scope.
+- Match each acceptance criterion to an observed result on the candidate. A focused test can supply this proof. Otherwise show a reproducible example, such as a CLI invocation and output, an API response, or a measurement against a baseline.
+- For any UI change, also provide screenshots or a video of the running candidate. Show the affected states, including the interaction and its result where relevant. Inspect the capture and briefly explain what it demonstrates. Use safe sample data, exclude secrets, and retain readable files outside disposable worktrees. Respect sharing permissions.
+- Verify the evidence before advancing. Refresh affected proof after fixes. If required tests or proof are missing, hold delivery, identify the gap and explain what would unblock it.
+
 ## Obtain one independent review
 
 Use the review protocol directly in delivery mode. Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate. Never run a second panel just because another skill called this one.
@@ -109,4 +118,4 @@ Apply those rules in this lead, including to host-managed deletion. On resume re
 
 ## Report at every stopping point
 
-Return the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for caller-specific follow-up and scheduling. Otherwise stop.
+Show the user the test results and proof, embedding or linking the actual UI captures in the report. Pass these through any calling workflow. Return the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for caller-specific follow-up and scheduling. Otherwise stop.

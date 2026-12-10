@@ -101,6 +101,8 @@ During delivery, a small low-risk change gets one reviewer. Higher risks get add
 
 ### One change or a queue
 
+Implementation runs require automated coverage and evidence that the change works. Expect the test commands, results, and an observed outcome for each requirement. For UI changes you also get screenshots or video of the running change. Missing required proof blocks delivery, including local completion.
+
 With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
 Both use the same per-item checks. Publication requires local verification and clean independent review. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
