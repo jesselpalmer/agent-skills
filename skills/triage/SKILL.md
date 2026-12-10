@@ -2,7 +2,7 @@
 name: triage
 description: Prioritize a software backlog against a goal. Use to group duplicate issues, identify blockers, pick the next ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Backlog Triage

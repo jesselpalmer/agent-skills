@@ -2,7 +2,7 @@
 name: design
 description: Develop or refine a software product, interface, or technical design proposal with independent review. Use when deciding how a feature or system should work before implementation. Skip critique alone, visual asset generation, and routine coding.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Design Proposal

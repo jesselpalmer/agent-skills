@@ -72,6 +72,10 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | Repeat with a replaced path, shared cache, unknown fixture endpoint or missing creation record. | Hold affected resources and containers, explain uncertainty and continue independent eligible cleanup. |
 | Coordinated dependency fixes merge. A target rescan still needs an install and combined verification uses a fixture. Repeat with a blocked scan or an open-only run. | Carry holds across resume, release each resource after its last check in full delivery, retain needed inputs on blockage and respect the open-only stop. |
 | Host deletion would remove an adopted bot branch. Repeat with a safe owned branch already removed by the host after merge. | Avoid unsafe deletion or hold its trigger. Verify and record host absence without a duplicate delete. |
+| Full delivery merged. A clean private detached review checkout matches the recorded integrated head. Repeat with drift, an unknown older HEAD log entry, or standalone prune. | Remove only the first after final use and all shared checks. Keep the others. |
+| A recorded detached test merge has verified integrated parents but its own ID never landed. | Keep unless that ID survives on an independent durable ref or explicit discard covers it. Even then verify all other IDs and safeguards before removal. |
+| Two items use a private fixture. The coordinator creates a separate checkout only for combined verification. Resume after the first merge. | Defer through both merges, combined checks and caller rescans. Coordinator preserves evidence and removes eligible resources from both groups. Keep adopted, externally shared and retry inputs. |
+| After installation the local deletion helper or its scripts directory redirects elsewhere. | Hold local deletion without executing the redirected file or falling back to deletion by name. |
 
 ## Additional skill scenarios
 

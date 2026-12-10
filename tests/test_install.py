@@ -101,6 +101,40 @@ class InstallerTests(unittest.TestCase):
         self.cli("triage", "reconcile", "ready")
         self.assertEqual({p.name for p in self.dest.iterdir()}, {"triage", "reconcile", "ready"})
 
+    def test_ship_preflights_physical_prune_helper(self):
+        relative = Path("prune/scripts/delete_local.py")
+        helper = self.repo / "skills" / relative
+        outside = self.home / helper.name
+        helper.rename(outside)
+
+        def rejected(reason):
+            for flags in ([], ["--dry-run"]):
+                with self.subTest(reason=reason, flags=flags):
+                    self.assertIn(str(relative), self.cli("ship", *flags, ok=False))
+                    self.assertFalse(self.dest.parent.exists())
+
+        rejected("missing")
+        helper.mkdir()
+        rejected("directory")
+        helper.rmdir()
+        helper.symlink_to(outside)
+        rejected("redirected file")
+        helper.unlink()
+        outside.rename(helper)
+        scripts = self.home / "scripts"
+        helper.parent.rename(scripts)
+        helper.parent.symlink_to(scripts, target_is_directory=True)
+        rejected("redirected directory")
+        helper.parent.unlink()
+        scripts.rename(helper.parent)
+        self.assertIn("Would link", self.cli("ship", "--dry-run"))
+        self.assertFalse(self.dest.parent.exists())
+        self.cli("ship")
+        self.assertEqual((self.dest / relative).resolve(strict=True), helper)
+        helper.rename(outside)
+        self.assertIn(str(relative), self.cli("ship", ok=False))
+        self.cli("panel")
+
     def test_upgrade_from_standalone_coverage_preserves_link_and_adds_helpers(self):
         self.dest.mkdir(parents=True)
         entry = self.dest / "coverage"
@@ -121,6 +155,13 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [old])
         self.assertEqual((old / "SKILL.md").read_text(), "customized")
         self.assertEqual(list(old.iterdir()), [old / "SKILL.md"])
+
+    def test_version_two_prune_blocks_delivery_before_linking(self):
+        file = self.repo / "skills/prune/SKILL.md"
+        file.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "2"', file.read_text()))
+        for flags in ([], ["--dry-run"]):
+            self.assertIn("Incompatible", self.cli("ship", *flags, ok=False))
+            self.assertFalse(self.dest.parent.exists())
 
     def test_incompatible_sibling_blocks_before_linking(self):
         file = self.repo / "skills/ship/SKILL.md"

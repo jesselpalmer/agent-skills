@@ -2,7 +2,7 @@
 name: coverage
 description: Find gaps in automated test coverage, rank them by regression risk, and add or strengthen tests. Use for coverage audits, missing cases in a diff or feature, and requests to raise coverage. Bare invocation adds local tests. Questions and audit-only requests stay read-only.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Improve Test Coverage

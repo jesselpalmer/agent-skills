@@ -2,7 +2,7 @@
 name: coordinate
 description: Organize a software goal or backlog into parallel, independently reviewed changes. Use for coordinated features, redesigns, MVPs, migrations, and maintenance. Full runs can open and merge PRs. Skip ordinary single edits, advice, and standalone reviews.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Project Coordinator
@@ -17,7 +17,7 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 - For remote delivery, run Ship’s preflight early for the queue. Carry forward the evidence and decisions, updating per target and item.
 - For a backlog, use its priorities and dependencies. For a goal, infer a concrete finish line from the design, roadmap, code, or failing flow. Split the work into independently mergeable changes. Check existing work and PRs before assigning anything. No ticket is required.
 - State the scope, stopping point, and first assignments briefly. Resolve ordinary details from the project. Ask only about material ambiguities. Keep unrelated discoveries as suggestions.
-- Keep a private record outside the checkouts and retain its location for resume. Save the original goal, acceptance criteria, allowed actions, start time, absolute deadline, total limits, and usage. Update it before dispatch, including adoption of an existing PR. Record distinct items as they start, even if they leave no Git changes. Keep Ship’s creation records here, including resources used by multiple items and final verification. Track pending actions and reconcile outcomes after each handoff.
+- Keep a private record outside the checkouts and retain its location for resume. Save the original goal, acceptance criteria, allowed actions, start time, absolute deadline, total limits, and usage. Update it before dispatch, including adoption of an existing PR. Record distinct items as they start, even if they leave no Git changes. Apply Ship’s creation records here from first allocation, including queue-only resources, associated items and all consumers across items and final verification. Track pending actions and reconcile outcomes after each handoff.
 
 ## Schedule one shared pool
 
@@ -39,6 +39,6 @@ Stop taking new items when the goal or limit is reached, eligible work is exhaus
 
 Check the original goal against the actual results before declaring success. Map each acceptance criterion to evidence and exact delivered revisions. For a merged goal, refresh the intended target and verify the combined behavior at that exact revision, including earlier work that may have been reverted. If unavailable, leave current target success unverified. For unmerged work, label any permitted isolated integration as prospective and name the inputs. Do not publish it or alter retained branches. If the combined result fails, route repairs through the same delivery and review checks within the remaining scope and limits or report the gap. If it cannot be checked, say so.
 
-Carry deferred cleanup through resume. After each last use, including caller rescans and combined verification, run Ship’s cleanup again for released items within the original authority and limits. Record outcomes and surviving evidence locations. Retain resources needed to investigate gaps or resume blocked work.
+Carry deferred cleanup through resume. After each last use, including caller rescans and combined verification, run Ship’s cleanup again for released items within the original authority and limits. The coordinator also owns cleanup of disposable resources this run created solely for the queue or shared privately across items. In authorized full delivery, automatically reclaim these under the same shared Prune rules referenced by Ship once all relevant merges are confirmed and the last checks and consumers finish. Assess recovery across the whole removal set. Preserve adopted or externally shared resources and anything needed for retries, investigation or resume. Record outcomes and surviving evidence locations.
 
 Report meaningful progress. Finish with the stop reason and goal status (verified, partial, or unverified), including unmet criteria. A limit or an empty queue alone cannot establish success. List local, open, queued, merged, deferred, and blocked items. Include PR links, verification, exceptions, cleanup, retained work, and next actions.

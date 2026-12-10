@@ -2,7 +2,7 @@
 name: ci
 description: Diagnose failed, missing, or stuck continuous integration checks on a PR, branch, or run. Use for CI triage, watching checks, or fixing a failing pipeline. Defaults to read-only diagnosis. Reruns and repairs require a request. Repairs stay local unless delivery is requested.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # CI Diagnosis
