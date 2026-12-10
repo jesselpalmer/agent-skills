@@ -21,6 +21,7 @@ REQUIRES = {
     "ci": ("coordinate",),
     "ready": (),
     "design": ("panel",),
+    "retro": (),
     "wrap": ("prune",),
     "release": ("ship", "panel"),
     "do-the-things": ("reconcile", "triage", "coordinate", "wrap", "backlog", "design", "coverage"),
