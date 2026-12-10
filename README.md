@@ -74,7 +74,7 @@ Install just this workflow and its prerequisites with `python3 install.py do-the
 
 Use `$backlog` to prepare issues, split or consolidate work, and migrate lists while accounting for every source item. It proposes changes by default. For writes, specify the destination, selection, and operations, for example `$backlog Create only the two proposed issues in owner/repo. Leave the source checklist intact.`
 
-Use `$reconcile` to check whether the tracker matches the code. It proposes corrections first. Name the records and changes if you want tracker updates. Use `$triage` to decide what deserves attention next. It leaves the tracker alone. To turn a recommendation into work, name the delivery step and its limits in the same request.
+Use `$reconcile` to check whether the tracker matches the code. It proposes corrections first. Name the records and changes if you want tracker updates. Run `$triage` for a recommended next action, ranked work Codex can start, decisions, dependencies, and cleanup suggestions. Ask for one pick to narrow the result. Triage leaves the tracker alone. To turn a recommendation into work, name the delivery step and its limits in the same request.
 
 ```text
 $reconcile Check the onboarding milestone against main. Leave the tracker alone.
