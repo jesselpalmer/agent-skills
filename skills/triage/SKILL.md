@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Prioritize a software backlog against a goal. Use to group duplicate issues, rank ready work, identify decisions and blockers, pick one ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
+description: Prioritize a software backlog against a goal. Use to group duplicate issues, rank ready work, compare with a prior triage, identify decisions and blockers, pick one ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
 metadata:
   workflow-version: "3"
 ---
@@ -25,7 +25,9 @@ Help the user decide what to work on next. Even a direct invocation is read-only
 
 Assess readiness for the next action. Separate product decisions, UX/UI flows or mockups, technical design choices, and implementation prerequisites. A ticket can be ready for discovery or design while implementation waits. Check acceptance criteria, verification access, ownership conflicts, and dependencies before recommending an execution start. Name the smallest missing decision or check and who can resolve it when known.
 
-Explain the decisive tradeoffs. Follow the user's priorities. Otherwise weigh impact on the goal, urgency, work unlocked, effort, and risk. Cite evidence, explain confidence, and flag estimates, ties, or facts that could change the order.
+Explain the decisive tradeoffs. Follow the user's priorities. Otherwise weigh impact on the goal, urgency, work unlocked, effort, and risk. Cite evidence, explain confidence, and flag estimates, ties, or facts that could change the order. When your ranking materially differs from the tracker or roadmap, identify the recorded priority and its local meaning. Cite the goal and dated evidence behind your recommendation. Distinguish a temporary start order from a change in strategic priority.
+
+Within the requested selection, flag quick wins where evidence supports a small, ready change with meaningful impact and high confidence. Say why. Keep the priority order and item limit even when other easy fixes exist.
 
 Honor the caller's format and requested breadth, including just one pick. For every proposed change, even a later dependent one, give a reference or proposed title, impact, bounded scope, observable acceptance criteria, and a verification step. Flag missing details.
 
@@ -40,5 +42,12 @@ For bare `$triage`, use five short sections. Say when a section has no supported
 3. **Needs your decision** — Ask the specific questions in order of impact and name what each answer unlocks.
 4. **Blocked or dependent work** — Trace critical prerequisites in order, including important holds, who can clear them and how.
 5. **Backlog cleanup opportunities** — Propose supported duplicate, label, or status corrections. Briefly account for deferred, covered, or excluded work.
+
+When a prior triage is already available and the format allows, append **Changes since last triage**. Identify the baseline and date if known. Compare matching IDs within overlapping scope. Flag changed goals, filters, targets or partial coverage. Report material changes with reasons, evidence and uncertainty, or say none were evident within that comparison.
+
+- Distinguish newly opened issues from older or undated ones newly seen. Require evidence of resolution on the relevant target. Mark missing items as unobserved unless their outcome is known.
+- Show previous and current priorities or recommendations separately from tracker edits. For newly unblocked work, identify the cleared prerequisite, remaining holds and what can start.
+
+Without a usable baseline, omit the section. If asked for a comparison, explain the gap. No saved report or history search is required.
 
 If the user also requested delivery, return the queue to the lead for that separate step, such as `$do-the-things` or `$coordinate`. The recommendation grants no execution authority.
