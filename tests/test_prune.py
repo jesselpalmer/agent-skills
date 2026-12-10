@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,10 +41,11 @@ class LocalDeletion(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def delete(self, success=False, exclusive=True):
+    def delete(self, success=False, exclusive=True, ref=REF):
         result = self.run_cmd(sys.executable, SCRIPT, *(["--exclusive"] if exclusive else []),
-                              REF, self.head)
+                              ref, self.head)
         self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result
 
     def hook(self, body):
         path = self.root / ".git/hooks/reference-transaction"
@@ -55,6 +57,45 @@ class LocalDeletion(unittest.TestCase):
         self.delete(success=self.supported)
         self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
         self.assertEqual(self.git("rev-parse", "main"), self.head)
+
+    def test_bare_repository_preserves_default_and_linked_branch(self):
+        self.git("clone", "--bare", ".", "bare.git")
+        self.root /= "bare.git"
+        self.delete(ref="refs/heads/main")
+        self.git("worktree", "add", "../linked", "topic")
+        self.delete()
+        self.git("worktree", "remove", "../linked")
+        result = self.delete(success=self.supported)
+        if self.supported:
+            self.assertEqual(result.stderr, "")
+        self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
+        self.assertEqual(self.git("symbolic-ref", "HEAD"), "refs/heads/main")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+
+    def test_absence_diagnostics(self):
+        if not self.supported:
+            self.skipTest("Git lacks configured hooks")
+        os.environ["REAL_GIT"] = shutil.which("git")
+        wrapper = self.root / "git"
+        wrapper.write_text("""#!/bin/sh
+if test "$1" = show-ref; then
+    echo diagnostic >&2
+    if test "$FAIL_LOOKUP" = yes; then
+        echo 'error: reference does not exist' >&2
+        exit 1
+    fi
+fi
+exec "$REAL_GIT" "$@"
+""")
+        wrapper.chmod(0o755)
+        os.environ["PATH"] = str(self.root) + os.pathsep + os.environ["PATH"]
+        os.environ["FAIL_LOOKUP"] = "no"
+        self.assertEqual(self.delete(success=True).stderr, "diagnostic\n")
+        self.git("branch", "topic")
+        os.environ["FAIL_LOOKUP"] = "yes"
+        error = self.delete().stderr
+        self.assertIn("diagnostic\nerror: reference does not exist", error)
+        self.assertIn("absence unverified", error)
 
     def test_loose_branch_and_merge_refusal(self):
         self.git("switch", "topic")
