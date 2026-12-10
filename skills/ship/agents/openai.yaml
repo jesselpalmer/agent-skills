@@ -1,4 +1,4 @@
 interface:
   display_name: "Ship One Task"
   short_description: "Implement and independently review one change through merge"
-  default_prompt: "Use $ship to complete this one task, get fresh independent reviews locally, and merge the PR when ready."
+  default_prompt: "Use $ship to complete this task with independent local review and merge when ready. Require automated tests before delivery. Show results and provide screenshots or video for UI changes."

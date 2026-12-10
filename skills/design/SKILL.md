@@ -19,7 +19,7 @@ Recommend an approach and explain why it fits. Where alternatives matter, compar
 
 - **Product and UI.** Walk through a representative journey from entry to completion. Specify the hierarchy, controls, feedback, and transitions that matter. Reuse existing patterns where they fit. Cover relevant empty, loading, error, permission, and recovery states. Explain small-screen behavior, keyboard access, focus, and accessible feedback where applicable. Use a sketch or state table when it clarifies the interaction.
 - **Technical design.** Trace a concrete request or data change through the affected boundaries. Explain ownership, contracts, failure handling, compatibility, and migration or rollback where relevant.
-- **Validation.** Give observable acceptance examples and a way to test the riskiest assumption. Separate proposed checks from evidence already collected.
+- **Validation.** Give observable acceptance examples and a way to test the riskiest assumption. Separate proposed checks from evidence already collected. In any implementation prompt, request automated tests, commands and observed results, plus screenshots or video of the running app for UI changes.
 
 ## Prepare a UI handoff when needed
 

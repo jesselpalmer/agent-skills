@@ -1,4 +1,4 @@
 interface:
   display_name: "Do the Things"
   short_description: "Check the backlog, ship priorities, and leave a handoff"
-  default_prompt: "Use $do-the-things to check the backlog against the code, deliver the highest priorities for our current goal through eligible merges, and tell me where to resume."
+  default_prompt: "Use $do-the-things to check the backlog against the code, deliver top priorities through eligible merges, and tell me where to resume. Require automated tests before delivery. Show results and provide screenshots or video for UI changes."
