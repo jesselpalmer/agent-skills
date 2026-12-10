@@ -81,7 +81,13 @@ $triage Rank what remains. Then use $coordinate on the top two ready items, loca
 $ready Assess the resulting onboarding flow for the beta. List any missing evidence.
 ```
 
-`$design` develops a proposal, gathers independent feedback through `$panel`, and revises the proposal. `$ready` assesses whether an existing result meets a specific launch goal. `$release` starts with a version plan and draft notes. Specify preparation, tagging, or publication and its destination separately when you want those actions. A readiness verdict alone grants no publication authority.
+`$design` develops a proposal, gathers independent feedback through `$panel`, and revises the proposal. For a UI handoff it produces responsive mockups, adds runnable HTML when interaction matters, and connects source requirements to decisions and acceptance tests. It reports what was verified on the actual artifacts and what still blocks implementation. You can also request a lightweight sketch or technical proposal.
+
+```text
+$design Prepare a checkout handoff for issue #42. Save desktop and mobile mockups and an interactive HTML prototype in docs/design/checkout. Include failed payment recovery. Leave the app and issue unchanged.
+```
+
+`$ready` assesses whether an existing result meets a specific launch goal. `$release` starts with a version plan and draft notes. Specify preparation, tagging, or publication and its destination separately when you want those actions. A readiness verdict alone grants no publication authority.
 
 ### Housekeeping
 
