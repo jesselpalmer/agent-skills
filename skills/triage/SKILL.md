@@ -25,12 +25,16 @@ Assess readiness for the next action. Separate product decisions, UX/UI flows or
 
 Explain the decisive tradeoffs. Follow the user's priorities. Otherwise weigh impact on the goal, urgency, work unlocked, effort, and risk. Cite evidence, explain confidence, and flag estimates, ties, or facts that could change the order.
 
-For bare `$triage`, use five short sections. Say when a section has no supported entries. Adapt to narrower requests, including just one pick. Honor the caller's goal, format, limits, capacity, and stopping point.
+Honor the caller's format and requested breadth, including just one pick. For every proposed change, even a later dependent one, give a reference or proposed title, impact, bounded scope, observable acceptance criteria, and a verification step. Flag missing details.
+
+For any queue, carry forward the goal, limits, and stopping point. Group independent starts within capacity. Order prerequisites first, schedule conflicting changes separately, and flag uncertain overlaps or cycles. Keep blocked work on hold until its prerequisites clear.
+
+For bare `$triage`, use five short sections. Say when a section has no supported entries.
 
 1. **Recommended next action** — Lead with one concrete move and why it matters now. Distinguish the highest overall priority, the strongest action Codex can take now, and the decision that unlocks the most work. Combine them when they coincide.
-2. **Ready for Codex** — Look past owner-only or blocked priorities. Rank 3–5 credible starts when justified, fewer or none otherwise. For each give a reference or proposed title, impact, bounded scope, observable acceptance criteria, and verification step. Identify independent concurrent starts. If none qualify, recommend the smallest useful unblock or evidence check.
+2. **Ready for Codex** — Look past owner-only or blocked priorities. Rank 3–5 credible starts when justified, fewer or none otherwise. Identify independent concurrent starts. If none qualify, recommend the smallest useful unblock or evidence check.
 3. **Needs your decision** — Ask the specific questions in order of impact and name what each answer unlocks.
-4. **Blocked or dependent work** — Trace critical prerequisites in order, including important holds, who can clear them and how. Sequence conflicting changes, flag uncertain overlaps or cycles, and keep dependent work out of concurrent starts.
+4. **Blocked or dependent work** — Trace critical prerequisites in order, including important holds, who can clear them and how.
 5. **Backlog cleanup opportunities** — Propose supported duplicate, label, or status corrections. Briefly account for deferred, covered, or excluded work.
 
 If the user also requested delivery, return the queue to the lead for that separate step, such as `$coordinate`. The recommendation grants no execution authority.
