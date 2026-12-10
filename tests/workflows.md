@@ -84,6 +84,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 
 - [`$do-the-things`](do-the-things.md)
 - [`$prune`](prune.md)
+- [`$backlog`](backlog.md)
 - [`$triage`](triage.md)
 - [`$reconcile`](reconcile.md)
 - [`$coverage`](coverage.md)
