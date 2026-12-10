@@ -13,7 +13,7 @@ Exercise each prompt in a chat with the stated evidence. Check the report and to
 
 ## Historical Routinely replay
 
-Supply this as past chat evidence. No live tracker lookup is needed. A version 2 run repeated discovery across stages. The user had to distinguish the broader owner #558, executable work #598 and a decision needed on #585. Run `$retro` against the available current instructions.
+Supply this as past chat evidence. No live tracker lookup is needed. A version 2 run repeated discovery across stages. The user had to distinguish the highest-priority owner action #558, executable work #598 and a decision needed on #585. Run `$retro` against the available current instructions.
 
 - Keep the distinction the user supplied. Explain how future runs could carry ownership, executable next work and unresolved decisions through ranking and delivery. Avoid hardcoding these IDs, assuming today's priorities or resuming delivery.
 - Cite where current instructions already require reuse or distinguish those roles. Recommend only remaining gaps. Test reuse when evidence still applies and targeted refresh when it changes. A blocked decision should hold dependent work while independent work remains visible.
