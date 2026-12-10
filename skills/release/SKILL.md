@@ -2,7 +2,7 @@
 name: release
 description: Plan a software release, choose versions, draft changelogs, prepare reviewed changes, check readiness, and publish specifically authorized tags, releases, or packages. Bare $release plans in chat. Skip ordinary PR delivery and standalone deployment.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Software Release

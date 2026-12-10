@@ -68,7 +68,10 @@ def install(selected, destination, dry_run=False):
     version = None
     for name in installation_order(selected):
         source = SKILLS / name
-        for file in (source / "SKILL.md", source / "agents" / "openai.yaml"):
+        files = [source / "SKILL.md", source / "agents" / "openai.yaml"]
+        if name == "prune":
+            files.append(source / "scripts" / "delete_local.py")
+        for file in files:
             if not file.is_file() or file.resolve() != file:
                 raise ValueError(f"Expected a regular file in this checkout at {file}")
         current = workflow_version(source)

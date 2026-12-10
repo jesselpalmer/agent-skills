@@ -2,7 +2,7 @@
 name: wrap
 description: Wrap up the current work session or prepare a handoff for resuming later. Report progress, checks, and loose ends. Only clean up session-created Git resources on explicit request. Use prune for standalone repository cleanup.
 metadata:
-  workflow-version: "2"
+  workflow-version: "3"
 ---
 
 # Wrap Up a Session
