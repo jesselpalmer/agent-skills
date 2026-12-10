@@ -94,11 +94,13 @@ During delivery, a small low-risk change gets one reviewer. Higher risks get add
 
 With `$ship`, the lead implements one task and stops after its result. With `$coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
-Both use the same per-item checks. Local verification and independent reviews must pass before publication. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
+Both use the same per-item checks. Publication requires local verification and clean independent review. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 Use `$ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `$ci Fix the failing tests` routes repairs through `$coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
 
-**CI billing exception.** The default allows an eligible merge when provider evidence shows cost alone prevented checks, equivalent local checks passed, and repository rules permit merging. Add `require green CI` to disable this exception. Use repository protections for rules that need enforcement.
+Delivery checks start early, including during dependency audits on delivery runs. Informed merge instructions can cover the usual automatic deployment. Unexpected environments, manual deployments, releases and package publication need separate authority.
+
+**Check exceptions.** A proven unrelated baseline failure can proceed to review and PR with passing focused tests and disclosure. Merging with that failure or disabled CI needs explicit informed permission. Disabled checks need passing local equivalents. The same substitutes suffice under ordinary merge authority when provider evidence ties a billing block alone to the affected jobs. Exceptions need a PR record and all other safeguards. Add `require green CI` to require actual remote passes. See [Ship’s merge rules](skills/ship/SKILL.md#decide-whether-checks-permit-merge).
 
 ### Test coverage
 
