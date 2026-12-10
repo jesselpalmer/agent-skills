@@ -105,5 +105,6 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 - [`$ci`](ci.md)
 - [`$ready`](ready.md)
 - [`$design`](design.md)
+- [`$retro`](retro.md)
 - [`$wrap`](wrap.md)
 - [`$release`](release.md)
