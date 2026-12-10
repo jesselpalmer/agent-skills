@@ -1,4 +1,4 @@
 interface:
   display_name: "Design Proposal"
-  short_description: "Draft, independently review, and refine a software design"
-  default_prompt: "Use $design to propose a design for this feature, get independent feedback, and refine the proposal before implementation."
+  short_description: "Design and review software proposals and UI handoffs"
+  default_prompt: "Use $design to design this feature, include concrete UI artifacts where useful, get independent feedback, and refine the proposal before implementation."
