@@ -30,7 +30,8 @@ CHAINS = {
     "design": ["panel", "design"],
     "wrap": ["prune", "wrap"],
     "release": ["panel", "prune", "ship", "release"],
-    "do-the-things": ["reconcile", "triage", "panel", "prune", "ship", "coordinate", "wrap", "do-the-things"],
+    "do-the-things": ["reconcile", "triage", "panel", "prune", "ship", "coordinate", "wrap",
+                      "backlog", "design", "ci", "coverage", "do-the-things"],
 }
 
 
@@ -113,6 +114,20 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("Incompatible workflow version", self.cli("backlog", ok=False))
         self.assertFalse(self.dest.exists())
         self.cli("triage")
+
+    def test_do_the_things_preflights_support_before_upgrading_links(self):
+        self.cli("reconcile", "triage", "coordinate", "wrap")
+        old = set(self.dest.iterdir())
+        for name in ("backlog", "design", "coverage", "ci"):
+            with self.subTest(name=name):
+                sibling = self.repo / "skills" / name / "SKILL.md"
+                original = sibling.read_text()
+                sibling.unlink()
+                self.assertIn(f"{name}/SKILL.md", self.cli("do-the-things", ok=False))
+                self.assertEqual(set(self.dest.iterdir()), old)
+                sibling.write_text(original)
+        self.cli("do-the-things")
+        self.assertEqual({p.name for p in self.dest.iterdir()}, set(CHAINS["do-the-things"]))
 
     def test_ship_preflights_physical_prune_helper(self):
         relative = Path("prune/scripts/delete_local.py")
