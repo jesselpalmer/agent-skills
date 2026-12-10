@@ -4,7 +4,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 
 | Start with | Example | Also installs |
 | --- | --- | --- |
-| [`$do-the-things`](skills/do-the-things/SKILL.md) | `$do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap` |
+| [`$do-the-things`](skills/do-the-things/SKILL.md) | `$do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
 | [`$backlog`](skills/backlog/SKILL.md) | `$backlog Turn the beta checklist into proposed issues and a launch tracker.` | `reconcile` |
 | [`$triage`](skills/triage/SKILL.md) | `$triage Pick the next three issues for the MVP.` | Nothing |
 | [`$reconcile`](skills/reconcile/SKILL.md) | `$reconcile Compare the roadmap and open issues with main.` | Nothing |
@@ -58,7 +58,7 @@ The same lead follows the linked instructions. Each step returns to its caller. 
 
 ### From backlog to handoff
 
-Run `$do-the-things` in a project chat when you want Codex to choose the work and carry it through. With no arguments it uses the current project goal. One lead checks the backlog against the code with `$reconcile`, ranks the gaps with `$triage`, delivers a bounded group of top priorities with `$coordinate`, and finishes with `$wrap`. It revisits priorities as changes land. Tracker corrections stay proposals unless you request updates.
+Run `$do-the-things` in a project chat when you want Codex to choose the work and carry it through. With no arguments it uses the current project goal. One lead checks the backlog against the code with `$reconcile`, ranks the gaps with `$triage`, delivers a bounded group of top priorities with `$coordinate`, and finishes with `$wrap`. When the best next step is organizing issues, resolving a design decision, or protecting risky behavior with tests, the lead uses `$backlog`, `$design`, or `$coverage` and returns to the same queue. It revisits priorities as changes land. Tracker corrections stay proposals unless you request updates.
 
 | Prompt | Stopping point |
 | --- | --- |
@@ -125,6 +125,8 @@ $coverage Cover the two highest-risk independent gaps in parallel. Leave both PR
 If you installed the original standalone skill, rerun `python3 install.py coverage` to link its helpers.
 
 ### Dependency maintenance
+
+Audits inspect manifests and locks locally, prefer matching against a current public advisory snapshot, and reuse verified cached artifacts for isolated installs. They report private advisory gaps, install evidence, version drift and deprecations separately. Lookups that disclose inventory require approval for that data and destination.
 
 Start with `$deps audit only` for a prioritized report. Bare `$deps` requests repairs through eligible merges. It covers vulnerabilities, broken dependency resolution, and actionable install warnings. It can reuse suitable Dependabot PRs after checking the exact revision. After a merge it checks the target and reports outstanding risks.
 
