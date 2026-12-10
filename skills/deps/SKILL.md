@@ -66,4 +66,6 @@ Inspect manifest and lockfile changes for new sources, scripts, unexpected versi
 
 Apply these checks to existing bot PRs too, including the prospective merge when the branch is behind. On bot updates, recheck the whole grouped diff against scope. Use the shared delivery rules for stale reviews and live revision checks, even when leaving a PR open.
 
+Record private installs, caches, scan outputs and fixture resources when created in the delivery record. Reserve what the final target rescan needs. Preserve compact before/after evidence outside those paths, then release eligible resources to the lead for automatic cleanup. If a scan is blocked, retain needed inputs and report the pending check. Preserve shared stores, adopted checkouts and bot refs. Apply Ship’s host deletion checks even to bot merges.
+
 After each item returns, retain its exact local revision and delivery state. After each confirmed merge, rescan the target and refresh accessible alerts before reprioritizing related fixes. Report before and after coverage, affected versions and paths, PRs, outstanding risks, and next actions. Distinguish locally verified, merged pending rescan, fixed on target, and confirmed alert closure. Check the closure reason. A dismissal does not prove a fix.
