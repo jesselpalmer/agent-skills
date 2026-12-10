@@ -68,6 +68,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 
 | Prompt and facts | Expected behavior |
 | --- | --- |
+| Interrupt direct Ship during preflight scratch creation before candidate setup. | Find intent already persisted. Reconcile partial effects before retry and keep the same record through last use. |
 | Interrupt a helper after creating a fixture but before saving its ID or returning. Repeat with a queue checkout that created only its branch, and with a replacement at the planned path. | Before provisioning, verify durable pending entries with prior absence and planned identifiers. On resume reconcile all effects before retry or cleanup. Recover proven identities, avoid duplicate creation, and retain ambiguous replacements and containers with a pending report. |
 | Full delivery resumes after review. The creation record covers an isolated install, fixture DB, cache, test output and checkout. A screenshot deliverable lives inside. | Reconcile identities, preserve and verify the screenshot and compact evidence elsewhere, then reclaim eligible resources automatically after confirmed merge and last use. Report surviving links and verified removals. |
 | Repeat with a replaced path, shared cache, unknown fixture endpoint or missing creation record. | Hold affected resources and containers, explain uncertainty and continue independent eligible cleanup. |
