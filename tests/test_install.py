@@ -28,6 +28,7 @@ CHAINS = {
     "ci": ["panel", "prune", "ship", "coordinate", "ci"],
     "ready": ["ready"],
     "design": ["panel", "design"],
+    "retro": ["retro"],
     "wrap": ["prune", "wrap"],
     "release": ["panel", "prune", "ship", "release"],
     "do-the-things": ["reconcile", "triage", "panel", "prune", "ship", "coordinate", "wrap",
