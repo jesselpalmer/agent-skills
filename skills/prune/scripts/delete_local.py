@@ -1,6 +1,7 @@
 """Final local deletion step only. See prune/SKILL.md for mandatory preconditions."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import shlex
@@ -9,8 +10,8 @@ import sys
 import uuid
 
 
-def git(*args, check=True):
-    return subprocess.run(["git", *args], stdout=subprocess.PIPE, check=check)
+def git(*args):
+    return subprocess.run(["git", *args], stdout=subprocess.PIPE, check=True)
 
 
 def direct(ref, oid):
@@ -43,6 +44,9 @@ def main():
         parser.error("supply a full local branch ref and exact commit ID")
     if git("rev-parse", "--show-ref-format").stdout != b"files\n" or not direct(ref, oid):
         parser.error("unsupported backend or direct branch mismatch")
+    if git("rev-parse", "--is-bare-repository").stdout == b"true\n":
+        if git("symbolic-ref", "HEAD").stdout.rstrip(b"\n") == os.fsencode(ref):
+            parser.error("preserve the bare repository HEAD target")
     # Add one invocation-scoped hook alongside all configured and native hooks.
     name = "prune" + uuid.uuid4().hex
     command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--guard", ref, oid])
@@ -51,7 +55,14 @@ def main():
     if name.encode() not in git(*config, "hook", "list", "reference-transaction").stdout.splitlines():
         parser.error("Git cannot register the transaction guard")
     git(*config, "branch", "-d", "--", ref[len("refs/heads/"):])
-    if git("show-ref", "--exists", ref, check=False).returncode != 2:
+    # Git reports even expected absence on stderr. Keep all other diagnostics.
+    result = subprocess.run(["git", "show-ref", "--exists", ref], stderr=subprocess.PIPE,
+                            env=dict(os.environ, LC_ALL="C"))
+    diagnostics = result.stderr.splitlines(keepends=True)
+    if result.returncode == 2 and b"error: reference does not exist\n" in diagnostics:
+        diagnostics.remove(b"error: reference does not exist\n")
+    sys.stderr.buffer.writelines(diagnostics)
+    if result.returncode != 2:
         sys.exit("absence unverified, reconcile before proceeding")
 
 

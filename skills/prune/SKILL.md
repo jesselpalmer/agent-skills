@@ -51,7 +51,7 @@ In authorized full delivery after confirmed merge and last dependent use, automa
 
 Set `prune_dir` to the physical directory of this trusted skill. Before invocation verify the [helper](scripts/delete_local.py) is a regular file from the same trusted release at that exact physical path, without redirection through any component. Require that trust through execution, including the hook. Installation checks can go stale. On failure hold local deletion and restore the matching installation before retrying.
 
-Only after all shared checks, run from a surviving checkout in the verified repository with a full ref and recorded full commit ID.
+Only after all shared checks, run from a surviving checkout or the surviving bare repository directory. Verify the common Git directory matches the intended repository. Preserve the bare repository, its HEAD target and all defaults. Supply a full ref and recorded full commit ID.
 
 ```sh
 python3 "$prune_dir/scripts/delete_local.py" --exclusive "$full_ref" "$verified_oid"
