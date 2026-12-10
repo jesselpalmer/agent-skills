@@ -5,6 +5,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 | Start with | Example | Also installs |
 | --- | --- | --- |
 | [`$do-the-things`](skills/do-the-things/SKILL.md) | `$do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap` |
+| [`$backlog`](skills/backlog/SKILL.md) | `$backlog Turn the beta checklist into proposed issues and a launch tracker.` | `reconcile` |
 | [`$triage`](skills/triage/SKILL.md) | `$triage Pick the next three issues for the MVP.` | Nothing |
 | [`$reconcile`](skills/reconcile/SKILL.md) | `$reconcile Compare the roadmap and open issues with main.` | Nothing |
 | [`$design`](skills/design/SKILL.md) | `$design Propose a simpler checkout and review it before implementation.` | `panel` |
@@ -69,6 +70,8 @@ Run `$do-the-things` in a project chat when you want Codex to choose the work an
 Install just this workflow and its prerequisites with `python3 install.py do-the-things`.
 
 ### Choosing the next step
+
+Use `$backlog` to prepare issues, split or consolidate work, and migrate lists while accounting for every source item. It proposes changes by default. For writes, specify the destination, selection, and operations, for example `$backlog Create only the two proposed issues in owner/repo. Leave the source checklist intact.`
 
 Use `$reconcile` to check whether the tracker matches the code. It proposes corrections first. Name the records and changes if you want tracker updates. Use `$triage` to decide what deserves attention next. It leaves the tracker alone. To turn a recommendation into work, name the delivery step and its limits in the same request.
 

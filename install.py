@@ -16,6 +16,7 @@ REQUIRES = {
     "deps": ("coordinate",),
     "triage": (),
     "reconcile": (),
+    "backlog": ("reconcile",),
     "coverage": ("triage", "ship", "coordinate", "panel", "ci", "wrap"),
     "ci": ("coordinate",),
     "ready": (),
