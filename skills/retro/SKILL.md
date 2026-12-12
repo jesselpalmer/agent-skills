@@ -20,7 +20,7 @@ Report here. Do not resume the work, run reviewed skills or tests, delegate, sav
 
 ## Recommend the smallest useful changes
 
-Lead with the verdict and evidence limits. Keep the comparison and successes brief. Rank actionable changes by likely impact, recurrence, confidence and effort. Combine symptoms with the same cause. For each recommendation give:
+When the evidence supports a change, open with **Recommendation** and name the highest-impact action and why in one line. Otherwise lead with the no-change verdict or the evidence gap. State material evidence limits alongside the verdict. Keep the comparison and successes brief. Rank actionable changes by likely impact, recurrence, confidence and effort. Combine symptoms with the same cause. For each recommendation give:
 
 - The observed cost, responsible skill and precise section or handoff to change. Prefer one shared owner. Explain why existing guidance falls short.
 - Concrete proposed wording or behavior, its trigger, exceptions and the improvement expected next time without extra prompting. Preserve working checks and authority limits.

@@ -11,6 +11,8 @@ Honor the requested feature, diff, metric, budget, and stopping point. For bare 
 
 For questions, plans, and audits, report findings without editing the checkout. Use existing evidence or run permitted checks in a disposable copy. For usage questions, just explain. Inspect commands and configuration before execution. Isolate untrusted code from credentials, live services, and user data.
 
+For a standalone Git change, use the assigned task branch and worktree or create a dedicated pair from the intended base before a baseline or test can write into the project. Honor an explicitly chosen checkout and verify that any required uncommitted inputs are present in the task checkout. Leave unrelated edits at their source.
+
 For Ship or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Ship’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
 
 ## Find failures the suite would miss
@@ -22,7 +24,7 @@ For Ship or coordinated delivery, use the trusted links below **before discovery
 
 ## Reuse the right workflow
 
-Choose the route **before editing**. Keep a focused local change in the requested checkout. A large gap list alone does not request multiple worktrees, reviews, or PRs. If another workflow already owns delivery, apply the coverage steps inside its assigned scope and return evidence to that lead. Never start a second queue or repeat a current review.
+Choose the route **before editing**. Keep coupled gaps in one task checkout. A large gap list alone does not request parallel delivery, reviews, or PRs. If another workflow already owns delivery, apply the coverage steps inside its assigned scope and return evidence to that lead. Never start a second queue or repeat a current review.
 
 Read only the instructions needed for the route. Resolve linked siblings from this file’s physical location after following symlinks. Require the same trusted installation and matching workflow version. If a required step is unavailable, hold that step and anything dependent on it. Continue independent analysis, explain the gap, and suggest `python3 install.py coverage` from a compatible checkout for missing skills.
 
@@ -40,6 +42,7 @@ Keep one lead and the narrowest applicable permissions, stopping point, and rema
 ## Close and verify gaps
 
 - Add or strengthen tests in the existing framework. Choose the smallest layer that exercises the real decision, including integration boundaries where the risk depends on wiring. Control time, randomness, and external effects. Assert observable outcomes and relevant absence of side effects. Avoid duplicating protection or mocking away the behavior.
+- Make the fixture reproduce the failure window. For an in-flight edit, wait for dispatch, hold the response open, make the edit, then release the response. Assert what the contract promises for that edit, including its durable contents after any required follow-up save. For restart recovery, capture a snapshot at the real persistence callback, start a fresh instance from that snapshot, and assert what survives. Use a synchronous fixture when the contract is synchronous.
 - Keep changes focused on tests and necessary fixtures. Preserve thresholds, exclusions, and existing assertions. If behavior contradicts a clear contract, demonstrate and report the defect. Keep a failing reproducer separate from passing changes unless requested. Fix production behavior only within scope. Flag ambiguous expectations instead of locking in accidental behavior.
 - If an authorized production fix changes the UI, capture the affected states in the running app using safe sample data. Inspect screenshots or video for correctness and sensitive details before sharing. Include the verified captures with test results within the allowed audience. Withhold unsafe captures and report a blocker if safe proof is unavailable.
 - Confirm new cases are discovered and run. Where practical, demonstrate that a plausible regression fails the new assertion for the expected reason using an isolated copy or a known broken revision. Run focused tests and the relevant broader checks on the intended code. Distinguish baseline failures, new failures, and unverified cases.

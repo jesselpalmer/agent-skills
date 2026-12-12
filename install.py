@@ -9,6 +9,7 @@ from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parent / "skills"
 REQUIRES = {
+    "start-task": (),
     "panel": (),
     "prune": (),
     "ship": ("panel", "prune"),

@@ -4,6 +4,7 @@ Choose the skill that matches your goal. Each command works directly in a projec
 
 | Start with | Example | Also installs |
 | --- | --- | --- |
+| [`$start-task`](skills/start-task/SKILL.md) | `$start-task Prepare a branch and worktree for the editor fix.` | Nothing |
 | [`$do-the-things`](skills/do-the-things/SKILL.md) | `$do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
 | [`$backlog`](skills/backlog/SKILL.md) | `$backlog Turn the beta checklist into proposed issues and a launch tracker.` | `reconcile` |
 | [`$triage`](skills/triage/SKILL.md) | `$triage Pick the next three issues for the MVP.` | Nothing |
@@ -92,7 +93,7 @@ $design Prepare a checkout handoff for issue #42. Save desktop and mobile mockup
 
 ### Housekeeping
 
-Run `$retro` in the chat where the work happened. It compares the run with current skill instructions, identifies what to keep, and ranks changes that could prevent repeated corrections. It can also recommend no change. Try `$retro Focus on the handoff from triage to delivery` or `$retro plan` for an ordered implementation plan. All three report in chat without making changes. Install independently with `python3 install.py retro`.
+Run `$retro` in the chat where the work happened, or select **Retro (Review a Skill Run)** in the picker. It compares the run with current skill instructions, identifies what to keep, and ranks changes that could prevent repeated corrections. It can also recommend no change. Try `$retro Focus on the handoff from triage to delivery` or `$retro plan` for an ordered implementation plan. All three report in chat without making changes. Install independently with `python3 install.py retro`.
 
 `$wrap` summarizes one session. `$prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `$wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `$prune local`, `$prune remote`, or `$prune worktrees` to request removal of eligible resources in that category. **`$prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `$ship`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
 
