@@ -1,4 +1,4 @@
 interface:
-  display_name: "Review a Skill Run"
+  display_name: "Retro (Review a Skill Run)"
   short_description: "Find reusable skill improvements from this chat"
   default_prompt: "Use $retro to review this chat and recommend the smallest useful skill changes without editing anything."

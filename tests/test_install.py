@@ -16,6 +16,7 @@ import install
 
 ROOT = Path(install.__file__).resolve().parent
 CHAINS = {
+    "start-task": ["start-task"],
     "panel": ["panel"],
     "prune": ["prune"],
     "ship": ["panel", "prune", "ship"],

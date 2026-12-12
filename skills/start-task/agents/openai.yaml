@@ -1,0 +1,4 @@
+interface:
+  display_name: "Start a Task in a Worktree"
+  short_description: "Set up or resume an isolated checkout for a Git task"
+  default_prompt: "Use $start-task to prepare or reuse a dedicated branch and worktree for this task."

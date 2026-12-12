@@ -32,7 +32,7 @@ When another skill calls this protocol, the existing lead runs it directly. Pres
 | Storage, jobs, or APIs | Do existing consumers still work? | What happens on retries, concurrent writes, partial migrations, or heavy load? |
 | Plan, document, or skill | Is it correct, complete, and actionable? | What assumption breaks first? Could a reasonable reader take an unintended action? |
 
-Adapt questions to the actual risks. If a requested perspective is unavailable, disclose the gap. Do not quietly drop it or impersonate multiple reviewers.
+Adapt questions to the actual risks. When a change narrows a set of eligible options, trace it through each chooser, including recommendations and fallbacks. Check which callers intentionally use the full set. When a cache key gains a dimension, bound how many complete values can stay reachable over the cache’s lifetime and identify what releases superseded entries. If a requested perspective is unavailable, disclose the gap. Do not quietly drop it or impersonate multiple reviewers.
 
 ## Collect independent evidence
 

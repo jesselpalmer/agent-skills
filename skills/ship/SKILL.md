@@ -34,7 +34,7 @@ For remote delivery, inspect the repository and host before implementation or ad
 
 Name automatic deployment triggers and environments. Clear merge authority that already covers the known routine deployment includes that effect. If unclear, disclose it and resolve authority before triggering it. Unexpected environments, manual deploys, releases and package publication need separate authority. Respect stricter caller limits.
 
-Reuse applicable decisions across items. Surface blockers promptly and group unresolved choices into one question with consequences. Continue independent authorized work. Hold only affected steps and revisit decisions on material changes. Refresh these facts before acting.
+Reuse applicable decisions across items. When a user decision is needed, lead the first request with **Recommendation** and the action you favor, the evidence for it and any remaining risk. On the next line put **Decision needed** and the exact question. Group related choices that are ready to decide. Surface blockers promptly and continue independent authorized work. Hold only affected steps and revisit decisions on material changes. Refresh these facts before acting.
 
 ## Prepare one candidate
 
