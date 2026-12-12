@@ -65,7 +65,7 @@ Include these requirements in every implementation or repair prompt. Apply them 
 
 ## Obtain one independent review
 
-Use the review protocol directly in delivery mode. Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate. Never run a second panel just because another skill called this one.
+Use the review protocol directly in delivery mode. Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate unless the user requests another pass. Never run a second panel just because another skill called this one.
 
 - **FINDINGS** — Account for every finding. Resolve disagreements with evidence. Batch necessary fixes locally to limit CI runs. Repeat verification and independent review of the full revised candidate with fresh agents for every required perspective.
 - **BLOCKED** — Preserve work and report missing evidence or the blocker. Do the same if fixes stall. A blocked item cannot advance.
