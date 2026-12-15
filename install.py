@@ -114,8 +114,9 @@ def say(label, text):
         # Flushing keeps each line ahead of any error printed to standard error.
         print(f"{label:<15} {text}", flush=True)
     except OSError as exc:
-        # Send later lines nowhere. Otherwise each one would fail again, and Python's last flush
-        # at exit would fail too, printing an error and ending the run with status 120.
+        # Send later lines nowhere. Otherwise each one would fail again, and when output is
+        # buffered, as it is by default, Python's last flush at exit would fail too, printing an
+        # error and ending the run with status 120.
         discard(sys.stdout)
         if isinstance(exc, BrokenPipeError):
             # A reader that stopped early, such as head, needs no notice.
@@ -255,7 +256,7 @@ def checked_sources(selected):
                 if exc.errno not in MISSING:
                     # Checking a file needs no access to the file itself, only to the folders above it.
                     denied = isinstance(exc, PermissionError)
-                    advice = " Make sure you can open every folder above it." if denied else ""
+                    advice = " Make sure you can cd into every folder above it." if denied else ""
                     raise ValueError(f"Cannot check {file} in this checkout: {exc.strerror}.{advice} "
                                      "Nothing changed.") from None
                 regular = False
