@@ -20,18 +20,21 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # Codex mentions skills as $name. Other agents use /name or no prefix, so the
 # instructions name skills without one. Shell variables such as $prune_dir differ.
 SIGIL = re.compile(r"\$(" + "|".join(map(re.escape, SKILL_NAMES)) + r")(?![\w-])")
-# Plain values that YAML 1.1 or 1.2 reads as null, booleans, numbers or dates.
+# Plain values that YAML 1.1 or 1.2 reads as null, a boolean, a number, a date, or
+# a merge key. Numbers include binary, octal, hexadecimal and base 60, such as 1:30.
 NOT_TEXT = re.compile(
     r"(?i:~|null|true|false|yes|no|y|n|on|off)"
-    r"|[-+]?(\d[\d_]*)?\.?\d[\d_]*([eE][-+]?\d+)?"
-    r"|0x[0-9a-fA-F_]+|0o?[0-7_]+|[-+]?\.(?i:inf|nan)"
+    r"|[-+]?(0b[01_]+|0o?[0-7_]+|0x[\da-fA-F_]+)"
+    r"|[-+]?(\d[\d_]*(:[0-5]?\d)*(\.[\d_]*)?|\.\d[\d_]*)([eE][-+]?\d+)?"
+    r"|[-+]?\.(?i:inf|nan)"
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
+    r"|<<|="
 )
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|^\s*\[[^\]]+\]:\s*(\S+)", re.M)
 FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 
 
-def split(text, where):
+def frontmatter_text(text, where):
     if not text.startswith("---\n"):
         raise AssertionError(f"{where} must open with frontmatter on its first line")
     header, separator, body = text[4:].partition("\n---\n")
@@ -56,7 +59,7 @@ def scalar(value, where):
 
 
 def frontmatter(text, where):
-    header, _ = split(text, where)
+    header, _ = frontmatter_text(text, where)
     fields = {}
     current = None
     for number, line in enumerate(header.split("\n"), start=2):
@@ -103,11 +106,12 @@ def links(path):
 
 class ParserTests(unittest.TestCase):
     def test_plain_values_must_read_as_text(self):
-        for value in ("Use it for:", "1.0", "3", "1e3", "0x1F", "yes", "Off", "null", "~", "2026-12-14",
+        for value in ("Use it for:", "1.0", "1.", "3", "017", "1e3", "0x1F", "+0x1F", "0b101", "1:30",
+                      "12:30", ".inf", "-.inf", ".NaN", "yes", "Off", "null", "~", "2026-12-14", "<<", "=",
                       "key: value", "text # comment", "- item", "[list]"):
             with self.subTest(value=value), self.assertRaises(AssertionError):
                 scalar(value, "fixture")
-        for value in ("Plan a release. Use for tags", "v1.0", "1.0.2", '"3"', "'yes'"):
+        for value in ("Plan a release. Use for tags", "v1.0", "1.0.2", "Version 2", ".", '"3"', "'yes'"):
             with self.subTest(value=value):
                 self.assertEqual(scalar(value, "fixture"), value.strip("\"'"))
 
@@ -123,6 +127,10 @@ class ParserTests(unittest.TestCase):
                 frontmatter(f"---\n{header}\n---\nBody\n", "fixture")
         self.assertEqual(frontmatter('---\nname: a\nmetadata:\n  v: "1"\n---\n', "fixture"),
                          {"name": "a", "metadata": {"v": "1"}})
+
+    def test_skill_prefix_detection(self):
+        self.assertEqual(SIGIL.findall("Use $panel, then $do-the-things."), ["panel", "do-the-things"])
+        self.assertEqual(SIGIL.findall("Set $prune_dir and $ship-it, or run panel."), [])
 
     def test_link_and_anchor_extraction(self):
         backlog = ROOT / "skills/backlog/SKILL.md"
@@ -166,7 +174,7 @@ class SkillSpecTests(unittest.TestCase):
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
                 text = path.read_text(encoding="utf-8")
-                self.assertEqual(yaml.safe_load(split(text, path)[0]), frontmatter(text, path))
+                self.assertEqual(yaml.safe_load(frontmatter_text(text, path)[0]), frontmatter(text, path))
 
     def test_skill_file_stays_within_recommended_size(self):
         for path in SKILL_FILES:
@@ -181,14 +189,14 @@ class SkillSpecTests(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertEqual(SIGIL.findall(text), [], "Name skills without Codex's $ prefix")
                 for line in text.splitlines():
-                    if "Codex" in line:
+                    if re.search(r"(?i)\bcodex\b", line):
                         self.assertIn("fork_turns", line, "Name Codex only in agent-specific examples")
                 # Claude Code runs !`command` as it loads a skill, without a prompt and before
                 # the model sees the text, and stops the skill if the command is not allowed.
                 self.assertNotIn("!`", text)
 
     def test_relative_links_resolve(self):
-        for path in [ROOT / "README.md", *SKILL_FILES]:
+        for path in [ROOT / "README.md", *SKILL_FILES, *sorted((ROOT / "tests").glob("*.md"))]:
             for target in links(path):
                 if re.match(r"[a-z][a-z0-9+.-]*:", target):
                     continue

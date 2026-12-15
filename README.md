@@ -55,11 +55,11 @@ The installer always links into the shared `~/.agents/skills` folder. It also li
 | Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
 | Any other agent that supports Agent Skills | That agent's skills folder | With `--into <folder>`, for example `--into ~/.config/opencode/skills` |
 
-The installer lists each folder it will use and marks the detected ones. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
+The installer lists each folder it will use and marks the detected ones. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
 
 Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
-Before adding any link, it checks the entire selection in every folder for missing files, conflicting entries, and folders it cannot write to. Matching links are reused, and a skills folder that already links to this checkout counts as installed. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
+Before adding any link, it checks the entire selection in every folder for missing files, conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that already links to this checkout counts as installed. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
 Restart your agent, or reload its skills with `/skills reload` in Gemini CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
 
@@ -67,7 +67,7 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 ### Updating an earlier installation
 
-- **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with your chosen names and any `--into` folders. Existing links pick up edits immediately. Rerunning adds any newly required links, including in agent folders detected since the last run. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
+- **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in agent folders detected since the last run. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
 - **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
 - **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
