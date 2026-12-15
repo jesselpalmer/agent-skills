@@ -72,6 +72,26 @@ class InstallerTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.assertIn(message, self.cli(*args, *flags, ok=False))
 
+    def run_main(self, *args, home=None):
+        """Call main() in this process with HOME at the temporary home. Return its exit code and output."""
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, HOME=str(self.home) if home is None else home), \
+                patch.object(sys, "argv", ["install.py", *args]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = install.main()
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def refuse_links(self, refused):
+        """Patch Path.symlink_to to fail with Permission denied for each link where refused(link) is true."""
+        original = Path.symlink_to
+
+        def symlink_to(link, target, **kwargs):
+            if refused(link):
+                raise PermissionError(13, "Permission denied", str(link))
+            return original(link, target, **kwargs)
+
+        return patch.object(Path, "symlink_to", symlink_to)
+
     def run_install(self, selected, destinations, dry_run=False):
         """Call install() in this process, linking to this repository, and return what it printed."""
         with contextlib.redirect_stdout(io.StringIO()) as output:
@@ -256,7 +276,7 @@ class InstallerTests(unittest.TestCase):
         link = self.dest / "panel"
         for target in [self.home / "missing", ROOT / "skills/panel"]:
             link.symlink_to(target)
-            self.assertIn(f"Existing installation at {link}, which links to {target}.", self.cli("ship", ok=False))
+            self.assertIn(f"\n  {link}, which links to {target}\n", self.cli("ship", ok=False))
             self.assertEqual(os.readlink(link), str(target))
             link.unlink()
         relative = os.path.relpath(self.repo / "skills/panel", self.dest)
@@ -304,15 +324,26 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((self.dest / "panel").samefile(self.repo / "skills/panel"))
 
     def test_late_conflict_cannot_overwrite_or_nest(self):
+        # Something appears at a link's path between the checks and the write.
         original = Path.symlink_to
+        panel = self.dest / "panel"
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
 
-        def race(link, target, **kwargs):
-            link.mkdir()
-            return original(link, target, **kwargs)
+        def race(appear):
+            def symlink_to(link, target, **kwargs):
+                appear(link)
+                return original(link, target, **kwargs)
+            return patch.object(Path, "symlink_to", symlink_to)
 
-        with patch.object(Path, "symlink_to", race), self.assertRaises(FileExistsError):
+        with race(Path.mkdir), self.assertRaises(FileExistsError):
             self.run_install(["panel"], [self.dest])
-        self.assertEqual(list((self.dest / "panel").iterdir()), [])
+        self.assertEqual(list(panel.iterdir()), [])
+        panel.rmdir()
+        with race(lambda link: original(link, elsewhere)), self.assertRaises(FileExistsError):
+            self.run_install(["panel"], [self.dest])
+        self.assertEqual(os.readlink(panel), str(elsewhere))
+        self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_detected_agents_get_their_own_folders(self):
         self.claude_dest.parent.mkdir()
@@ -322,7 +353,7 @@ class InstallerTests(unittest.TestCase):
             self.assertLine(output, "Skills folder", folder)
             self.assertLinked(folder, CHAINS["ship"])
         self.assertIn("Claude Code detected; skip with --no-detect", output)
-        self.assertIn("Antigravity IDE detected; skip with --no-detect", output)
+        self.assertIn("Antigravity detected; skip with --no-detect", output)
         self.assertIn("Already linked", self.cli("ship"))
 
     def test_legacy_antigravity_folder_is_detected(self):
@@ -395,8 +426,9 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.repo / "skills/panel").iterdir()), ["SKILL.md", "agents"])
 
     def test_folder_that_would_pass_through_a_new_link_is_refused(self):
-        # The installer resolves .. before calling install(). Letter case on a case-insensitive
-        # disk can hide the same nesting from the checks before writing.
+        # Calling install() directly skips the .. resolution in skill_folders(), so .. stands in
+        # for letter case on a case-insensitive disk, which can hide the same nesting from the
+        # checks before writing.
         first = self.home / "a/b/my-skills"
         skills = self.repo / "skills"
         before = sorted(skills.rglob("*"))
@@ -439,14 +471,23 @@ class InstallerTests(unittest.TestCase):
 
     def test_settings_file_is_not_an_agent(self):
         (self.home / ".claude").write_text("not a folder")
-        self.cli("panel")
+        (self.home / ".gemini").write_text("not a folder")
+        output = self.cli("panel")
+        self.assertNotIn("detected", output)
+        self.assertNotIn("Skipped folder", output)
         self.assertLinked(self.dest, ["panel"])
         self.assertEqual((self.home / ".claude").read_text(), "not a folder")
 
+    def test_linked_settings_folder_is_detected(self):
+        dotfiles = self.home / "dotfiles/claude"
+        dotfiles.mkdir(parents=True)
+        self.claude_dest.parent.symlink_to(dotfiles, target_is_directory=True)
+        self.assertIn("Claude Code detected", self.cli("panel"))
+        self.assertLinked(dotfiles / "skills", ["panel"])
+
+    @unittest.skipIf(os.geteuid() == 0, "Permissions do not apply to root")
     def test_unreadable_settings_folder_is_skipped_with_a_note(self):
-        if os.geteuid() == 0:
-            self.skipTest("Permissions do not apply to root")
-        claude, gemini = self.claude_dest.parent, self.antigravity_dest.parents[1]
+        claude, gemini = self.claude_dest.parent, self.home / ".gemini"
         claude.mkdir()
         (gemini / "config").mkdir(parents=True)
         for folder in (claude, gemini):
@@ -454,11 +495,11 @@ class InstallerTests(unittest.TestCase):
             self.addCleanup(folder.chmod, 0o700)
         output = self.cli("panel")
         self.assertLine(output, "Skipped folder",
-                        f"{self.claude_dest} (cannot read {claude}; use --agent claude to include it)")
-        self.assertLine(output, "Skipped folder",
-                        f"{self.antigravity_dest} (cannot read {gemini / 'config'}; use --agent antigravity")
+                        f"{self.claude_dest} (cannot read {claude}; fix access to it, then rerun to include it)")
+        self.assertLine(output, "Skipped folder", f"{self.antigravity_dest} (cannot read {gemini / 'config'};")
         self.assertLinked(self.dest, ["panel"])
-        self.assertIn("Permission denied", self.cli("--agent", "claude", "panel", ok=False))
+        # Asked for explicitly, the folder is refused before anything is written.
+        self.assertIn(f"because {claude} is not writable", self.cli("--agent", "claude", "--dry-run", "panel", ok=False))
 
     def test_permission_checks_do_not_depend_on_the_user(self):
         # Root passes most permission checks, so stand in for an ordinary user.
@@ -479,11 +520,33 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(install.detect_agents(self.home, skip=["claude"]), ([], {"antigravity": hidden}))
             with self.assertRaisesRegex(ValueError, f"because {re.escape(str(claude))} is not writable"):
                 self.run_install(["panel"], [self.dest, self.claude_dest], dry_run=True)
+            code, output, errors = self.run_main("--dry-run", "panel")
+        self.assertEqual(code, 0, errors)
+        self.assertLine(output, "Skipped folder",
+                        f"{self.claude_dest} (cannot read {claude}; fix access to it, then rerun to include it)")
+        self.assertLine(output, "Would link", self.dest / "panel")
         self.assertFalse(self.dest.exists())
 
+    def test_any_readable_settings_folder_detects_the_agent(self):
+        config, legacy = self.home / ".gemini/config", self.home / ".gemini/antigravity"
+        real_stat = os.stat
+
+        def unreadable(path):
+            def stat(candidate, **kwargs):
+                if candidate == path:
+                    raise PermissionError(13, "Permission denied", str(candidate))
+                return real_stat(candidate, **kwargs)
+            return patch.object(install.os, "stat", stat)
+
+        legacy.mkdir(parents=True)
+        with unreadable(config):
+            self.assertEqual(install.detect_agents(self.home), (["antigravity"], {}))
+        legacy.rmdir()
+        with unreadable(legacy):
+            self.assertEqual(install.detect_agents(self.home), ([], {"antigravity": legacy}))
+
+    @unittest.skipIf(os.geteuid() == 0, "Permissions do not apply to root")
     def test_unwritable_agent_folder_writes_nothing(self):
-        if os.geteuid() == 0:
-            self.skipTest("Permissions do not apply to root")
         claude = self.claude_dest.parent
         claude.mkdir()
         claude.chmod(0o555)
@@ -493,15 +556,17 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(list(claude.iterdir()), [])
 
     def test_missing_home_folder_is_reported(self):
-        # Python 3.12 and later raise RuntimeError. Earlier versions can raise KeyError.
+        # Python 3.10 and later raise RuntimeError. Python 3.9 raises KeyError.
         for error in (RuntimeError("Could not determine home directory."), KeyError("getpwuid(): uid not found")):
-            with self.subTest(error=type(error).__name__):
-                stderr = io.StringIO()
-                with patch.object(install.Path, "home", side_effect=error), \
-                        patch.object(sys, "argv", ["install.py", "panel"]), \
-                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
-                    self.assertEqual(install.main(), 1)
-                self.assertIn("Installation stopped. Cannot find your home folder", stderr.getvalue())
+            with self.subTest(error=type(error).__name__), patch.object(install.Path, "home", side_effect=error):
+                code, _, errors = self.run_main("--dry-run", "panel")
+                self.assertEqual(code, 1)
+                self.assertIn("Installation stopped. Cannot find your home folder", errors)
+        for home in ("", "relative/home"):
+            with self.subTest(home=home):
+                code, _, errors = self.run_main("--dry-run", "panel", home=home)
+                self.assertEqual(code, 1)
+                self.assertIn(f"HOME is set to {home!r}, which is not a full path", errors)
 
     def test_alias_missed_by_realpath_is_linked_once(self):
         # One folder given twice stands in for two letter cases of a folder on a
@@ -513,40 +578,53 @@ class InstallerTests(unittest.TestCase):
 
     def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
         other = self.home / "other/skills"
-        original = Path.symlink_to
-
-        def refuse_other(link, target, **kwargs):
-            if link.parent == other:
-                raise PermissionError(13, "Permission denied", str(link))
-            return original(link, target, **kwargs)
-
-        with patch.object(Path, "symlink_to", refuse_other):
+        with self.refuse_links(lambda link: link.parent == other):
             with self.assertRaisesRegex(OSError, "links listed above remain"):
                 self.run_install(["ship"], [self.dest, other])
-        self.assertLinked(self.dest, CHAINS["ship"], install.SKILLS)
+            code, output, errors = self.run_main("--into", str(other), "triage")
+        self.assertEqual(code, 1)
+        self.assertRegex(errors, r"^Installation stopped\. .*The links listed above remain")
+        self.assertLine(output, "Linked", self.dest / "triage")
+        self.assertLinked(self.dest, [*CHAINS["ship"], "triage"], install.SKILLS)
         self.run_install(["ship"], [self.dest, other])
         self.assertLinked(other, CHAINS["ship"], install.SKILLS)
 
     def test_failure_partway_through_a_folder_keeps_prerequisites(self):
-        original = Path.symlink_to
-
-        def refuse(name):
-            def symlink_to(link, target, **kwargs):
-                if link.name == name:
-                    raise PermissionError(13, "Permission denied", str(link))
-                return original(link, target, **kwargs)
-            return patch.object(Path, "symlink_to", symlink_to)
-
         # backlog needs reconcile, which is linked first and stays usable.
-        with refuse("backlog"), self.assertRaisesRegex(OSError, "links listed above remain"):
+        with self.refuse_links(lambda link: link.name == "backlog"), \
+                self.assertRaisesRegex(OSError, "links listed above remain"):
             self.run_install(["backlog"], [self.dest])
         self.assertLinked(self.dest, ["reconcile"], install.SKILLS)
         (self.dest / "reconcile").unlink()
         # With nothing linked, the error does not claim that links remain.
-        with refuse("reconcile"), self.assertRaises(PermissionError) as caught:
+        with self.refuse_links(lambda link: link.name == "reconcile"), \
+                self.assertRaises(PermissionError) as caught:
             self.run_install(["backlog"], [self.dest])
         self.assertNotIn("remain", str(caught.exception))
         self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_closed_output_does_not_stop_the_install(self):
+        # An agent may pipe the installer's output into a command that stops reading early.
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            result = subprocess.run([sys.executable, str(self.repo / "install.py")], stdout=write,
+                                    stderr=subprocess.PIPE, text=True,
+                                    env=dict(os.environ, HOME=str(self.home), PYTHONUNBUFFERED="1"))
+        finally:
+            os.close(write)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLinked(self.dest, CHAINS)
+
+    def test_refusal_follows_the_lines_before_it(self):
+        # With both streams in one pipe, the error must not jump ahead of buffered output.
+        (self.dest / "panel").mkdir(parents=True)
+        env = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
+        result = subprocess.run([sys.executable, str(self.repo / "install.py"), "panel"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                env=dict(env, HOME=str(self.home)))
+        self.assertEqual(result.returncode, 1)
+        self.assertLess(result.stdout.index("Skills folder"), result.stdout.index("Installation stopped"))
 
     def test_unknown_agent_writes_nothing(self):
         self.assertIn("invalid choice", self.cli("--agent", "unknown", "panel", ok=False))
@@ -555,7 +633,7 @@ class InstallerTests(unittest.TestCase):
     def test_conflict_in_any_folder_blocks_every_folder(self):
         mine = self.claude_dest / "panel"
         mine.mkdir(parents=True)
-        self.refused("ship", message="Existing installation")
+        self.refused("ship", message=f"Existing installation at:\n  {mine}\n")
         self.assertFalse(self.dest.exists())
         self.assertEqual(list(self.claude_dest.iterdir()), [mine])
         self.cli("triage")
@@ -563,6 +641,18 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual({p.name for p in self.claude_dest.iterdir()}, {"panel", "triage"})
         self.assertFalse(mine.is_symlink())
         self.assertEqual((self.claude_dest / "triage").resolve(), self.repo / "skills/triage")
+
+    def test_every_conflict_is_listed_with_where_it_leads(self):
+        # An agent folder that links to another clone's skills holds that clone's files.
+        other = self.home / "other clone/skills"
+        (other / "panel").mkdir(parents=True)
+        self.claude_dest.parent.mkdir()
+        self.claude_dest.symlink_to(other, target_is_directory=True)
+        self.dest.mkdir(parents=True)
+        (self.dest / "prune").symlink_to(self.home / "moved/skills/prune")
+        output = self.cli("ship", ok=False)
+        self.assertIn(f"\n  {self.dest / 'prune'}, which links to {self.home / 'moved/skills/prune'}\n", output)
+        self.assertIn(f"\n  {self.claude_dest / 'panel'}, which is {other / 'panel'}\n", output)
 
     def test_blocked_agent_folder_blocks_every_folder(self):
         (self.home / ".claude").write_text("keep")
@@ -609,11 +699,17 @@ class InstallerTests(unittest.TestCase):
         for name, required in install.REQUIRES.items():
             path = install.SKILLS / name / "SKILL.md"
             text = path.read_text()
-            links = re.findall(r"\]\(\.\./([\w-]+)/SKILL\.md(?:#[\w-]+)?\)", text)
+            # Any link into a sibling skill, inline or by reference, needs it as a prerequisite.
+            links = re.findall(r"(?:\]\(|^\s*\[[^\]]+\]:\s*)\.\./([\w-]+)/", text, re.M)
             self.assertEqual(set(links), set(required), name)
             versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.M).group(1))
-            self.assertIn(f"(skills/{name}/SKILL.md)", (ROOT / "README.md").read_text())
         self.assertEqual(len(versions), 1)
+        # The README's skill table lists what each skill also installs.
+        rows = dict(re.findall(r"^\| \[`([\w-]+)`\]\(skills/[\w-]+/SKILL\.md\) \| .* \| (.*) \|$",
+                               (ROOT / "README.md").read_text(), re.M))
+        self.assertEqual(set(rows), set(CHAINS))
+        for name, also in rows.items():
+            self.assertEqual(set(re.findall(r"`([\w-]+)`", also)), set(CHAINS[name]) - {name}, name)
 
 
 if __name__ == "__main__":
