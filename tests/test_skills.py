@@ -1,8 +1,10 @@
 """Check every skill against the Agent Skills specification so that any agent can load it.
 
 The rules follow https://agentskills.io/specification. Parsing stays deliberately
-strict: plain one-line values and one nested map are the forms every agent's
-frontmatter reader handles.
+strict: one-line values and one nested map are the forms every agent's
+frontmatter reader handles. Plain values that YAML would read as something other
+than text, such as `yes`, `1.0` or a date, must be quoted, so this check holds
+even where PyYAML is not installed.
 """
 
 from pathlib import Path
@@ -18,16 +20,23 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # Codex mentions skills as $name. Other agents use /name or no prefix, so the
 # instructions name skills without one. Shell variables such as $prune_dir differ.
 SIGIL = re.compile(r"\$(" + "|".join(map(re.escape, SKILL_NAMES)) + r")(?![\w-])")
-LINK = re.compile(r"\]\(([^)\s]+)\)")
+# Plain values that YAML 1.1 or 1.2 reads as null, booleans, numbers or dates.
+NOT_TEXT = re.compile(
+    r"(?i:~|null|true|false|yes|no|y|n|on|off)"
+    r"|[-+]?(\d[\d_]*)?\.?\d[\d_]*([eE][-+]?\d+)?"
+    r"|0x[0-9a-fA-F_]+|0o?[0-7_]+|[-+]?\.(?i:inf|nan)"
+    r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
+)
+LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|^\s*\[[^\]]+\]:\s*(\S+)", re.M)
+FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 
 
-def split(path):
-    text = path.read_text(encoding="utf-8")
+def split(text, where):
     if not text.startswith("---\n"):
-        raise AssertionError(f"{path} must open with frontmatter on its first line")
+        raise AssertionError(f"{where} must open with frontmatter on its first line")
     header, separator, body = text[4:].partition("\n---\n")
     if not separator:
-        raise AssertionError(f"{path} has unterminated frontmatter")
+        raise AssertionError(f"{where} has unterminated frontmatter")
     return header, body
 
 
@@ -37,33 +46,91 @@ def scalar(value, where):
         if value[0] in inner or "\\" in inner:
             raise AssertionError(f"{where}: avoid escapes in quoted values")
         return inner
-    # Plain YAML scalars cannot hold these, and some agents parse frontmatter loosely.
-    if not value or value[0] in "!&*[]{}|>%@`#,?:-\"'" or ": " in value or " #" in value:
+    # Plain YAML values cannot hold these, and some agents parse frontmatter loosely.
+    if (not value or value[0] in "!&*[]{}|>%@`#,?:-\"'" or value.endswith(":")
+            or ": " in value or " #" in value):
         raise AssertionError(f"{where}: quote this value or simplify it: {value!r}")
+    if NOT_TEXT.fullmatch(value):
+        raise AssertionError(f"{where}: YAML reads {value!r} as something other than text. Quote it.")
     return value
 
 
-def frontmatter(path):
-    header, _ = split(path)
+def frontmatter(text, where):
+    header, _ = split(text, where)
     fields = {}
     current = None
     for number, line in enumerate(header.split("\n"), start=2):
-        where = f"{path.relative_to(ROOT)}:{number}"
+        at = f"{where}:{number}"
         nested = re.fullmatch(r"  ([a-z0-9][a-z0-9-]*): (.+)", line)
         top = re.fullmatch(r"([a-z][a-z-]*):(?: (.+))?", line)
         if nested and isinstance(current, dict):
-            current[nested.group(1)] = scalar(nested.group(2), where)
-        elif top and top.group(1) not in fields:
-            current = {} if top.group(2) is None else scalar(top.group(2), where)
+            if nested.group(1) in current:
+                raise AssertionError(f"{at}: duplicate key {nested.group(1)!r}")
+            current[nested.group(1)] = scalar(nested.group(2), at)
+        elif top:
+            if top.group(1) in fields:
+                raise AssertionError(f"{at}: duplicate key {top.group(1)!r}")
+            current = {} if top.group(2) is None else scalar(top.group(2), at)
             fields[top.group(1)] = current
         else:
-            raise AssertionError(f"{where}: unsupported frontmatter line {line!r}")
+            raise AssertionError(f"{at}: unsupported frontmatter line {line!r}")
+    for key, value in fields.items():
+        if value == {}:
+            raise AssertionError(f"{where}: {key!r} has no entries. Remove it or add some.")
     return fields
 
 
-def anchors(path):
-    headings = re.findall(r"^#+ (.+)$", path.read_text(encoding="utf-8"), re.M)
+def without_code(text):
+    return FENCE.sub("", text)
+
+
+def heading_slugs(text):
+    headings = re.findall(r"^#+ (.+)$", without_code(text), re.M)
     return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
+
+
+def link_targets(text):
+    return [inline or reference for inline, reference in LINK.findall(without_code(text))]
+
+
+def anchors(path):
+    return heading_slugs(path.read_text(encoding="utf-8"))
+
+
+def links(path):
+    return link_targets(path.read_text(encoding="utf-8"))
+
+
+class ParserTests(unittest.TestCase):
+    def test_plain_values_must_read_as_text(self):
+        for value in ("Use it for:", "1.0", "3", "1e3", "0x1F", "yes", "Off", "null", "~", "2026-12-14",
+                      "key: value", "text # comment", "- item", "[list]"):
+            with self.subTest(value=value), self.assertRaises(AssertionError):
+                scalar(value, "fixture")
+        for value in ("Plan a release. Use for tags", "v1.0", "1.0.2", '"3"', "'yes'"):
+            with self.subTest(value=value):
+                self.assertEqual(scalar(value, "fixture"), value.strip("\"'"))
+
+    def test_frontmatter_rejects_duplicates_and_empty_maps(self):
+        cases = {
+            "name: a\nname: b": "duplicate key 'name'",
+            'metadata:\n  v: "1"\n  v: "2"': "duplicate key 'v'",
+            "metadata:": "has no entries",
+            "name: a\n  stray: value": "unsupported frontmatter line",
+        }
+        for header, message in cases.items():
+            with self.subTest(header=header), self.assertRaisesRegex(AssertionError, message):
+                frontmatter(f"---\n{header}\n---\nBody\n", "fixture")
+        self.assertEqual(frontmatter('---\nname: a\nmetadata:\n  v: "1"\n---\n', "fixture"),
+                         {"name": "a", "metadata": {"v": "1"}})
+
+    def test_link_and_anchor_extraction(self):
+        backlog = ROOT / "skills/backlog/SKILL.md"
+        self.assertIn("../reconcile/SKILL.md#apply-only-authorized-tracker-changes", links(backlog))
+        self.assertIn("apply-only-authorized-tracker-changes", anchors(ROOT / "skills/reconcile/SKILL.md"))
+        text = '# Real heading\n[a](one.md "Title")\n[b]: two.md\n```text\n# Not a heading\n[c](three.md)\n```\n'
+        self.assertEqual(link_targets(text), ["one.md", "two.md"])
+        self.assertEqual(heading_slugs(text), {"real-heading"})
 
 
 class SkillSpecTests(unittest.TestCase):
@@ -73,7 +140,7 @@ class SkillSpecTests(unittest.TestCase):
     def test_frontmatter_follows_the_specification(self):
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
-                fields = frontmatter(path)
+                fields = frontmatter(path.read_text(encoding="utf-8"), path.relative_to(ROOT))
                 self.assertLessEqual(set(fields), FIELDS, "Unknown fields are not portable")
                 name = fields.get("name")
                 self.assertEqual(name, path.parent.name, "name must match the folder")
@@ -88,8 +155,8 @@ class SkillSpecTests(unittest.TestCase):
                 for field in ("license", "allowed-tools"):
                     if field in fields:
                         self.assertIsInstance(fields[field], str)
-                metadata = fields.get("metadata", {})
-                self.assertIsInstance(metadata, dict, "metadata must be a map of strings")
+                # scalar() has already required every metadata value to read as text.
+                self.assertIsInstance(fields.get("metadata", {}), dict, "metadata must be a map")
 
     def test_frontmatter_matches_a_yaml_parser(self):
         try:
@@ -98,24 +165,31 @@ class SkillSpecTests(unittest.TestCase):
             self.skipTest("PyYAML is not installed")
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
-                self.assertEqual(yaml.safe_load(split(path)[0]), frontmatter(path))
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(yaml.safe_load(split(text, path)[0]), frontmatter(text, path))
 
-    def test_instructions_stay_within_recommended_size(self):
+    def test_skill_file_stays_within_recommended_size(self):
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
-                self.assertLess(split(path)[1].count("\n"), 500)
+                # The specification asks for SKILL.md under 500 lines. Its guidance of
+                # under 5000 tokens for the body is not measured here.
+                self.assertLess(path.read_text(encoding="utf-8").count("\n"), 500)
 
     def test_instructions_work_in_any_agent(self):
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertEqual(SIGIL.findall(text), [], "Name skills without Codex's $ prefix")
-                # Claude Code runs !`command` while loading a skill, before anyone reviews it.
+                for line in text.splitlines():
+                    if "Codex" in line:
+                        self.assertIn("fork_turns", line, "Name Codex only in agent-specific examples")
+                # Claude Code runs !`command` as it loads a skill, without a prompt and before
+                # the model sees the text, and stops the skill if the command is not allowed.
                 self.assertNotIn("!`", text)
 
     def test_relative_links_resolve(self):
         for path in [ROOT / "README.md", *SKILL_FILES]:
-            for target in LINK.findall(path.read_text(encoding="utf-8")):
+            for target in links(path):
                 if re.match(r"[a-z][a-z0-9+.-]*:", target):
                     continue
                 with self.subTest(file=str(path.relative_to(ROOT)), link=target):
