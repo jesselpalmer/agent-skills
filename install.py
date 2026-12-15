@@ -14,6 +14,7 @@ import pwd
 import re
 import stat
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
@@ -40,6 +41,9 @@ REQUIRES = {
 }
 # The shared skills folder under the home folder. Every run includes it.
 SHARED = ".agents/skills"
+# Errors that mean nothing usable is at a path: it is missing, a folder above it is a file, or a
+# link on the way leads nowhere or around in a loop.
+MISSING = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 
 
 class Agent(NamedTuple):
@@ -53,7 +57,8 @@ class Agent(NamedTuple):
 
 # Checked in December 2026. Antigravity's app, CLI and IDE all read
 # ~/.gemini/config/skills, but only the IDE does not also read ~/.agents/skills.
-# Its markers match any of the three. ~/.gemini/antigravity is the IDE's older settings folder.
+# The antigravity entry's markers match any of the three, not only the IDE.
+# ~/.gemini/antigravity is the IDE's older settings folder.
 AGENTS = {
     "claude": Agent(".claude/skills", (".claude",), "Claude Code"),
     "antigravity": Agent(".gemini/config/skills", (".gemini/config", ".gemini/antigravity"), "Antigravity"),
@@ -97,6 +102,11 @@ def workflow_version(source):
     return match.group(1)
 
 
+def discard(stream):
+    """Send the rest of a standard stream nowhere."""
+    os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+
+
 def say(label, text):
     """Print a progress line, padding the label so the text lines up. If the output cannot be
     written any more, carry on without it."""
@@ -104,14 +114,16 @@ def say(label, text):
         # Flushing keeps each line ahead of any error printed to standard error.
         print(f"{label:<15} {text}", flush=True)
     except OSError as exc:
-        # Send the rest of the output nowhere, so that the run does not stop halfway.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        if not isinstance(exc, BrokenPipeError):
-            try:
-                print(f"Progress output stopped. {exc}. Installing continues without it.", file=sys.stderr)
-            except OSError:
-                # With nowhere left to report anything, the exit status still tells how the run ended.
-                os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
+        # Later lines go nowhere, so that the run does not stop halfway.
+        discard(sys.stdout)
+        if isinstance(exc, BrokenPipeError):
+            # A reader that stopped early, such as head, needs no notice.
+            return
+        try:
+            print(f"Progress output stopped. {exc}. The run continues without it.", file=sys.stderr)
+        except OSError:
+            # With nowhere left to report anything, the exit status still tells how the run ended.
+            discard(sys.stderr)
 
 
 def home_folder():
@@ -133,9 +145,8 @@ def settings_state(path):
     try:
         is_folder = stat.S_ISDIR(os.stat(path).st_mode)
     except OSError as exc:
-        # A missing folder, or a link that leads nowhere or around in a loop, is absent. Without
-        # access to a folder above it, there is no telling whether it exists.
-        return "absent" if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP) else "unreadable"
+        # Without access to a folder above it, there is no telling whether it exists.
+        return "absent" if exc.errno in MISSING else "unreadable"
     if not is_folder:
         return "absent"
     return "found" if os.access(path, os.R_OK | os.X_OK) else "unreadable"
@@ -236,10 +247,13 @@ def checked_sources(selected):
             files.append(source / "scripts" / "delete_local.py")
         for file in files:
             # When a folder above the file cannot be searched, Path.is_file() answers no on Python
-            # 3.14 and raises on earlier versions. Raise on every version, naming the real cause.
+            # 3.14 and later and raises on 3.9 to 3.13. Name that cause on every version.
             try:
                 regular = stat.S_ISREG(os.stat(file).st_mode)
-            except (FileNotFoundError, NotADirectoryError):
+            except OSError as exc:
+                if exc.errno not in MISSING:
+                    raise ValueError(f"Cannot check {file} in this checkout: {exc.strerror}. "
+                                     "Nothing changed.") from None
                 regular = False
             if not regular or os.path.realpath(file) != str(file):
                 raise ValueError(f"Expected a regular file in this checkout at {file}")
@@ -252,8 +266,8 @@ def checked_sources(selected):
 
 
 def links_made(made):
-    """Describe the links a stopped run made, folder by folder. The progress lines that listed
-    them may not have reached anyone, so the error names them again."""
+    """Count the links a stopped run made in each folder. The progress lines that listed them
+    may not have reached anyone, so the error repeats how many remain."""
     if not made:
         return "No links were made."
     counts = ", ".join(f"{count} in {folder}" for folder, count in made.items())
@@ -293,7 +307,7 @@ def install(selected, destinations, dry_run=False):
             f"Existing installation at:\n{listed}"
             "Nothing changed. Compare each entry with this checkout. To switch to this checkout, "
             "move the entry outside the skills folder. If the skills folder itself links into "
-            "another checkout, remove that link instead, not the folder it leads to. Then retry."
+            "another checkout, remove only that link, using rm with no trailing slash. Then retry."
         )
     for folder in dict.fromkeys(link.parent for link, _ in pending):
         nearest = next(path for path in (folder, *folder.parents) if os.path.exists(path))
@@ -304,7 +318,7 @@ def install(selected, destinations, dry_run=False):
         for link, source in pending:
             say("Would link", f"{link} -> {source}")
         return
-    made = {}  # The number of links made in each folder.
+    made = Counter()  # The number of links made in each folder.
     for link, source in pending:
         now = Path(os.path.realpath(link.parent))
         if now != planned[link.parent]:
@@ -323,7 +337,7 @@ def install(selected, destinations, dry_run=False):
                 continue
             # Prerequisites are linked first, so earlier links stay usable and rerunning resumes.
             raise OSError(f"{exc}. {links_made(made)} Rerun after fixing this.") from exc
-        made[link.parent] = made.get(link.parent, 0) + 1
+        made[link.parent] += 1
         say("Linked", f"{link} -> {source}")
 
 
