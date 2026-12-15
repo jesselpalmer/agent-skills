@@ -79,7 +79,7 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 | --- | --- | --- | --- | --- |
 | Codex CLI 0.162.1 | All 17 | `prune` | Yes, `spawn_agent` | 2026-12-14 |
 | GitHub Copilot CLI 1.0.103 | All 17 | `prune` | Yes, `task` | 2026-12-14 |
-| Claude Code 2.1.336 | All 17 | Pending | Yes, `Agent` | 2026-12-14 |
+| Claude Code 2.1.336 | All 17 | `prune` | Yes, `Agent` | 2026-12-14 |
 | Gemini CLI 0.73.0 | All 17 | Needs a paid API key | Needs a paid API key | 2026-12-14 |
 | Antigravity | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
