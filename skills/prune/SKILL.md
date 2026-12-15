@@ -11,16 +11,16 @@ metadata:
 
 Answer syntax and usage questions directly, without inspecting Git or the host. For repository work, use the repository identified by the request or context. If none is clear, ask which repository before any live reads.
 
-Bare `$prune`, previews, and questions about actual cleanup candidates get a **read-only inventory**. Default to reporting when removal intent is unclear. Cover local branches, live remote branches, and linked worktrees unless narrowed. Use nonmutating Git and host queries. Avoid optional index writes, lazy fetches, tracking ref updates, and maintenance. Report gaps when reads cannot establish current state.
+Bare `prune`, previews, and questions about actual cleanup candidates get a **read-only inventory**. Default to reporting when removal intent is unclear. Cover local branches, live remote branches, and linked worktrees unless narrowed. Use nonmutating Git and host queries. Avoid optional index writes, lazy fetches, tracking ref updates, and maintenance. Report gaps when reads cannot establish current state.
 
 Explicit removal requests can act within the requested scope. Honor narrower instructions, repository rules, and permissions. Implicit selection grants no additional authority.
 
 | Request | Eligible removals in the selected repository |
 | --- | --- |
-| `$prune local` | Local branches only |
-| `$prune remote` | Live branches on the intended remote only |
-| `$prune worktrees` | Linked worktrees only |
-| `$prune all` | All three kinds, subject to the same checks |
+| `prune local` | Local branches only |
+| `prune remote` | Live branches on the intended remote only |
+| `prune worktrees` | Linked worktrees only |
+| `prune all` | All three kinds, subject to the same checks |
 
 Limit named requests to those resources. Never infer remote deletion from local cleanup. When a caller supplies a narrower candidate list, apply the rules below to that list without starting a repository sweep.
 

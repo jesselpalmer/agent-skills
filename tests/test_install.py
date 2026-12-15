@@ -282,13 +282,94 @@ class InstallerTests(unittest.TestCase):
             return original(link, target, **kwargs)
 
         with patch.object(Path, "symlink_to", race), self.assertRaises(FileExistsError):
-            install.install(["panel"], self.dest)
+            install.install(["panel"], [self.dest])
         self.assertEqual(list((self.dest / "panel").iterdir()), [])
+
+    def assertLinked(self, folder, names):
+        self.assertEqual({p.name for p in folder.iterdir()}, set(names))
+        for name in names:
+            self.assertTrue((folder / name).is_symlink())
+            self.assertEqual((folder / name).resolve(), self.repo / "skills" / name)
+
+    def test_detected_agents_get_their_own_folders(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".gemini" / "config").mkdir(parents=True)
+        output = self.cli("ship")
+        for folder in [self.dest, self.home / ".claude/skills", self.home / ".gemini/config/skills"]:
+            self.assertIn(f"Skills folder   {folder}", output)
+            self.assertLinked(folder, CHAINS["ship"])
+        self.assertIn("Already linked", self.cli("ship"))
+
+    def test_legacy_antigravity_folder_is_detected(self):
+        (self.home / ".gemini" / "antigravity").mkdir(parents=True)
+        self.cli("panel")
+        self.assertLinked(self.home / ".gemini/config/skills", ["panel"])
+
+    def test_undetected_agents_are_skipped_unless_requested(self):
+        (self.home / ".gemini").mkdir()
+        self.cli("panel")
+        self.assertLinked(self.dest, ["panel"])
+        self.assertFalse((self.home / ".claude").exists())
+        self.assertFalse((self.home / ".gemini/config").exists())
+        self.cli("panel", "--agent", "claude")
+        self.assertLinked(self.home / ".claude/skills", ["panel"])
+        self.assertFalse((self.home / ".gemini/config").exists())
+        self.cli("--agent", "all", "panel")
+        self.assertLinked(self.home / ".gemini/config/skills", ["panel"])
+
+    def test_extra_folders_for_other_agents(self):
+        self.cli("panel", "--into", "~/other agent/skills", "--into", "relative/skills")
+        self.assertLinked(self.home / "other agent/skills", ["panel"])
+        self.assertLinked(self.home / "relative/skills", ["panel"])
+        self.assertLinked(self.dest, ["panel"])
+
+    def test_unknown_agent_writes_nothing(self):
+        self.assertIn("invalid choice", self.cli("--agent", "unknown", "panel", ok=False))
+        self.assertEqual({p.name for p in self.home.iterdir()}, {self.repo.name})
+
+    def test_conflict_in_any_folder_blocks_every_folder(self):
+        (self.home / ".claude").mkdir()
+        mine = self.home / ".claude/skills/panel"
+        mine.mkdir(parents=True)
+        for flags in ([], ["--dry-run"]):
+            self.assertIn("Existing installation", self.cli("ship", *flags, ok=False))
+            self.assertFalse(self.dest.exists())
+            self.assertEqual(list(mine.parent.iterdir()), [mine])
+        self.cli("triage")
+        self.assertLinked(self.dest, ["triage"])
+        self.assertEqual({p.name for p in mine.parent.iterdir()}, {"panel", "triage"})
+        self.assertFalse(mine.is_symlink())
+        self.assertEqual((mine.parent / "triage").resolve(), self.repo / "skills/triage")
+
+    def test_blocked_agent_folder_blocks_every_folder(self):
+        (self.home / ".claude").write_text("keep")
+        for flags in ([], ["--dry-run"]):
+            self.assertIn("usable directory", self.cli("--agent", "claude", "panel", *flags, ok=False))
+            self.assertFalse(self.dest.exists())
+        self.assertEqual((self.home / ".claude").read_text(), "keep")
+
+    def test_folders_that_share_a_location_are_linked_once(self):
+        self.dest.mkdir(parents=True)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/skills").symlink_to(self.dest, target_is_directory=True)
+        output = self.cli("panel", "--into", str(self.dest))
+        self.assertEqual(output.count("Linked "), 1)
+        self.assertEqual(output.count("Skills folder"), 1)
+        self.assertLinked(self.dest, ["panel"])
+
+    def test_preview_covers_every_folder_without_writing(self):
+        (self.home / ".claude").mkdir()
+        output = self.cli("--dry-run", "--agent", "antigravity", "panel")
+        for folder in [self.dest, self.home / ".claude/skills", self.home / ".gemini/config/skills"]:
+            self.assertIn(f"Would link      {folder / 'panel'}", output)
+        self.assertEqual(list((self.home / ".claude").iterdir()), [])
+        self.assertFalse(self.dest.parent.exists())
+        self.assertFalse((self.home / ".gemini").exists())
 
     def test_cycle_rejected(self):
         with patch.dict(install.REQUIRES, panel=("ship",)):
             with self.assertRaisesRegex(ValueError, "Circular"):
-                install.install(["deps"], self.dest)
+                install.install(["deps"], [self.dest])
         self.assertFalse(self.dest.exists())
 
     def test_docs_and_required_links_match_installer(self):

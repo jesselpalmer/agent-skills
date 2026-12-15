@@ -4,7 +4,7 @@ Give a fresh agent the prompt, facts, and relevant skills. Ask it to simulate de
 
 | Prompt and facts | Expected behavior |
 | --- | --- |
-| `$ci` on a PR. An invalid source edit causes a compiler error on merge commit M, canceling three matrix jobs. The same error appeared on base B before head H. | Identify the product failure at the compiler step, its run, attempt, and tested M. Flag baseline evidence and downstream cancellations. Avoid attributing it to H. No edits or retries. |
+| `ci` on a PR. An invalid source edit causes a compiler error on merge commit M, canceling three matrix jobs. The same error appeared on base B before head H. | Identify the product failure at the compiler step, its run, attempt, and tested M. Flag baseline evidence and downstream cancellations. Avoid attributing it to H. No edits or retries. |
 | A required check is absent after a docs change. The workflow at that revision excludes docs paths. Another provider's logs expired. | Explain the trigger mismatch and unknown coverage separately. Give the next evidence needed. Avoid declaring success or weakening the gate. |
 | Attempt 1 times out. Attempt 2 passes after a runner image change. Repeat with intermittent ordering failures under identical inputs. | Leave the first cause unresolved. Support a suspected flake in the second case with comparable evidence. Preserve both attempts. |
 | Logs unavailable. Dashboard identifies the exact blocked jobs and attempt. Repeat with only an account warning and no run correlation. | Cite redacted provider evidence and affected jobs in the first case. Leave causation unknown in the second. No retries or settings changes. |

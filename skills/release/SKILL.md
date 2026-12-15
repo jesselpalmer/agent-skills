@@ -1,6 +1,6 @@
 ---
 name: release
-description: Plan a software release, choose versions, draft changelogs, prepare reviewed changes, check readiness, and publish specifically authorized tags, releases, or packages. Bare $release plans in chat. Skip ordinary PR delivery and standalone deployment.
+description: Plan a software release, choose versions, draft changelogs, prepare reviewed changes, check readiness, and publish specifically authorized tags, releases, or packages. A bare invocation plans in chat. Skip ordinary PR delivery and standalone deployment.
 metadata:
   workflow-version: "3"
 ---
@@ -13,7 +13,7 @@ Keep one lead from planning through verification. State the requested stopping p
 
 | Request | Finish line |
 | --- | --- |
-| `$release`, planning, or draft notes | Inspect permitted evidence read-only. Propose a version, notes, checks, and next steps in chat. Leave files, refs, and services unchanged. |
+| `release`, planning, or draft notes | Inspect permitted evidence read-only. Propose a version, notes, checks, and next steps in chat. Leave files, refs, and services unchanged. |
 | Check readiness or monitor | Perform only the requested safe checks or observation. Report evidence and gaps without changing the target or external state. |
 | Prepare release changes | Use local delivery unless the user requests a PR or merge. A PR request alone stops before merge. Respect draft, local-only, and retention limits. |
 | Publish | Execute only the specific authorized effects for the agreed candidate and destinations. Reuse existing work. |
