@@ -101,11 +101,15 @@ class InstallerTests(unittest.TestCase):
         return self.before(method, refuse)
 
     def run_with_streams(self, *args, stdout, stderr=subprocess.PIPE, unbuffered=False):
-        """Run the checkout's installer with the given output streams, buffered unless unbuffered."""
+        """Run the copied checkout's installer under the temporary home with the given output
+        streams. Its output is buffered unless unbuffered is true, whatever PYTHONUNBUFFERED is
+        set to here."""
         env = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
-        env.update(HOME=str(self.home), **({"PYTHONUNBUFFERED": "1"} if unbuffered else {}))
+        env["HOME"] = str(self.home)
+        if unbuffered:
+            env["PYTHONUNBUFFERED"] = "1"
         return subprocess.run([sys.executable, str(self.repo / "install.py"), *args],
-                              stdout=stdout, stderr=stderr, text=True, env=env)
+                              stdout=stdout, stderr=stderr, text=True, env=env, cwd=self.home)
 
     def unsearchable(self, folder):
         """Patch os.stat, os.lstat and os.access as if an ordinary user could not open folder."""
@@ -196,21 +200,26 @@ class InstallerTests(unittest.TestCase):
 
     def test_skill_file_that_cannot_be_checked_is_not_called_missing(self):
         agents = self.repo / "skills/panel/agents"
+        file = agents / "openai.yaml"
+        missing = re.escape(f"Expected a regular file in this checkout at {file}")
         with patch.object(install, "SKILLS", self.repo / "skills"):
             # Root can open every folder, so stand in for an ordinary user who cannot.
             with self.unsearchable(agents), self.assertRaisesRegex(
-                    ValueError, re.escape(f"Cannot check {agents / 'openai.yaml'} in this checkout: "
-                                          "Permission denied. Nothing changed.")):
+                    ValueError, re.escape(f"Cannot check {file} in this checkout: Permission denied. Make sure "
+                                          "you can open every folder above it. Nothing changed.")):
                 self.run_install(["panel"], [self.dest])
-            # A file where a folder should be, or a link that loops, leaves no file to check.
+            # A missing file, a file where a folder should be, or a link that loops leaves no file to check.
+            file.unlink()
+            with self.assertRaisesRegex(ValueError, missing):
+                self.run_install(["panel"], [self.dest])
             shutil.rmtree(agents)
             agents.write_text("")
-            with self.assertRaisesRegex(ValueError, "Expected a regular file in this checkout at .*openai.yaml"):
+            with self.assertRaisesRegex(ValueError, missing):
                 self.run_install(["panel"], [self.dest])
             agents.unlink()
             agents.mkdir()
-            (agents / "openai.yaml").symlink_to(agents / "openai.yaml")
-            with self.assertRaisesRegex(ValueError, "Expected a regular file in this checkout at .*openai.yaml"):
+            file.symlink_to(file)
+            with self.assertRaisesRegex(ValueError, missing):
                 self.run_install(["panel"], [self.dest])
         self.assertFalse(self.dest.exists())
 
@@ -699,12 +708,13 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(output.count("Linked "), 1)
         self.assertLine(output, "Already linked", self.dest / "panel")
         self.assertLinked(self.dest, ["panel"], install.SKILLS)
-        # A stop afterwards counts only the links actually made.
+        # When a later folder stops the run, the count leaves out the second spelling, which was
+        # already linked.
         (self.dest / "panel").unlink()
         other = self.home / "other/skills"
         with self.deny(Path.symlink_to, lambda link: link.parent == other), self.assertRaises(OSError) as caught:
             self.run_install(["panel"], [self.dest, self.dest, other])
-        self.assertIn(f"Links made before this remain: 1 in {self.dest}.", str(caught.exception))
+        self.assertIn(f"{other / 'panel'}'. Links made before this remain: 1 in {self.dest}.", str(caught.exception))
 
     def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
         other = self.home / "other/skills"
@@ -743,28 +753,26 @@ class InstallerTests(unittest.TestCase):
         conflict = self.home / "conflict"
         (conflict / "panel").mkdir(parents=True)
         for unbuffered in (False, True):
-            with self.subTest(unbuffered=unbuffered):
-                read, write = os.pipe()
-                os.close(read)
-                try:
-                    result = self.run_with_streams(stdout=write, unbuffered=unbuffered)
-                    refusal = self.run_with_streams("--into", str(conflict), "panel", stdout=write,
-                                                    unbuffered=unbuffered)
-                finally:
-                    os.close(write)
+            shutil.rmtree(self.dest, ignore_errors=True)
+            read, write = os.pipe()
+            os.close(read)
+            with self.subTest(unbuffered=unbuffered), open(write, "w") as closed:
+                result = self.run_with_streams(stdout=closed, unbuffered=unbuffered)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, "")
                 self.assertLinked(self.dest, CHAINS)
                 # A refusal still reaches standard error.
+                refusal = self.run_with_streams("--into", str(conflict), "panel", stdout=closed,
+                                                unbuffered=unbuffered)
                 self.assertEqual(refusal.returncode, 1)
                 self.assertIn("Installation stopped. Existing installation", refusal.stderr)
-                shutil.rmtree(self.dest)
 
     def test_output_that_cannot_be_written_is_reported_once(self):
         # A stream opened only for reading fails every write, as a full disk does.
         conflict = self.home / "conflict"
         (conflict / "panel").mkdir(parents=True)
         for unbuffered in (False, True):
+            shutil.rmtree(self.dest, ignore_errors=True)
             with self.subTest(unbuffered=unbuffered), open(os.devnull) as unwritable:
                 result = self.run_with_streams("panel", stdout=unwritable, unbuffered=unbuffered)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -779,7 +787,6 @@ class InstallerTests(unittest.TestCase):
                 result = self.run_with_streams(stdout=unwritable, stderr=unwritable, unbuffered=unbuffered)
                 self.assertEqual(result.returncode, 0)
                 self.assertLinked(self.dest, CHAINS)
-                shutil.rmtree(self.dest)
 
     def test_folder_names_that_are_not_text_do_not_stop_the_run(self):
         # On Linux a folder name can be any bytes. Printing it must not stop the run partway.
@@ -793,10 +800,7 @@ class InstallerTests(unittest.TestCase):
     def test_refusal_follows_the_lines_before_it(self):
         # With both streams in one pipe, the error must not jump ahead of buffered output.
         (self.dest / "panel").mkdir(parents=True)
-        env = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
-        result = subprocess.run([sys.executable, str(self.repo / "install.py"), "panel"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                env=dict(env, HOME=str(self.home)))
+        result = self.run_with_streams("panel", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(result.returncode, 1)
         self.assertLess(result.stdout.index("Skills folder"), result.stdout.index("Installation stopped"))
 
@@ -828,7 +832,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(f"\n  {self.dest / 'prune'}, which links to {self.home / 'moved/skills/prune'}\n", output)
         self.assertIn(f"\n  {self.claude_dest / 'panel'}, which is {other / 'panel'}\n", output)
         self.assertIn("If the skills folder itself links into another checkout, remove only that link, "
-                      "using rm with no trailing slash.", output)
+                      "using rm without -r or a trailing slash.", output)
 
     def test_blocked_agent_folder_blocks_every_folder(self):
         (self.home / ".claude").write_text("keep")

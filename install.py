@@ -114,7 +114,8 @@ def say(label, text):
         # Flushing keeps each line ahead of any error printed to standard error.
         print(f"{label:<15} {text}", flush=True)
     except OSError as exc:
-        # Later lines go nowhere, so that the run does not stop halfway.
+        # Send later lines nowhere. Otherwise each one would fail again, and Python's last flush
+        # at exit would fail too, printing an error and ending the run with status 120.
         discard(sys.stdout)
         if isinstance(exc, BrokenPipeError):
             # A reader that stopped early, such as head, needs no notice.
@@ -252,7 +253,10 @@ def checked_sources(selected):
                 regular = stat.S_ISREG(os.stat(file).st_mode)
             except OSError as exc:
                 if exc.errno not in MISSING:
-                    raise ValueError(f"Cannot check {file} in this checkout: {exc.strerror}. "
+                    # Checking a file needs no access to the file itself, only to the folders above it.
+                    denied = isinstance(exc, PermissionError)
+                    advice = " Make sure you can open every folder above it." if denied else ""
+                    raise ValueError(f"Cannot check {file} in this checkout: {exc.strerror}.{advice} "
                                      "Nothing changed.") from None
                 regular = False
             if not regular or os.path.realpath(file) != str(file):
@@ -266,8 +270,8 @@ def checked_sources(selected):
 
 
 def links_made(made):
-    """Count the links a stopped run made in each folder. The progress lines that listed them
-    may not have reached anyone, so the error repeats how many remain."""
+    """Describe how many links a stopped run made in each folder. The progress lines that listed
+    them may not have reached anyone, so the error says how many remain."""
     if not made:
         return "No links were made."
     counts = ", ".join(f"{count} in {folder}" for folder, count in made.items())
@@ -307,7 +311,7 @@ def install(selected, destinations, dry_run=False):
             f"Existing installation at:\n{listed}"
             "Nothing changed. Compare each entry with this checkout. To switch to this checkout, "
             "move the entry outside the skills folder. If the skills folder itself links into "
-            "another checkout, remove only that link, using rm with no trailing slash. Then retry."
+            "another checkout, remove only that link, using rm without -r or a trailing slash. Then retry."
         )
     for folder in dict.fromkeys(link.parent for link, _ in pending):
         nearest = next(path for path in (folder, *folder.parents) if os.path.exists(path))
