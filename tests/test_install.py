@@ -47,13 +47,17 @@ class InstallerTests(unittest.TestCase):
         shutil.copytree(ROOT / "skills", self.repo / "skills")
         shutil.copy2(ROOT / "install.py", self.repo)
 
-    def cli(self, *args, ok=True):
+    def cli(self, *args, ok=True, cwd=None):
         result = subprocess.run(
             [sys.executable, str(self.repo / "install.py"), *args],
-            env=dict(os.environ, HOME=str(self.home)), cwd=self.home,
+            env=dict(os.environ, HOME=str(self.home)), cwd=cwd or self.home,
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        if not ok:
+            # Every refusal should be a handled message, not a traceback.
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertRegex(result.stderr, r"(?m)^(Installation stopped\. |usage: )")
         return result.stdout + result.stderr
 
     def test_every_selection_resolves_once_in_dependency_order(self):
@@ -285,11 +289,12 @@ class InstallerTests(unittest.TestCase):
             install.install(["panel"], [self.dest])
         self.assertEqual(list((self.dest / "panel").iterdir()), [])
 
-    def assertLinked(self, folder, names):
+    def assertLinked(self, folder, names, skills=None):
+        skills = skills or self.repo / "skills"
         self.assertEqual({p.name for p in folder.iterdir()}, set(names))
         for name in names:
             self.assertTrue((folder / name).is_symlink())
-            self.assertEqual((folder / name).resolve(), self.repo / "skills" / name)
+            self.assertEqual((folder / name).resolve(), skills / name)
 
     def test_detected_agents_get_their_own_folders(self):
         (self.home / ".claude").mkdir()
@@ -318,10 +323,99 @@ class InstallerTests(unittest.TestCase):
         self.assertLinked(self.home / ".gemini/config/skills", ["panel"])
 
     def test_extra_folders_for_other_agents(self):
-        self.cli("panel", "--into", "~/other agent/skills", "--into", "relative/skills")
+        work = self.home / "work"
+        work.mkdir()
+        self.cli("panel", "--into", "~/other agent/skills", "--into", "relative/skills", cwd=work)
         self.assertLinked(self.home / "other agent/skills", ["panel"])
-        self.assertLinked(self.home / "relative/skills", ["panel"])
+        self.assertLinked(work / "relative/skills", ["panel"])
+        self.assertFalse((self.home / "relative").exists())
         self.assertLinked(self.dest, ["panel"])
+
+    def test_every_agent_and_extra_folder_on_a_fresh_home(self):
+        self.cli("--agent", "all", "--into", "~/x/skills", "panel")
+        for folder in [self.dest, self.home / ".claude/skills", self.home / ".gemini/config/skills",
+                       self.home / "x/skills"]:
+            self.assertLinked(folder, ["panel"])
+
+    def test_invalid_extra_folders_write_nothing(self):
+        values = ["", "  ", "~no-such-user-for-agent-skills/skills", str(self.repo),
+                  str(self.repo / "skills/panel/extra"), "~/.agents/skills/panel/extra", "/"]
+        for value in values:
+            with self.subTest(value=value):
+                for flags in ([], ["--dry-run"]):
+                    self.cli("--into", value, "panel", *flags, ok=False)
+                    self.assertEqual({p.name for p in self.home.iterdir()}, {self.repo.name})
+                    self.assertEqual(sorted(p.name for p in (self.repo / "skills/panel").iterdir()),
+                                     ["SKILL.md", "agents"])
+
+    def test_agent_folder_linked_to_this_checkout_counts_as_installed(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/skills").symlink_to(self.repo / "skills", target_is_directory=True)
+        output = self.cli("panel")
+        self.assertIn(f"Already linked  {self.home / '.claude/skills/panel'}", output)
+        self.assertLinked(self.dest, ["panel"])
+        self.assertTrue((self.repo / "skills/panel/SKILL.md").is_file())
+
+    def test_detected_folders_can_be_skipped(self):
+        (self.home / ".claude").mkdir()
+        mine = self.home / ".claude/skills/ship"
+        mine.mkdir(parents=True)
+        output = self.cli("ship", ok=False)
+        self.assertIn("Claude Code detected; skip with --no-detect", output)
+        self.assertFalse(self.dest.exists())
+        self.cli("--no-detect", "ship")
+        self.assertLinked(self.dest, CHAINS["ship"])
+        self.assertEqual(list(mine.parent.iterdir()), [mine])
+        self.assertIn("Existing installation", self.cli("--no-detect", "--agent", "claude", "ship", ok=False))
+
+    def test_settings_file_is_not_an_agent(self):
+        (self.home / ".claude").write_text("not a folder")
+        self.cli("panel")
+        self.assertLinked(self.dest, ["panel"])
+        self.assertEqual((self.home / ".claude").read_text(), "not a folder")
+
+    def test_unreadable_settings_folder_is_not_detected(self):
+        if os.geteuid() == 0:
+            self.skipTest("Permissions do not apply to root")
+        gemini = self.home / ".gemini"
+        (gemini / "config").mkdir(parents=True)
+        gemini.chmod(0)
+        self.addCleanup(gemini.chmod, 0o700)
+        self.cli("panel")
+        self.assertLinked(self.dest, ["panel"])
+
+    def test_unwritable_agent_folder_writes_nothing(self):
+        if os.geteuid() == 0:
+            self.skipTest("Permissions do not apply to root")
+        claude = self.home / ".claude"
+        claude.mkdir()
+        claude.chmod(0o555)
+        self.addCleanup(claude.chmod, 0o755)
+        for flags in ([], ["--dry-run"]):
+            self.assertIn("is not writable", self.cli("panel", *flags, ok=False))
+            self.assertFalse(self.dest.parent.exists())
+        self.assertEqual(list(claude.iterdir()), [])
+
+    def test_alias_missed_by_realpath_is_linked_once(self):
+        # A different letter case on a case-insensitive disk reaches install() as two folders.
+        install.install(["panel"], [self.dest, self.dest])
+        self.assertLinked(self.dest, ["panel"], install.SKILLS)
+
+    def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
+        other = self.home / "other/skills"
+        original = Path.symlink_to
+
+        def refuse_other(link, target, **kwargs):
+            if link.parent == other:
+                raise PermissionError(13, "Permission denied", str(link))
+            return original(link, target, **kwargs)
+
+        with patch.object(Path, "symlink_to", refuse_other):
+            with self.assertRaisesRegex(OSError, "links listed above remain"):
+                install.install(["ship"], [self.dest, other])
+        self.assertLinked(self.dest, CHAINS["ship"], install.SKILLS)
+        install.install(["ship"], [self.dest, other])
+        self.assertLinked(other, CHAINS["ship"], install.SKILLS)
 
     def test_unknown_agent_writes_nothing(self):
         self.assertIn("invalid choice", self.cli("--agent", "unknown", "panel", ok=False))
@@ -354,7 +448,15 @@ class InstallerTests(unittest.TestCase):
         (self.home / ".claude/skills").symlink_to(self.dest, target_is_directory=True)
         output = self.cli("panel", "--into", str(self.dest))
         self.assertEqual(output.count("Linked "), 1)
-        self.assertEqual(output.count("Skills folder"), 1)
+        self.assertIn(f"Skills folder   {self.home / '.claude/skills'} (same as {self.dest})", output)
+        self.assertEqual(output.count("Skills folder"), 2)
+        self.assertLinked(self.dest, ["panel"])
+
+    def test_agent_folder_linked_to_a_missing_shared_folder(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/skills").symlink_to(self.dest, target_is_directory=True)
+        output = self.cli("panel")
+        self.assertEqual(output.count("Linked "), 1)
         self.assertLinked(self.dest, ["panel"])
 
     def test_preview_covers_every_folder_without_writing(self):

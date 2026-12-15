@@ -37,7 +37,7 @@ For any queue, carry forward the goal, selection, limits and stopping point. For
 
 For bare `triage`, use five short sections. Say when a section has no supported entries.
 
-1. **Recommended next action** — Lead with the strongest ready in-scope move and why it matters now. If none is ready, lead with the decision or check needed. Distinguish the highest overall priority, the strongest action Codex can take now, and, if one is pending, the decision that unlocks the most work. Combine them when they coincide.
+1. **Recommended next action** — Lead with the strongest ready in-scope move and why it matters now. If none is ready, lead with the decision or check needed. Distinguish the highest overall priority, the strongest action an agent can take now, and, if one is pending, the decision that unlocks the most work. Combine them when they coincide.
 2. **Ready to start** — Look past owner-only or blocked priorities. Rank 3–5 credible starts when justified, fewer or none otherwise. Identify independent concurrent starts. If none qualify, recommend the smallest useful unblock or evidence check.
 3. **Needs your decision** — Ask the specific questions in order of impact and name what each answer unlocks.
 4. **Blocked or dependent work** — Trace critical prerequisites in order, including important holds, who can clear them and how.
