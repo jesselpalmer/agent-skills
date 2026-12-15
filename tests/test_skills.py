@@ -203,16 +203,19 @@ class SkillSpecTests(unittest.TestCase):
                 # the model sees the text, and stops the skill if the command is not allowed.
                 self.assertNotIn("!`", text)
                 # Claude Code also replaces $ARGUMENTS, $0, $1 and so on with the arguments a
-                # skill was given, so the same text would read differently there.
-                self.assertNotRegex(text, r"\$(ARGUMENTS\b|\d)")
+                # skill was given, and ${CLAUDE_SKILL_DIR} and similar variables with its own
+                # values, so the same text would read differently there.
+                self.assertNotRegex(text, r"\$(ARGUMENTS\b|\d|\{CLAUDE_)")
 
     def test_codex_prompt_names_its_own_skill(self):
-        # Codex reads agents/openai.yaml for a display name and default prompt, which
-        # names the skill the way Codex does. Other agents ignore the file.
+        # Codex reads agents/openai.yaml for a display name and default prompt. The prompt must
+        # invoke this skill as Codex does, with $ and the skill's own name. Other agents ignore
+        # the file.
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
                 text = (path.parent / "agents/openai.yaml").read_text(encoding="utf-8")
-                self.assertRegex(text, rf'(?m)^  default_prompt: ".*\${re.escape(path.parent.name)}(?![\w-])')
+                name = re.escape(path.parent.name)
+                self.assertRegex(text, rf'(?m)^  default_prompt: "[^"]*\${name}(?![\w-])[^"]*"$')
 
     def test_relative_links_resolve(self):
         for path in [ROOT / "README.md", *SKILL_FILES, *sorted((ROOT / "tests").glob("*.md"))]:
