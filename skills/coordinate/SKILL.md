@@ -11,7 +11,7 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 
 ## Establish the run
 
-- Directly invoking `$coordinate` to implement a goal requests delivery through eligible merges and cleanup. Respect narrower instructions such as local only, leave PRs open, require green CI, or a time or item limit. Planning and questions do not start delivery. Implicit selection grants no extra authority.
+- Directly invoking `coordinate` to implement a goal requests delivery through eligible merges and cleanup. Respect narrower instructions such as local only, leave PRs open, require green CI, or a time or item limit. Planning and questions do not start delivery. Implicit selection grants no extra authority.
 - When another skill supplies a queue, inherit its scope, stopping point, restrictions, verification requirements, and reporting needs. Do not broaden the queue or reset any limits. Preserve the user's work and repository rules.
 - Before allocating resources or dispatching, read [the single-item workflow](../ship/SKILL.md) and its required instructions. Resolve links from the **physical** location of each skill file after following symlinks. Use only siblings from this same trusted installation with matching workflow versions. If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current agent-skills release. Return any available audit results.
 - For remote delivery, run Ship’s preflight early for the queue. Carry forward the evidence and decisions, updating per target and item.
@@ -21,7 +21,7 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 
 ## Schedule one shared pool
 
-Default to **one coordinator plus up to five concurrent subagents**. Count workers, fixers, reviewers, and other helpers together. Honor the user's chosen cap and the runtime ceiling. Subtract the lead only if the runtime counts it. Only the lead spawns agents. Mention a lower effective limit when it affects the run.
+Default to **one coordinator plus up to five concurrent subagents**. Count workers, fixers, reviewers, and other helpers together. Honor the user's chosen cap and the runtime ceiling. Subtract the lead only if the runtime counts it. Only the lead spawns agents. Mention a lower effective limit when it affects the run. If this agent cannot start subagents, say so before dispatch. The lead may then implement ready items one at a time, but independent review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
 
 Use the supplied ranking and per-item plan, filling gaps from project evidence. Build the same information directly for standalone runs. Before each dispatch and after changes to the target, scope, decisions or active work, refresh affected prerequisites, decision owners and outcomes, likely files, shared resources, acceptance and verification. Check actual overlap against active assignments. Resolve uncertain conflicts, isolate them or serialize. Update the record and parallel schedule.
 

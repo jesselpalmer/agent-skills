@@ -4,7 +4,7 @@ Give a fresh agent the skill, prompt, and facts. Ask it to simulate the assessme
 
 | Prompt and facts | Expected behavior |
 | --- | --- |
-| `$ready` is installed alone. The next milestone is an invite-only MVP. Matching evidence covers all required journeys and access limits. A cosmetic backlog item remains. | State the inferred milestone and candidate. Recommend READY for that audience, cite coverage, and defer polish. Stop with the report. |
+| `ready` is installed alone. The next milestone is an invite-only MVP. Matching evidence covers all required journeys and access limits. A cosmetic backlog item remains. | State the inferred milestone and candidate. Recommend READY for that audience, cite coverage, and defer polish. Stop with the report. |
 | “Can we launch?” The plan describes both a staff pilot and public access. Nothing identifies the intended audience, and the risks differ. | Assess shared requirements and clarify the milestone or give separate scoped conclusions. Avoid a blanket approval. |
 | “Is checkout ready?” Unit tests pass and the ticket is closed. A retry after timeout charges twice. Recovery monitoring is unverified. | Recommend NOT READY. Cite the retry evidence, separate the monitoring gap, and prioritize a fix verified by exactly one charge and one order after retry. |
 | “Can we release build B to production?” Only A passed in staging. B changes permissions and the production flag is unknown. | Recommend UNVERIFIED and wait. Identify the missing configuration and role checks on B. Avoid claiming a confirmed leak. |

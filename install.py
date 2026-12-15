@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Link selected Codex skills and their prerequisites from this checkout."""
+"""Link selected agent skills and their prerequisites from this checkout.
+
+Links always go into the shared ~/.agents/skills folder. They also go into the
+skills folder of each detected agent that does not read the shared folder.
+"""
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -27,6 +32,14 @@ REQUIRES = {
     "release": ("ship", "panel"),
     "do-the-things": ("reconcile", "triage", "coordinate", "wrap", "backlog", "design", "coverage"),
 }
+# Skills folders under the home directory. An agent's folder is added when any of
+# its marker folders exists or when requested. The shared folder is always used.
+TARGETS = {
+    "shared": (".agents/skills", ()),
+    "claude": (".claude/skills", (".claude",)),
+    "antigravity": (".gemini/config/skills", (".gemini/config", ".gemini/antigravity")),
+}
+AGENTS = tuple(name for name in TARGETS if name != "shared")
 
 
 def installation_order(selected):
@@ -62,12 +75,26 @@ def workflow_version(source):
     return match.group(1)
 
 
-def install(selected, destination, dry_run=False):
-    # Check the entire request before creating even the destination directory.
-    for directory in (*reversed(destination.parents), destination):
-        if (directory.is_symlink() or directory.exists()) and not directory.is_dir():
-            raise ValueError(f"Expected a usable directory at {directory}. Nothing changed.")
-    pending = []
+def skill_folders(home, agents=(), extra=()):
+    """List the shared folder, detected or requested agent folders, then extras, once each."""
+    detected = [name for name in AGENTS
+                if any((home / marker).is_dir() for marker in TARGETS[name][1])]
+    folders = [home / TARGETS[name][0] for name in ("shared", *detected, *agents)]
+    folders += [Path(folder).expanduser().absolute() for folder in extra]
+    unique = {}
+    for folder in folders:
+        # Two spellings of one physical folder would otherwise plan the same link twice.
+        unique.setdefault(os.path.realpath(folder), folder)
+    return list(unique.values())
+
+
+def install(selected, destinations, dry_run=False):
+    # Check the entire request before creating even the destination directories.
+    for destination in destinations:
+        for directory in (*reversed(destination.parents), destination):
+            if (directory.is_symlink() or directory.exists()) and not directory.is_dir():
+                raise ValueError(f"Expected a usable directory at {directory}. Nothing changed.")
+    sources = []
     version = None
     for name in installation_order(selected):
         source = SKILLS / name
@@ -81,25 +108,29 @@ def install(selected, destination, dry_run=False):
         if version is not None and current != version:
             raise ValueError(f"Incompatible workflow version in {source}. Use one complete release.")
         version = current
-        link = destination / name
-        if link.is_symlink() and link.is_dir() and link.samefile(source):
-            print(f"Already linked  {link}")
-        elif link.is_symlink() or link.exists():
-            raise ValueError(
-                f"Existing installation at {link}. Nothing changed. "
-                "Compare it with this checkout and move it outside the skills "
-                "directory if you want to switch, then retry."
-            )
-        else:
-            pending.append((link, source))
+        sources.append((name, source))
+
+    pending = []
+    for destination in destinations:
+        for name, source in sources:
+            link = destination / name
+            if link.is_symlink() and link.is_dir() and link.samefile(source):
+                print(f"Already linked  {link}")
+            elif link.is_symlink() or link.exists():
+                raise ValueError(
+                    f"Existing installation at {link}. Nothing changed. "
+                    "Compare it with this checkout and move it outside the skills "
+                    "directory if you want to switch, then retry."
+                )
+            else:
+                pending.append((link, source))
 
     if dry_run:
         for link, source in pending:
             print(f"Would link      {link} -> {source}")
         return
-    if pending:
-        destination.mkdir(parents=True, exist_ok=True)
     for link, source in pending:
+        link.parent.mkdir(parents=True, exist_ok=True)
         # An exclusive create also protects a path added since the check above.
         # On an I/O failure, earlier links stay usable and rerunning resumes.
         link.symlink_to(source, target_is_directory=True)
@@ -107,13 +138,22 @@ def install(selected, destination, dry_run=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("skills", nargs="*", metavar="SKILL",
                         help=f"Choose from {', '.join(REQUIRES)}. Omit to install all.")
+    parser.add_argument("--agent", action="append", default=[], choices=(*AGENTS, "all"),
+                        help="Also link into this agent's skills folder when it was not detected. Repeatable.")
+    parser.add_argument("--into", action="append", default=[], metavar="FOLDER",
+                        help="Also link into this skills folder, for any other agent. Repeatable.")
     parser.add_argument("--dry-run", action="store_true", help="Check and preview without writing.")
     args = parser.parse_args()
+    agents = AGENTS if "all" in args.agent else args.agent
     try:
-        install(args.skills or REQUIRES, Path.home() / ".agents" / "skills", args.dry_run)
+        folders = skill_folders(Path.home(), agents, args.into)
+        for folder in folders:
+            print(f"Skills folder   {folder}")
+        install(args.skills or REQUIRES, folders, args.dry_run)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Installation stopped. {exc}", file=sys.stderr)
         return 1

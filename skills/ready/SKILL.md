@@ -7,7 +7,7 @@ metadata:
 
 # Readiness Assessment
 
-Decide whether the intended users can achieve the promised outcome at the requested milestone. A bare `$ready` assesses the current project using the next milestone supported by context.
+Decide whether the intended users can achieve the promised outcome at the requested milestone. A bare `ready` assesses the current project using the next milestone supported by context.
 
 ## Define the decision
 

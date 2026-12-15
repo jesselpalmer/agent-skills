@@ -1,6 +1,6 @@
 ---
 name: deps
-description: Audit or repair dependencies, Dependabot alerts and PRs, package advisories, deprecations, and install warnings. A bare $deps run uses $coordinate to review fixes, publish and merge eligible PRs, and clean up. Supports audit-only, local-only, and open-PR modes. Use for dependency maintenance, excluding general application security audits.
+description: Audit or repair dependencies, Dependabot alerts and PRs, package advisories, deprecations, and install warnings. A bare deps run uses coordinate to review fixes, publish and merge eligible PRs, and clean up. Supports audit-only, local-only, and open-PR modes. Use for dependency maintenance, excluding general application security audits.
 metadata:
   workflow-version: "3"
 ---
@@ -13,14 +13,14 @@ Work in the selected repository. Build a bounded list of dependency problems, re
 
 | Request | Finish line |
 | --- | --- |
-| `$deps audit only` | Inspect evidence and report a prioritized plan. Leave files, branches, PRs, and alerts unchanged. |
-| `$deps local only` | Implement and independently review fixes locally. Keep the worktrees. Make no remote changes. |
-| `$deps leave PRs open` | Open or reuse reviewed PRs and stop before merge. |
-| `$deps` or an explicit full run | Fix verified problems, publish reviewed changes, merge eligible PRs, and clean up this run's merged resources. |
+| `deps audit only` | Inspect evidence and report a prioritized plan. Leave files, branches, PRs, and alerts unchanged. |
+| `deps local only` | Implement and independently review fixes locally. Keep the worktrees. Make no remote changes. |
+| `deps leave PRs open` | Open or reuse reviewed PRs and stop before merge. |
+| `deps` or an explicit full run | Fix verified problems, publish reviewed changes, merge eligible PRs, and clean up this run's merged resources. |
 
 Honor narrower instructions, including time and item limits. Interpret “audit”, “check”, and “what needs fixing?” as inspection unless repairs are requested. Implicit selection grants no additional authority. When sharing progress, name the selected stopping point before acting.
 
-By default, address verified vulnerabilities, broken dependency resolution, and actionable install warnings. **Security only** limits changes to remediating vulnerabilities. **Include routine updates** adds compatible upgrades. **Include major upgrades** also considers optional breaking migrations. Isolate and test a necessary breaking security fix even when optional upgrades are out of scope. Preserve user and repository restrictions. These modifiers select the work. An explicit repair invocation such as `$deps security only` still uses full delivery unless narrowed, for example `$deps security only, local only`.
+By default, address verified vulnerabilities, broken dependency resolution, and actionable install warnings. **Security only** limits changes to remediating vulnerabilities. **Include routine updates** adds compatible upgrades. **Include major upgrades** also considers optional breaking migrations. Isolate and test a necessary breaking security fix even when optional upgrades are out of scope. Preserve user and repository restrictions. These modifiers select the work. An explicit repair invocation such as `deps security only` still uses full delivery unless narrowed, for example `deps security only, local only`.
 
 Audits work independently. For repairs, read [the coordinator workflow](../coordinate/SKILL.md) and follow its required links before allocating delivery resources or dispatching. Start or continue Ship’s pending and completed creation records before audit or preflight allocations and maintain them through the final rescan, including private installs, caches, outputs and fixtures. Resolve each link from the **physical** skill file after following symlinks. Use only siblings in this trusted installation with matching workflow versions. If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current agent-skills release, and stop before repairs.
 
