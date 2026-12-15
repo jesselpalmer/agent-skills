@@ -1,12 +1,13 @@
 """Check every skill against the Agent Skills specification so that any agent can load it.
 
 The rules follow https://agentskills.io/specification. Parsing stays deliberately
-strict: one-line values and one nested map are the forms every agent's
-frontmatter reader handles. Plain values that YAML would read as something other
-than text, such as `yes`, `1.0` or a date, must be quoted, so this check holds
-even where PyYAML is not installed.
+strict: it accepts only one-line values and maps nested one level deep, forms that
+even simple frontmatter readers handle. Plain values that YAML would read as
+something other than text, such as `yes`, `1.0` or a date, must be quoted, so this
+parser reads the same text as YAML even where PyYAML is not installed to confirm it.
 """
 
+import os
 from pathlib import Path
 import re
 import unittest
@@ -20,8 +21,9 @@ NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # Codex mentions skills as $name. Other agents use /name or no prefix, so the
 # instructions name skills without one. Shell variables such as $prune_dir differ.
 SIGIL = re.compile(r"\$(" + "|".join(map(re.escape, SKILL_NAMES)) + r")(?![\w-])")
-# Plain values that YAML 1.1 or 1.2 reads as null, a boolean, a number, a date, or
-# a merge key. Numbers include binary, octal, hexadecimal and base 60, such as 1:30.
+# Plain values that YAML 1.1 or 1.2 reads as null, a boolean, a number, a date, a
+# merge key (<<), or the YAML 1.1 value key (=). Numbers include binary, octal,
+# hexadecimal and base 60, such as 1:30.
 NOT_TEXT = re.compile(
     r"(?i:~|null|true|false|yes|no|y|n|on|off)"
     r"|[-+]?(0b[01_]+|0o?[0-7_]+|0x[\da-fA-F_]+)"
@@ -30,17 +32,17 @@ NOT_TEXT = re.compile(
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
     r"|<<|="
 )
-LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|^\s*\[[^\]]+\]:\s*(\S+)", re.M)
+LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.M)
 FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 
 
 def frontmatter_text(text, where):
     if not text.startswith("---\n"):
         raise AssertionError(f"{where} must open with frontmatter on its first line")
-    header, separator, body = text[4:].partition("\n---\n")
+    header, separator, _ = text[4:].partition("\n---\n")
     if not separator:
         raise AssertionError(f"{where} has unterminated frontmatter")
-    return header, body
+    return header
 
 
 def scalar(value, where):
@@ -49,7 +51,8 @@ def scalar(value, where):
         if value[0] in inner or "\\" in inner:
             raise AssertionError(f"{where}: avoid escapes in quoted values")
         return inner
-    # Plain YAML values cannot hold these, and some agents parse frontmatter loosely.
+    # Plain YAML values cannot start with most of these, and some agents parse frontmatter
+    # loosely, so require quotes for all of them.
     if (not value or value[0] in "!&*[]{}|>%@`#,?:-\"'" or value.endswith(":")
             or ": " in value or " #" in value):
         raise AssertionError(f"{where}: quote this value or simplify it: {value!r}")
@@ -59,7 +62,7 @@ def scalar(value, where):
 
 
 def frontmatter(text, where):
-    header, _ = frontmatter_text(text, where)
+    header = frontmatter_text(text, where)
     fields = {}
     current = None
     for number, line in enumerate(header.split("\n"), start=2):
@@ -67,14 +70,16 @@ def frontmatter(text, where):
         nested = re.fullmatch(r"  ([a-z0-9][a-z0-9-]*): (.+)", line)
         top = re.fullmatch(r"([a-z][a-z-]*):(?: (.+))?", line)
         if nested and isinstance(current, dict):
-            if nested.group(1) in current:
-                raise AssertionError(f"{at}: duplicate key {nested.group(1)!r}")
-            current[nested.group(1)] = scalar(nested.group(2), at)
+            key, value = nested.groups()
+            if key in current:
+                raise AssertionError(f"{at}: duplicate key {key!r}")
+            current[key] = scalar(value, at)
         elif top:
-            if top.group(1) in fields:
-                raise AssertionError(f"{at}: duplicate key {top.group(1)!r}")
-            current = {} if top.group(2) is None else scalar(top.group(2), at)
-            fields[top.group(1)] = current
+            key, value = top.groups()
+            if key in fields:
+                raise AssertionError(f"{at}: duplicate key {key!r}")
+            current = {} if value is None else scalar(value, at)
+            fields[key] = current
         else:
             raise AssertionError(f"{at}: unsupported frontmatter line {line!r}")
     for key, value in fields.items():
@@ -174,7 +179,7 @@ class SkillSpecTests(unittest.TestCase):
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
                 text = path.read_text(encoding="utf-8")
-                self.assertEqual(yaml.safe_load(frontmatter_text(text, path)[0]), frontmatter(text, path))
+                self.assertEqual(yaml.safe_load(frontmatter_text(text, path)), frontmatter(text, path))
 
     def test_skill_file_stays_within_recommended_size(self):
         for path in SKILL_FILES:
@@ -206,6 +211,17 @@ class SkillSpecTests(unittest.TestCase):
                     self.assertTrue(linked.exists(), f"Missing {linked}")
                     if fragment and linked.suffix == ".md":
                         self.assertIn(fragment, anchors(linked))
+
+    def test_skill_links_stay_inside_the_skills_folder(self):
+        # Agents may resolve a link from the installed folder, which sits beside the other
+        # skills but not beside the rest of this checkout.
+        for path in SKILL_FILES:
+            for target in links(path):
+                if re.match(r"[a-z][a-z0-9+.-]*:", target):
+                    continue
+                with self.subTest(skill=path.parent.name, link=target):
+                    inside = os.path.normpath(os.path.join(path.parent.name, target.partition("#")[0]))
+                    self.assertFalse(inside.startswith(".."), "Link only to files in skills/")
 
 
 if __name__ == "__main__":

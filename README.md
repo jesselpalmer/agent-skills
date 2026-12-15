@@ -46,20 +46,20 @@ cd agent-skills
 python3 install.py
 ```
 
-The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder, when it finds that agent's settings folder.
+The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder (as of December 2026), when it finds that agent's settings folder.
 
 | Agent | Skills folder | When the installer links there |
 | --- | --- | --- |
 | Codex, Gemini CLI, Antigravity CLI, GitHub Copilot, Grok Build | `~/.agents/skills` | Always |
 | Claude Code | `~/.claude/skills` | When `~/.claude` exists, or with `--agent claude` |
 | Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
-| Any other agent that supports Agent Skills | That agent's skills folder | With `--into <folder>`, for example `--into ~/.config/opencode/skills` |
+| Any other agent that reads none of the folders above | That agent's skills folder | With `--into <folder>` |
 
 The installer lists each folder it will use and marks the detected ones. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
 
 Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
-Before adding any link, it checks the entire selection in every folder for missing files, conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that already links to this checkout counts as installed. It never replaces an existing folder or different link. If a write fails midway, earlier links remain and you can rerun after resolving the error.
+Before adding any link, it checks the entire selection in every folder for missing files, conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
 Restart your agent, or reload its skills with `/skills reload` in Gemini CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
 
@@ -67,21 +67,21 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 ### Updating an earlier installation
 
-- **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in agent folders detected since the last run. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
+- **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in every agent folder it detects now. The first rerun after updating from an installer without agent folders may therefore add links in `~/.claude/skills` or `~/.gemini/config/skills`. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
 - **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
 - **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## Compatibility
 
-Every skill follows the [Agent Skills specification](https://agentskills.io/specification), which `tests/test_skills.py` checks. The table below records end-to-end checks in each agent: whether the installed skills appear, whether a read-only skill runs, and whether the agent can start the independent reviewers that `panel` needs.
+Every skill follows the [Agent Skills specification](https://agentskills.io/specification), which `tests/test_skills.py` checks. The table below records end-to-end checks in each agent: whether the installed skills appear, whether a read-only skill runs, and which tool the agent offers for starting the independent reviewers that `panel` needs.
 
-| Agent | Skills appear | Read-only skill runs | Independent reviewers | Checked |
+| Agent | Skills appear | Read-only skill runs | Subagent tool | Checked |
 | --- | --- | --- | --- | --- |
-| Codex CLI 0.162.1 | All 17 | `prune` | Yes, `spawn_agent` | 2026-12-14 |
-| GitHub Copilot CLI 1.0.103 | All 17 | `prune` | Yes, `task` | 2026-12-14 |
-| Claude Code 2.1.336 | All 17 | `prune` | Yes, `Agent` | 2026-12-14 |
+| Codex CLI 0.162.1 | All 17 | `prune` | `spawn_agent` | 2026-12-14 |
+| GitHub Copilot CLI 1.0.103 | All 17 | `prune` | `task` | 2026-12-14 |
+| Claude Code 2.1.336 | All 17 | `prune` | `Agent` | 2026-12-14 |
 | Gemini CLI 0.73.0 | All 17 | Not checked (needs a paid API key) | Not checked (needs a paid API key) | 2026-12-14 |
-| Antigravity CLI 1.5.31 | All 17 | Not completed in headless mode (see below) | Yes, `invoke_subagent` | 2026-12-14 |
+| Antigravity CLI 1.5.31 | All 17 | Not completed in headless mode (see below) | `invoke_subagent` | 2026-12-14 |
 | Antigravity IDE | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
 
@@ -89,7 +89,7 @@ Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/
 
 Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, ask before each Git command a skill runs. Even read-only skills like `prune` inspect the repository with Git. To skip the prompts, allow read-only Git commands in that agent's permission settings, including forms with safety options such as `git --no-optional-locks status`. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
 
-To check another agent, install with `--into` followed by its skills folder, restart it, and ask it to list its skills. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
+To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
 
 ## How the skills work together
 
@@ -190,7 +190,7 @@ Start with `deps audit only` for a prioritized report. Bare `deps` requests repa
 
 ## Development and feedback
 
-Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification and keep instructions free of agent-specific syntax. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, skills and test cases resolve. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
 For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
 
