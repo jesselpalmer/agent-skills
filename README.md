@@ -50,7 +50,7 @@ The installer always links into the shared `~/.agents/skills` folder. It also li
 
 | Agent | Skills folder | When the installer links there |
 | --- | --- | --- |
-| Codex, Gemini CLI, Antigravity CLI, GitHub Copilot, Grok Build | `~/.agents/skills` | Always |
+| Codex, Gemini CLI, Antigravity app and CLI, GitHub Copilot, Grok Build | `~/.agents/skills` | Always |
 | Claude Code | `~/.claude/skills` | When `~/.claude` exists, or with `--agent claude` |
 | Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
 | Any other agent that reads none of the folders above | That agent's skills folder | With `--into <folder>` |
@@ -61,14 +61,14 @@ Omit skill names to install every skill. To select a subset, add skill names to 
 
 Before adding any link, it checks that the selected skills' files are present in this checkout and share one workflow version. It also checks every folder for conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
-Restart your agent, or reload its skills with `/skills reload` in Gemini CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
+Restart your agent, or reload its skills with `/skills reload` in Gemini CLI, Copilot CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
 
 Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review. Implementation needs Git worktrees, and publishing requires suitable repository access.
 
 ### Updating an earlier installation
 
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in every agent folder it detects now. The first rerun after updating from an installer without agent folders may therefore add links in `~/.claude/skills` or `~/.gemini/config/skills`. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
-- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. If an agent's skills folder is itself a link into another clone, replace that link instead of moving entries out of the clone. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
+- **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. If an agent's skills folder is itself a link into another clone, remove only that link, for example with `rm ~/.claude/skills` and no trailing slash, then rerun the installer. Don't move entries out of the clone. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
 - **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## Compatibility
@@ -85,9 +85,9 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 | Antigravity IDE | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
 
-Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. Claude Code, Copilot, Gemini CLI and Antigravity CLI listed each skill once in these checks, even with copies in several folders. Gemini CLI loads a project's own skills only in folders you trust, but always loads `~/.agents/skills`. Since June 2026, Gemini CLI needs a paid Gemini API key or a Code Assist Standard or Enterprise license. Personal Google accounts use Antigravity CLI instead.
+Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. Claude Code, Copilot, Gemini CLI and Antigravity CLI listed each skill once in these checks, even with copies in several folders. Grok Build also reads `~/.claude/skills`, so it may list each skill twice when Claude Code is installed. Gemini CLI loads a project's own skills only in folders you trust, but always loads `~/.agents/skills`. Since June 2026, Gemini CLI needs a paid Gemini API key or a Code Assist Standard or Enterprise license. Personal Google accounts use Antigravity CLI instead.
 
-Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, ask before each Git command a skill runs. Even read-only skills like `prune` inspect the repository with Git. To skip the prompts, allow read-only Git commands in that agent's permission settings, including forms with safety options such as `git --no-optional-locks status`. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
+Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, can stop for approval at the Git commands a skill runs, even in read-only skills like `prune`. Claude Code runs plain read-only Git commands in your working folders without asking, but asks about other forms, such as a `cd` into another folder before Git. To skip the prompts, allow each read-only form you see in that agent's permission settings, such as `git --no-optional-locks status`. Avoid a rule that allows all of `git`, which would also allow deleting branches. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
 
 To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
 
@@ -105,7 +105,7 @@ The same lead follows the linked instructions. Each step returns to its caller. 
 
 ### From backlog to handoff
 
-Run `do-the-things` in a project chat when you want your agent to choose the work and carry it through. With no arguments it uses the current project goal. One lead checks the backlog against the code with `reconcile`, ranks the gaps with `triage`, delivers a bounded group of top priorities with `coordinate`, and finishes with `wrap`. When the best next step is organizing issues, resolving a design decision, or protecting risky behavior with tests, the lead uses `backlog`, `design`, or `coverage` and returns to the same queue. It revisits priorities as changes land. Tracker corrections stay proposals unless you request updates.
+Run `do-the-things` in a chat in your project when you want your agent to choose the work and carry it through. With no arguments it uses the current project goal. One lead checks the backlog against the code with `reconcile`, ranks the gaps with `triage`, delivers a bounded group of top priorities with `coordinate`, and finishes with `wrap`. When the best next step is organizing issues, resolving a design decision, or protecting risky behavior with tests, the lead uses `backlog`, `design`, or `coverage` and returns to the same queue. It revisits priorities as changes land. Tracker corrections stay proposals unless you request updates.
 
 | Prompt | Stopping point |
 | --- | --- |
