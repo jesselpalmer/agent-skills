@@ -52,9 +52,10 @@ def scalar(value, where):
             raise AssertionError(f"{where}: avoid escapes in quoted values")
         return inner
     # Plain YAML values cannot start with most of these, and some agents parse frontmatter
-    # loosely, so require quotes for all of them.
+    # loosely, so require quotes for all of them. YAML also drops spaces around a plain value,
+    # and some readers reject tabs.
     if (not value or value[0] in "!&*[]{}|>%@`#,?:-\"'" or value.endswith(":")
-            or ": " in value or " #" in value):
+            or ": " in value or " #" in value or value != value.strip() or "\t" in value):
         raise AssertionError(f"{where}: quote this value or simplify it: {value!r}")
     if NOT_TEXT.fullmatch(value):
         raise AssertionError(f"{where}: YAML reads {value!r} as something other than text. Quote it.")
@@ -105,15 +106,17 @@ def anchors(path):
     return heading_slugs(path.read_text(encoding="utf-8"))
 
 
-def links(path):
-    return link_targets(path.read_text(encoding="utf-8"))
+def local_links(path):
+    """Return the link targets in a Markdown file, leaving out URLs."""
+    targets = link_targets(path.read_text(encoding="utf-8"))
+    return [target for target in targets if not re.match(r"[a-z][a-z0-9+.-]*:", target)]
 
 
 class ParserTests(unittest.TestCase):
     def test_plain_values_must_read_as_text(self):
         for value in ("Use it for:", "1.0", "1.", "3", "017", "1e3", "0x1F", "+0x1F", "0b101", "1:30",
                       "12:30", ".inf", "-.inf", ".NaN", "yes", "Off", "null", "~", "2026-12-14", "<<", "=",
-                      "key: value", "text # comment", "- item", "[list]"):
+                      "key: value", "text # comment", "- item", "[list]", " lead", "trail ", "a\tb"):
             with self.subTest(value=value), self.assertRaises(AssertionError):
                 scalar(value, "fixture")
         for value in ("Plan a release. Use for tags", "v1.0", "1.0.2", "Version 2", ".", '"3"', "'yes'"):
@@ -139,7 +142,7 @@ class ParserTests(unittest.TestCase):
 
     def test_link_and_anchor_extraction(self):
         backlog = ROOT / "skills/backlog/SKILL.md"
-        self.assertIn("../reconcile/SKILL.md#apply-only-authorized-tracker-changes", links(backlog))
+        self.assertIn("../reconcile/SKILL.md#apply-only-authorized-tracker-changes", local_links(backlog))
         self.assertIn("apply-only-authorized-tracker-changes", anchors(ROOT / "skills/reconcile/SKILL.md"))
         text = '# Real heading\n[a](one.md "Title")\n[b]: two.md\n```text\n# Not a heading\n[c](three.md)\n```\n'
         self.assertEqual(link_targets(text), ["one.md", "two.md"])
@@ -202,9 +205,7 @@ class SkillSpecTests(unittest.TestCase):
 
     def test_relative_links_resolve(self):
         for path in [ROOT / "README.md", *SKILL_FILES, *sorted((ROOT / "tests").glob("*.md"))]:
-            for target in links(path):
-                if re.match(r"[a-z][a-z0-9+.-]*:", target):
-                    continue
+            for target in local_links(path):
                 with self.subTest(file=str(path.relative_to(ROOT)), link=target):
                     file, _, fragment = target.partition("#")
                     linked = (path.parent / file).resolve() if file else path
@@ -216,9 +217,7 @@ class SkillSpecTests(unittest.TestCase):
         # Agents may resolve a link from the installed folder, which sits beside the other
         # skills but not beside the rest of this checkout.
         for path in SKILL_FILES:
-            for target in links(path):
-                if re.match(r"[a-z][a-z0-9+.-]*:", target):
-                    continue
+            for target in local_links(path):
                 with self.subTest(skill=path.parent.name, link=target):
                     inside = os.path.normpath(os.path.join(path.parent.name, target.partition("#")[0]))
                     self.assertFalse(inside.startswith(".."), "Link only to files in skills/")
