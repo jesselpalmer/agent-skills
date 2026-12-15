@@ -7,7 +7,7 @@ metadata:
 
 # Maintain a backlog
 
-Start with a proposal in chat, even for bare `$backlog`. If the request already authorizes specific writes, plan them and proceed within those limits. Leave implementation, repository edits, delivery, and publication outside this workflow.
+Start with a proposal in chat, even for bare `backlog`. If the request already authorizes specific writes, plan them and proceed within those limits. Leave implementation, repository edits, delivery, and publication outside this workflow.
 
 ## Understand the project
 

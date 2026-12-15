@@ -7,7 +7,7 @@ metadata:
 
 # Improve Test Coverage
 
-Honor the requested feature, diff, metric, budget, and stopping point. For bare `$coverage`, find and close the most consequential gaps in a coherent local change. For broad requests, state where you looked and why. Preserve existing work. This skill alone grants no permission to publish or merge.
+Honor the requested feature, diff, metric, budget, and stopping point. For bare `coverage`, find and close the most consequential gaps in a coherent local change. For broad requests, state where you looked and why. Preserve existing work. This skill alone grants no permission to publish or merge.
 
 For questions, plans, and audits, report findings without editing the checkout. Use existing evidence or run permitted checks in a disposable copy. For usage questions, just explain. Inspect commands and configuration before execution. Isolate untrusted code from credentials, live services, and user data.
 
