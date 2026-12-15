@@ -77,12 +77,14 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 
 | Agent | Skills appear | Read-only skill runs | Independent reviewers | Checked |
 | --- | --- | --- | --- | --- |
+| Codex CLI 0.162.1 | All 17 | `prune` | Yes, `spawn_agent` | 2026-12-14 |
+| GitHub Copilot CLI 1.0.103 | All 17 | `prune` | Yes, `task` | 2026-12-14 |
 | Claude Code | Not yet checked | Not yet checked | Not yet checked | |
-| Codex | Not yet checked | Not yet checked | Not yet checked | |
 | Gemini CLI | Not yet checked | Not yet checked | Not yet checked | |
 | Antigravity | Not yet checked | Not yet checked | Not yet checked | |
-| GitHub Copilot | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
+
+Keep one copy of each skill where an agent looks. Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. Copilot lists it once.
 
 To check another agent, install with `--into` its skills folder, restart it, and ask it to list its skills. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
 
