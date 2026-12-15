@@ -81,12 +81,13 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 | GitHub Copilot CLI 1.0.103 | All 17 | `prune` | Yes, `task` | 2026-12-14 |
 | Claude Code 2.1.336 | All 17 | `prune` | Yes, `Agent` | 2026-12-14 |
 | Gemini CLI 0.73.0 | All 17 | Needs a paid API key | Needs a paid API key | 2026-12-14 |
-| Antigravity | Not yet checked | Not yet checked | Not yet checked | |
+| Antigravity CLI 1.5.31 | All 17 | Use interactive mode | Yes, `invoke_subagent` | 2026-12-14 |
+| Antigravity IDE | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
 
 Keep one copy of each skill where an agent looks. Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. The other agents list it once. Gemini CLI loads a project's own skills only in folders you trust, but always loads `~/.agents/skills`. Since June 2026, Gemini CLI needs a paid Gemini API key or a Code Assist Standard or Enterprise license. Personal Google accounts use Antigravity CLI instead.
 
-Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, ask before each Git command a skill runs. Even read-only skills like `prune` inspect the repository with Git. To skip the prompts, allow read-only Git commands in that agent's permission settings.
+Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, ask before each Git command a skill runs. Even read-only skills like `prune` inspect the repository with Git. To skip the prompts, allow read-only Git commands in that agent's permission settings. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
 
 To check another agent, install with `--into` its skills folder, restart it, and ask it to list its skills. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
 
