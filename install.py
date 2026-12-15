@@ -9,6 +9,7 @@ unless --no-detect is given, and into folders named with --agent or --into.
 import argparse
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -33,15 +34,15 @@ REQUIRES = {
     "release": ("ship", "panel"),
     "do-the-things": ("reconcile", "triage", "coordinate", "wrap", "backlog", "design", "coverage"),
 }
-# Skills folders under the home directory, the folders whose presence shows that
-# an agent is set up, and the agent's name for messages. The shared folder is
-# always used. An agent's folder is added when detected or requested.
-TARGETS = {
-    "shared": (".agents/skills", (), "shared"),
+# The shared skills folder under the home folder. Every run links into it.
+SHARED = ".agents/skills"
+# Agents that do not read the shared folder: each one's skills folder under the
+# home folder, the settings folders whose presence shows that the agent is set
+# up, and the agent's name for messages.
+AGENTS = {
     "claude": (".claude/skills", (".claude",), "Claude Code"),
     "antigravity": (".gemini/config/skills", (".gemini/config", ".gemini/antigravity"), "Antigravity IDE"),
 }
-AGENTS = tuple(name for name in TARGETS if name != "shared")
 
 
 def installation_order(selected):
@@ -77,60 +78,103 @@ def workflow_version(source):
     return match.group(1)
 
 
-def detected_agents(home):
-    """Name each agent whose settings folder exists. An unreadable folder counts as absent."""
-    return [name for name in AGENTS
-            if any(os.path.isdir(home / marker) for marker in TARGETS[name][1])]
+def home_folder():
+    """Return the home folder with any .. resolved, or explain why it cannot be found."""
+    try:
+        home = Path.home()
+    except (KeyError, RuntimeError):
+        # Python 3.12 and later raise RuntimeError. Earlier versions can raise KeyError.
+        raise ValueError("Cannot find your home folder. Set HOME, then retry. Nothing changed.") from None
+    return Path(os.path.abspath(home))
+
+
+def settings_state(path):
+    """Say whether an agent's settings folder is "found", "absent", or "unreadable"."""
+    try:
+        is_folder = stat.S_ISDIR(os.stat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return "absent"
+    except OSError:
+        # Without access to a folder above it, there is no telling whether it exists.
+        return "unreadable"
+    if not is_folder:
+        return "absent"
+    return "found" if os.access(path, os.R_OK | os.X_OK) else "unreadable"
+
+
+def detect_agents(home, skip=()):
+    """Return the agents outside skip whose settings folder is here, and those that could not be checked.
+
+    The second result maps each agent that could not be checked to a settings folder
+    that could not be read. A file in place of a settings folder does not count.
+    """
+    found, unreadable = [], {}
+    for name, (_, markers, _) in AGENTS.items():
+        if name in skip:
+            continue
+        states = {home / marker: settings_state(home / marker) for marker in markers}
+        if "found" in states.values():
+            found.append(name)
+        elif "unreadable" in states.values():
+            unreadable[name] = next(path for path, state in states.items() if state == "unreadable")
+    return found, unreadable
 
 
 def skill_folders(home, agents=(), extra=()):
     """Return the folders to link into, once each, and the other spellings folded into them.
 
-    The shared folder comes first, then the given agents' folders, then extra folders.
+    The shared folder comes first, then the given agents' folders, then the extra
+    folders, which may be relative or start with ~. Raises ValueError for an extra
+    folder that is blank or names a home folder that cannot be found. install()
+    checks the folders themselves.
     """
-    folders = [home / TARGETS[name][0] for name in ("shared", *agents)]
+    folders = [home / SHARED, *(home / AGENTS[name][0] for name in agents)]
     for value in extra:
         if not value.strip():
             raise ValueError("--into needs a folder path. Nothing changed.")
         try:
-            folders.append(Path(value).expanduser().absolute())
-        except RuntimeError:
+            folders.append(Path(value).expanduser())
+        except (KeyError, RuntimeError):
             raise ValueError(f"Cannot find the home folder named in --into {value!r}. Nothing changed.") from None
-    unique = {}
-    aliases = []
+    kept = {}
+    aliases = {}
     for folder in folders:
-        # Symlinked or relative spellings of one folder would otherwise plan the same
-        # link twice. install() handles aliases realpath cannot see, such as letter case.
-        key = os.path.realpath(folder)
-        if key not in unique:
-            unique[key] = folder
-        elif folder != unique[key]:
-            aliases.append((folder, unique[key]))
-    checkout = os.path.realpath(SKILLS.parent)
-    for key, folder in unique.items():
-        # Links in the checkout's own skills folder are the skills themselves. Anywhere
-        # else in the checkout, or inside another destination, a link would be
-        # written into the checkout through a link created earlier in the run.
-        if key != os.path.realpath(SKILLS) and (key == checkout or key.startswith(checkout + os.sep)):
-            raise ValueError(f"{folder} is inside this checkout. Choose a folder outside it. Nothing changed.")
-        for other_key, other in unique.items():
-            if key.startswith(other_key.rstrip(os.sep) + os.sep):
-                raise ValueError(f"{folder} is inside {other}. Choose separate folders. Nothing changed.")
-    return list(unique.values()), aliases
-
-
-def writable_ancestor(folder):
-    """Return the nearest existing folder at or above folder, and whether links can be made there."""
-    nearest = next(path for path in (folder, *folder.parents) if path.exists())
-    return nearest, os.access(nearest, os.W_OK | os.X_OK)
+        # Resolve .. by name, as cd does. Otherwise the rest of the path after a ..
+        # could pass through a skill linked earlier in the run, into this checkout.
+        folder = Path(os.path.abspath(folder))
+        # Symlinked spellings of one folder would otherwise plan the same link twice.
+        # install() handles aliases realpath cannot see, such as letter case.
+        first = kept.setdefault(os.path.realpath(folder), folder)
+        if folder != first:
+            aliases[folder] = first
+    return list(kept.values()), list(aliases.items())
 
 
 def install(selected, destinations, dry_run=False):
-    # Check the entire request before creating even the destination directories.
-    for destination in destinations:
+    """Link the selected skills and their prerequisites into each destination folder.
+
+    The whole request is checked before anything is written. It is refused when a
+    destination or a folder above it is not a directory, when a destination lies
+    inside this checkout's skills folder or inside another destination, when a
+    skill file is missing or from another release, when an entry with a skill's
+    name is anything but a link to this checkout, or when a folder to be written
+    is not writable.
+    """
+    real_skills = Path(os.path.realpath(SKILLS))
+    planned = {destination: Path(os.path.realpath(destination)) for destination in destinations}
+    for destination, real in planned.items():
         for directory in (*reversed(destination.parents), destination):
             if (directory.is_symlink() or directory.exists()) and not directory.is_dir():
                 raise ValueError(f"Expected a usable directory at {directory}. Nothing changed.")
+        # Links in this checkout's skills folder are the skills themselves. Anywhere
+        # below it, links would be written into the skills.
+        if real != real_skills and real.is_relative_to(real_skills):
+            raise ValueError(f"{destination} is inside this checkout's skills folder. "
+                             "Choose a folder outside it. Nothing changed.")
+        for other, other_real in planned.items():
+            # A folder inside another could pass through a skill linked there earlier in the run.
+            if real != other_real and real.is_relative_to(other_real):
+                raise ValueError(f"{destination} is inside {other}. Choose separate folders. Nothing changed.")
     sources = []
     version = None
     for name in installation_order(selected):
@@ -145,51 +189,56 @@ def install(selected, destinations, dry_run=False):
         if version is not None and current != version:
             raise ValueError(f"Incompatible workflow version in {source}. Use one complete release.")
         version = current
-        sources.append((name, source))
+        sources.append(source)
 
     pending = []
     for destination in destinations:
-        for name, source in sources:
-            link = destination / name
+        for source in sources:
+            link = destination / source.name
             # A real folder can only match the source when it is the source, reached
             # through a skills folder that links to this checkout.
             if link.is_dir() and link.samefile(source):
                 print(f"Already linked  {link}")
             elif link.is_symlink() or link.exists():
+                target = f", which links to {os.readlink(link)}" if link.is_symlink() else ""
                 raise ValueError(
-                    f"Existing installation at {link}. Nothing changed. "
+                    f"Existing installation at {link}{target}. Nothing changed. "
                     "Compare it with this checkout and move it outside the skills "
                     "directory if you want to switch, then retry."
                 )
             else:
                 pending.append((link, source))
     for folder in dict.fromkeys(link.parent for link, _ in pending):
-        nearest, writable = writable_ancestor(folder)
-        if not writable:
+        nearest = next(path for path in (folder, *folder.parents) if path.exists())
+        if not os.access(nearest, os.W_OK | os.X_OK):
             raise ValueError(f"Cannot create links in {folder} because {nearest} is not writable. Nothing changed.")
 
     if dry_run:
         for link, source in pending:
             print(f"Would link      {link} -> {source}")
         return
-    linked = 0
+    linked = False
     for link, source in pending:
+        now = Path(os.path.realpath(link.parent))
+        if now != planned[link.parent]:
+            # Letter case can hide from the checks above that one folder is inside another.
+            raise ValueError(f"{link.parent} now leads to {now} through a link made earlier in this run. "
+                             "The links listed above remain. Choose separate folders, then rerun.")
         try:
             link.parent.mkdir(parents=True, exist_ok=True)
             # An exclusive create also protects a path added since the check above.
             link.symlink_to(source, target_is_directory=True)
-        except FileExistsError:
+        except OSError as exc:
             # Another spelling of a folder linked earlier in this run lands here.
-            if link.is_symlink() and link.samefile(source):
+            if (isinstance(exc, FileExistsError) and link.is_symlink() and link.is_dir()
+                    and link.samefile(source)):
                 print(f"Already linked  {link}")
                 continue
-            raise
-        except OSError as exc:
             if not linked:
                 raise
             # Prerequisites are linked first, so earlier links stay usable and rerunning resumes.
             raise OSError(f"{exc}. The links listed above remain. Rerun after fixing this.") from exc
-        linked += 1
+        linked = True
         print(f"Linked          {link} -> {source}")
 
 
@@ -200,8 +249,8 @@ def main():
                         help=f"Choose from {', '.join(REQUIRES)}. Omit to install all.")
     parser.add_argument("--agent", action="append", default=[], choices=(*AGENTS, "all"),
                         help="Also link into this agent's skills folder even if it was not detected: "
-                             "claude (~/.claude/skills) or antigravity, the Antigravity IDE "
-                             "(~/.gemini/config/skills). Repeatable.")
+                             "claude (~/.claude/skills), antigravity for the Antigravity IDE "
+                             "(~/.gemini/config/skills), or all for both. Repeatable.")
     parser.add_argument("--into", action="append", default=[], metavar="FOLDER",
                         help="Also link into this skills folder, for any other agent. Repeatable.")
     parser.add_argument("--no-detect", action="store_true",
@@ -209,21 +258,28 @@ def main():
                              "with --agent or --into.")
     parser.add_argument("--dry-run", action="store_true", help="Check and preview without writing.")
     args = parser.parse_args()
-    home = Path.home()
-    requested = AGENTS if "all" in args.agent else args.agent
-    detected = [] if args.no_detect else [name for name in detected_agents(home) if name not in requested]
+    requested = list(AGENTS) if "all" in args.agent else args.agent
     try:
-        folders, aliases = skill_folders(home, [*detected, *requested], args.into)
-        notes = {home / TARGETS[name][0]: f" ({TARGETS[name][2]} detected; skip with --no-detect)"
-                 for name in detected}
+        home = home_folder()
+        found, unreadable = ([], {}) if args.no_detect else detect_agents(home, skip=requested)
+        folders, aliases = skill_folders(home, [*found, *requested], args.into)
+        notes = {home / AGENTS[name][0]: f" ({AGENTS[name][2]} detected; skip with --no-detect)"
+                 for name in found}
         for folder in folders:
             print(f"Skills folder   {folder}{notes.get(folder, '')}")
         for alias, folder in aliases:
             print(f"Skills folder   {alias} (same as {folder})")
+        for name, settings in unreadable.items():
+            print(f"Skipped folder  {home / AGENTS[name][0]} "
+                  f"(cannot read {settings}; use --agent {name} to include it)")
         install(args.skills or REQUIRES, folders, args.dry_run)
     except (OSError, RuntimeError, ValueError) as exc:
         # Keep the error after the lines printed so far when both streams share a pipe.
-        sys.stdout.flush()
+        if sys.stdout:
+            try:
+                sys.stdout.flush()
+            except (OSError, ValueError):
+                pass  # Standard output is closed or gone. The error still reaches standard error.
         print(f"Installation stopped. {exc}", file=sys.stderr)
         return 1
     return 0
