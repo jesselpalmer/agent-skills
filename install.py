@@ -8,6 +8,7 @@ does not read the shared folder.
 """
 
 import argparse
+import errno
 import os
 import pwd
 import re
@@ -42,7 +43,8 @@ SHARED = ".agents/skills"
 
 
 class Agent(NamedTuple):
-    """An agent that does not read the shared folder. Paths are under the home folder."""
+    """An agent, or one form of it, that does not read the shared folder. Paths are under the
+    home folder."""
 
     folder: str  # Its skills folder.
     markers: tuple  # Settings folders whose presence shows that the agent is set up.
@@ -51,6 +53,7 @@ class Agent(NamedTuple):
 
 # Checked in December 2026. Antigravity's app, CLI and IDE all read
 # ~/.gemini/config/skills, but only the IDE does not also read ~/.agents/skills.
+# Its markers match any of the three. ~/.gemini/antigravity is the IDE's older settings folder.
 AGENTS = {
     "claude": Agent(".claude/skills", (".claude",), "Claude Code"),
     "antigravity": Agent(".gemini/config/skills", (".gemini/config", ".gemini/antigravity"), "Antigravity"),
@@ -101,10 +104,14 @@ def say(label, text):
         # Flushing keeps each line ahead of any error printed to standard error.
         print(f"{label:<15} {text}", flush=True)
     except OSError as exc:
-        if not isinstance(exc, BrokenPipeError):
-            print(f"Progress output stopped. {exc}", file=sys.stderr)
         # Send the rest of the output nowhere, so that the run does not stop halfway.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        if not isinstance(exc, BrokenPipeError):
+            try:
+                print(f"Progress output stopped. {exc}. Installing continues without it.", file=sys.stderr)
+            except OSError:
+                # With nowhere left to report anything, the exit status still tells how the run ended.
+                os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
 
 
 def home_folder():
@@ -125,11 +132,10 @@ def settings_state(path):
     """Say whether an agent's settings folder is "found", "absent", or "unreadable"."""
     try:
         is_folder = stat.S_ISDIR(os.stat(path).st_mode)
-    except (FileNotFoundError, NotADirectoryError):
-        return "absent"
-    except OSError:
-        # Without access to a folder above it, there is no telling whether it exists.
-        return "unreadable"
+    except OSError as exc:
+        # A missing folder, or a link that leads nowhere or around in a loop, is absent. Without
+        # access to a folder above it, there is no telling whether it exists.
+        return "absent" if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP) else "unreadable"
     if not is_folder:
         return "absent"
     return "found" if os.access(path, os.R_OK | os.X_OK) else "unreadable"
@@ -195,8 +201,9 @@ def same_folder(path, folder):
 
 def checked_destinations(destinations):
     """Refuse destinations where the folder or one above it exists as something other than a
-    directory, or that lie inside this checkout's skills folder or inside one another. Return a
-    map from each destination to its real path."""
+    directory, or that lie inside this checkout's skills folder or inside one another. A
+    destination that is this checkout's skills folder skips the last two checks, since every
+    skill is already in place there. Return a map from each destination to its real path."""
     planned = {destination: Path(os.path.realpath(destination)) for destination in destinations}
     for destination, real in planned.items():
         for directory in (*reversed(destination.parents), destination):
@@ -228,7 +235,13 @@ def checked_sources(selected):
         if name == "prune":
             files.append(source / "scripts" / "delete_local.py")
         for file in files:
-            if not file.is_file() or file.resolve() != file:
+            # When a folder above the file cannot be searched, Path.is_file() answers no on Python
+            # 3.14 and raises on earlier versions. Raise on every version, naming the real cause.
+            try:
+                regular = stat.S_ISREG(os.stat(file).st_mode)
+            except (FileNotFoundError, NotADirectoryError):
+                regular = False
+            if not regular or os.path.realpath(file) != str(file):
                 raise ValueError(f"Expected a regular file in this checkout at {file}")
         current = workflow_version(source)
         if version is not None and current != version:
@@ -236,6 +249,15 @@ def checked_sources(selected):
         version = current
         sources.append(source)
     return sources
+
+
+def links_made(made):
+    """Describe the links a stopped run made, folder by folder. The progress lines that listed
+    them may not have reached anyone, so the error names them again."""
+    if not made:
+        return "No links were made."
+    counts = ", ".join(f"{count} in {folder}" for folder, count in made.items())
+    return f"Links made before this remain: {counts}."
 
 
 def install(selected, destinations, dry_run=False):
@@ -271,7 +293,7 @@ def install(selected, destinations, dry_run=False):
             f"Existing installation at:\n{listed}"
             "Nothing changed. Compare each entry with this checkout. To switch to this checkout, "
             "move the entry outside the skills folder. If the skills folder itself links into "
-            "another checkout, replace that link instead. Then retry."
+            "another checkout, remove that link instead, not the folder it leads to. Then retry."
         )
     for folder in dict.fromkeys(link.parent for link, _ in pending):
         nearest = next(path for path in (folder, *folder.parents) if os.path.exists(path))
@@ -282,14 +304,13 @@ def install(selected, destinations, dry_run=False):
         for link, source in pending:
             say("Would link", f"{link} -> {source}")
         return
-    linked = False
+    made = {}  # The number of links made in each folder.
     for link, source in pending:
         now = Path(os.path.realpath(link.parent))
         if now != planned[link.parent]:
             # Letter case can hide from the checks above that one folder is inside another.
-            remain = " The links listed above remain." if linked else ""
-            raise ValueError(f"{link.parent} now leads to {now}, through a link added after the run began."
-                             f"{remain} Choose separate folders, then rerun.")
+            raise ValueError(f"{link.parent} now leads to {now}, through a link added after the run began. "
+                             f"{links_made(made)} Choose separate folders, then rerun.")
         try:
             link.parent.mkdir(parents=True, exist_ok=True)
             # An exclusive create also protects a path added since the check above.
@@ -300,11 +321,9 @@ def install(selected, destinations, dry_run=False):
                     and os.path.samefile(link, source)):
                 say("Already linked", link)
                 continue
-            if not linked:
-                raise
             # Prerequisites are linked first, so earlier links stay usable and rerunning resumes.
-            raise OSError(f"{exc}. The links listed above remain. Rerun after fixing this.") from exc
-        linked = True
+            raise OSError(f"{exc}. {links_made(made)} Rerun after fixing this.") from exc
+        made[link.parent] = made.get(link.parent, 0) + 1
         say("Linked", f"{link} -> {source}")
 
 
