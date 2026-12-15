@@ -1,6 +1,7 @@
 """Exercise the real installer under temporary homes, without touching user skills."""
 
 import contextlib
+import errno
 import io
 import itertools
 import os
@@ -104,8 +105,8 @@ class InstallerTests(unittest.TestCase):
         """Run the copied checkout's installer under the temporary home with the given output
         streams. Its output is buffered unless unbuffered is true, whatever PYTHONUNBUFFERED is
         set to here."""
-        env = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
-        env["HOME"] = str(self.home)
+        env = dict(os.environ, HOME=str(self.home))
+        env.pop("PYTHONUNBUFFERED", None)
         if unbuffered:
             env["PYTHONUNBUFFERED"] = "1"
         return subprocess.run([sys.executable, str(self.repo / "install.py"), *args],
@@ -205,8 +206,20 @@ class InstallerTests(unittest.TestCase):
         with patch.object(install, "SKILLS", self.repo / "skills"):
             # Root can open every folder, so stand in for an ordinary user who cannot.
             with self.unsearchable(agents), self.assertRaisesRegex(
-                    ValueError, re.escape(f"Cannot check {file} in this checkout: Permission denied. Make sure "
-                                          "you can open every folder above it. Nothing changed.")):
+                    ValueError, re.escape(f"Cannot check {file} in this checkout: Permission denied. "
+                                          "Make sure you can cd into every folder above it. Nothing changed.")):
+                self.run_install(["panel"], [self.dest])
+            # Other errors get no advice about folders.
+            real_stat = os.stat
+
+            def failing_stat(path, *args, **kwargs):
+                if path == file:
+                    raise OSError(errno.EIO, "Input/output error", str(path))
+                return real_stat(path, *args, **kwargs)
+
+            with patch.object(install.os, "stat", failing_stat), self.assertRaisesRegex(
+                    ValueError, re.escape(f"Cannot check {file} in this checkout: Input/output error. "
+                                          "Nothing changed.")):
                 self.run_install(["panel"], [self.dest])
             # A missing file, a file where a folder should be, or a link that loops leaves no file to check.
             file.unlink()
@@ -708,13 +721,14 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(output.count("Linked "), 1)
         self.assertLine(output, "Already linked", self.dest / "panel")
         self.assertLinked(self.dest, ["panel"], install.SKILLS)
-        # When a later folder stops the run, the count leaves out the second spelling, which was
-        # already linked.
+        # When a later folder stops the run, the error counts one link, not two: the second
+        # spelling finds the link the first one made.
         (self.dest / "panel").unlink()
         other = self.home / "other/skills"
         with self.deny(Path.symlink_to, lambda link: link.parent == other), self.assertRaises(OSError) as caught:
             self.run_install(["panel"], [self.dest, self.dest, other])
-        self.assertIn(f"{other / 'panel'}'. Links made before this remain: 1 in {self.dest}.", str(caught.exception))
+        self.assertIn(f"Permission denied: '{other / 'panel'}'. Links made before this remain: 1 in {self.dest}.",
+                      str(caught.exception))
 
     def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
         other = self.home / "other/skills"
@@ -753,7 +767,8 @@ class InstallerTests(unittest.TestCase):
         conflict = self.home / "conflict"
         (conflict / "panel").mkdir(parents=True)
         for unbuffered in (False, True):
-            shutil.rmtree(self.dest, ignore_errors=True)
+            if self.dest.exists():
+                shutil.rmtree(self.dest)
             read, write = os.pipe()
             os.close(read)
             with self.subTest(unbuffered=unbuffered), open(write, "w") as closed:
@@ -772,7 +787,8 @@ class InstallerTests(unittest.TestCase):
         conflict = self.home / "conflict"
         (conflict / "panel").mkdir(parents=True)
         for unbuffered in (False, True):
-            shutil.rmtree(self.dest, ignore_errors=True)
+            if self.dest.exists():
+                shutil.rmtree(self.dest)
             with self.subTest(unbuffered=unbuffered), open(os.devnull) as unwritable:
                 result = self.run_with_streams("panel", stdout=unwritable, unbuffered=unbuffered)
                 self.assertEqual(result.returncode, 0, result.stderr)
