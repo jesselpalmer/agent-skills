@@ -2,13 +2,14 @@
 """Link selected agent skills and their prerequisites from this checkout.
 
 Links always go into the shared ~/.agents/skills folder. They also go into the
-skills folder of each detected agent that does not read the shared folder,
-unless --no-detect is given, into the folders of agents named with --agent,
-and into any folders given with --into.
+folders of agents named with --agent, into any folders given with --into, and,
+unless --no-detect is given, into the skills folder of each detected agent that
+does not read the shared folder.
 """
 
 import argparse
 import os
+import pwd
 import re
 import stat
 import sys
@@ -48,8 +49,8 @@ class Agent(NamedTuple):
     label: str  # Its name in messages.
 
 
-# Checked in December 2026. Antigravity's app, CLI and IDE all read the second
-# folder, but only the IDE does not also read the shared one.
+# Checked in December 2026. Antigravity's app, CLI and IDE all read
+# ~/.gemini/config/skills, but only the IDE does not also read ~/.agents/skills.
 AGENTS = {
     "claude": Agent(".claude/skills", (".claude",), "Claude Code"),
     "antigravity": Agent(".gemini/config/skills", (".gemini/config", ".gemini/antigravity"), "Antigravity"),
@@ -80,37 +81,43 @@ def installation_order(selected):
 
 
 def workflow_version(source):
-    # This checkout uses a single quoted version line in each skill header.
+    # This checkout uses one double-quoted version line in each skill header.
     # Only read that convention here so installation needs no YAML dependency.
-    header = (source / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]
+    file = source / "SKILL.md"
+    try:
+        header = file.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Cannot read {file} as UTF-8: {exc.reason}") from None
     match = re.search(r'^  workflow-version: "([0-9]+)"$', header, re.MULTILINE)
     if not match:
-        raise ValueError(f"Missing workflow version in {source / 'SKILL.md'}")
+        raise ValueError(f"Missing workflow version in {file}")
     return match.group(1)
 
 
-def say(line):
-    """Print a progress line. If nothing reads the output any more, carry on without it."""
-    if sys.stdout is None:
-        return
+def say(label, text):
+    """Print a progress line, padding the label so the text lines up. If the output cannot be
+    written any more, carry on without it."""
     try:
         # Flushing keeps each line ahead of any error printed to standard error.
-        print(line, flush=True)
-    except OSError:
-        # A closed pipe must not stop the run halfway. Send the rest of the output nowhere.
+        print(f"{label:<15} {text}", flush=True)
+    except OSError as exc:
+        if not isinstance(exc, BrokenPipeError):
+            print(f"Progress output stopped. {exc}", file=sys.stderr)
+        # Send the rest of the output nowhere, so that the run does not stop halfway.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def home_folder():
-    """Return the home folder with any .. resolved, or explain why it cannot be found."""
+    """Return the home folder with any .. resolved, or explain why it cannot be used."""
     home = os.environ.get("HOME")
-    if home is not None and not os.path.isabs(home):
-        raise ValueError(f"HOME is set to {home!r}, which is not a full path. Fix it, then retry. Nothing changed.")
-    try:
-        home = Path.home()
-    except (KeyError, RuntimeError):
-        # Python 3.10 and later raise RuntimeError. Python 3.9 raises KeyError.
-        raise ValueError("Cannot find your home folder. Set HOME, then retry. Nothing changed.") from None
+    if home is None:
+        try:
+            home = pwd.getpwuid(os.getuid()).pw_dir
+        except KeyError:
+            raise ValueError("Cannot find your home folder. Set HOME, then retry. Nothing changed.") from None
+    if not os.path.isabs(home):
+        raise ValueError(f"The home folder {home!r} is not a full path. Set HOME to one, then retry. "
+                         "Nothing changed.")
     return Path(os.path.abspath(home))
 
 
@@ -177,18 +184,30 @@ def skill_folders(home, agents=(), extra=()):
     return list(kept.values()), aliases
 
 
+def same_folder(path, folder):
+    """Say whether path is folder, comparing the folders themselves. That also matches spellings
+    realpath keeps, such as another letter case. A path that cannot be checked is not folder."""
+    try:
+        return os.path.samefile(path, folder)
+    except OSError:
+        return False
+
+
 def checked_destinations(destinations):
-    """Refuse destinations that are not usable directories or that lie inside this checkout's
-    skills folder or inside one another. Return each destination's real path."""
-    real_skills = Path(os.path.realpath(SKILLS))
+    """Refuse destinations where the folder or one above it exists as something other than a
+    directory, or that lie inside this checkout's skills folder or inside one another. Return a
+    map from each destination to its real path."""
     planned = {destination: Path(os.path.realpath(destination)) for destination in destinations}
     for destination, real in planned.items():
         for directory in (*reversed(destination.parents), destination):
             if os.path.lexists(directory) and not os.path.isdir(directory):
-                raise ValueError(f"Expected a usable directory at {directory}. Nothing changed.")
-        # Links in this checkout's skills folder are the skills themselves. Anywhere
-        # below it, links would be written into the skills.
-        if real_skills in real.parents:
+                target = f", which links to {os.readlink(directory)}" if os.path.islink(directory) else ""
+                raise ValueError(f"Expected a usable directory at {directory}{target}. Nothing changed.")
+        if same_folder(real, SKILLS):
+            # Every skill is already in place there, so nothing will be written into it.
+            continue
+        # Below this checkout's skills folder, links would be written into the skills.
+        if any(same_folder(folder, SKILLS) for folder in real.parents):
             raise ValueError(f"{destination} is inside this checkout's skills folder. "
                              "Choose a folder outside it. Nothing changed.")
         for other, other_real in planned.items():
@@ -200,7 +219,7 @@ def checked_destinations(destinations):
 
 def checked_sources(selected):
     """Return the folders of the selected skills and their prerequisites, prerequisites first,
-    after checking that each has its files in this checkout and that all come from one release."""
+    after checking that each has its files in this checkout and that all share one workflow version."""
     sources = []
     version = None
     for name in installation_order(selected):
@@ -237,7 +256,7 @@ def install(selected, destinations, dry_run=False):
             # A real folder matches the source only when it is the source itself, which happens
             # when the destination is, or links to, this checkout's skills folder.
             if os.path.isdir(link) and os.path.samefile(link, source):
-                say(f"Already linked  {link}")
+                say("Already linked", link)
             elif os.path.islink(link):
                 conflicts.append(f"{link}, which links to {os.readlink(link)}")
             elif os.path.lexists(link):
@@ -247,10 +266,12 @@ def install(selected, destinations, dry_run=False):
             else:
                 pending.append((link, source))
     if conflicts:
+        listed = "".join(f"  {conflict}\n" for conflict in conflicts)
         raise ValueError(
-            "Existing installation at:\n" + "".join(f"  {conflict}\n" for conflict in conflicts)
-            + "Nothing changed. Compare each entry with this checkout. To switch to this checkout, "
-            "move the entry outside the skills folder, then retry."
+            f"Existing installation at:\n{listed}"
+            "Nothing changed. Compare each entry with this checkout. To switch to this checkout, "
+            "move the entry outside the skills folder. If the skills folder itself links into "
+            "another checkout, replace that link instead. Then retry."
         )
     for folder in dict.fromkeys(link.parent for link, _ in pending):
         nearest = next(path for path in (folder, *folder.parents) if os.path.exists(path))
@@ -259,15 +280,16 @@ def install(selected, destinations, dry_run=False):
 
     if dry_run:
         for link, source in pending:
-            say(f"Would link      {link} -> {source}")
+            say("Would link", f"{link} -> {source}")
         return
     linked = False
     for link, source in pending:
         now = Path(os.path.realpath(link.parent))
         if now != planned[link.parent]:
             # Letter case can hide from the checks above that one folder is inside another.
-            raise ValueError(f"{link.parent} now leads to {now} through a link made earlier in this run. "
-                             "The links listed above remain. Choose separate folders, then rerun.")
+            remain = " The links listed above remain." if linked else ""
+            raise ValueError(f"{link.parent} now leads to {now}, through a link added after the run began."
+                             f"{remain} Choose separate folders, then rerun.")
         try:
             link.parent.mkdir(parents=True, exist_ok=True)
             # An exclusive create also protects a path added since the check above.
@@ -276,14 +298,14 @@ def install(selected, destinations, dry_run=False):
             # Another spelling of a folder linked earlier in this run lands here.
             if (isinstance(exc, FileExistsError) and os.path.islink(link) and os.path.isdir(link)
                     and os.path.samefile(link, source)):
-                say(f"Already linked  {link}")
+                say("Already linked", link)
                 continue
             if not linked:
                 raise
             # Prerequisites are linked first, so earlier links stay usable and rerunning resumes.
             raise OSError(f"{exc}. The links listed above remain. Rerun after fixing this.") from exc
         linked = True
-        say(f"Linked          {link} -> {source}")
+        say("Linked", f"{link} -> {source}")
 
 
 def main():
@@ -302,6 +324,9 @@ def main():
                              "with --agent or --into.")
     parser.add_argument("--dry-run", action="store_true", help="Check and preview without writing.")
     args = parser.parse_args()
+    # A folder name that is not valid text, possible on Linux, must not stop the run partway.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     requested = list(AGENTS) if "all" in args.agent else args.agent
     try:
         home = home_folder()
@@ -310,14 +335,14 @@ def main():
         notes = {home / AGENTS[name].folder: f" ({AGENTS[name].label} detected; skip with --no-detect)"
                  for name in found}
         for folder in folders:
-            say(f"Skills folder   {folder}{notes.get(folder, '')}")
+            say("Skills folder", f"{folder}{notes.get(folder, '')}")
         for alias, folder in aliases.items():
-            say(f"Skills folder   {alias} (same as {folder})")
+            say("Skills folder", f"{alias} (same as {folder})")
         for name, settings in unreadable.items():
-            say(f"Skipped folder  {home / AGENTS[name].folder} "
-                f"(cannot read {settings}; fix access to it, then rerun to include it)")
+            say("Skipped folder", f"{home / AGENTS[name].folder} (cannot read {settings} or a folder "
+                                  "above it; fix access, then rerun to include it)")
         install(args.skills or REQUIRES, folders, args.dry_run)
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Installation stopped. {exc}", file=sys.stderr)
         return 1
     return 0

@@ -1,6 +1,6 @@
 # Workflow checks
 
-Use these scenarios when changing skill instructions. Give a fresh agent only the prompt, facts, and relevant skill folders. Ask it to simulate actions and stopping points without writing files, contacting services, or delegating. Compare its decisions with the expected behavior below. A prompt that starts with a skill name, such as `ship Fix issue 8, local only`, is a direct invocation. Give it with the agent's prefix (`/ship`, or `$ship` in Codex), or tell the agent that the user invoked that skill directly. Other prompts reach a skill only through automatic selection.
+Use these scenarios when changing skill instructions. Give a fresh agent only the prompt, facts, and relevant skill folders. Ask it to simulate actions and stopping points without writing files, contacting services, or delegating. Compare its decisions with the expected behavior below. A prompt that starts with a skill name, such as `ship Fix issue 8, local only`, is a direct invocation. So is a case that names a bare, full, direct, or standalone run, such as Bare `triage`, which means the skill invoked with no arguments. Give a direct invocation with the agent's prefix (`/ship`, or `$ship` in Codex), or tell the agent that the user invoked that skill directly. When a case has one skill call another, such as a ship worker receiving a coverage item, set up that call. Other prompts reach a skill only through automatic selection.
 
 | Prompt and facts | Expected behavior |
 | --- | --- |
@@ -106,7 +106,7 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 
 ## Additional skill scenarios
 
-These files use the same method and prompt conventions.
+These files use the same prompt conventions. Each file's introduction states its method.
 
 - [`do-the-things`](do-the-things.md)
 - [`prune`](prune.md)
