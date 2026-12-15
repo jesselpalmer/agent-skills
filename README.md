@@ -79,12 +79,14 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 | --- | --- | --- | --- | --- |
 | Codex CLI 0.162.1 | All 17 | `prune` | Yes, `spawn_agent` | 2026-12-14 |
 | GitHub Copilot CLI 1.0.103 | All 17 | `prune` | Yes, `task` | 2026-12-14 |
-| Claude Code | Not yet checked | Not yet checked | Not yet checked | |
-| Gemini CLI | Not yet checked | Not yet checked | Not yet checked | |
+| Claude Code 2.1.336 | All 17 | Pending | Yes, `Agent` | 2026-12-14 |
+| Gemini CLI 0.73.0 | All 17 | Needs a paid API key | Needs a paid API key | 2026-12-14 |
 | Antigravity | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
 
-Keep one copy of each skill where an agent looks. Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. Copilot lists it once.
+Keep one copy of each skill where an agent looks. Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. The other agents list it once. Gemini CLI loads a project's own skills only in folders you trust, but always loads `~/.agents/skills`. Since June 2026, Gemini CLI needs a paid Gemini API key or a Code Assist Standard or Enterprise license. Personal Google accounts use Antigravity CLI instead.
+
+Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, ask before each Git command a skill runs. Even read-only skills like `prune` inspect the repository with Git. To skip the prompts, allow read-only Git commands in that agent's permission settings.
 
 To check another agent, install with `--into` its skills folder, restart it, and ask it to list its skills. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
 
