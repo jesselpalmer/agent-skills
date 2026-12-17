@@ -270,7 +270,7 @@ class InstallerTests(unittest.TestCase):
         self.cli("do-the-things")
         self.assertEqual({p.name for p in self.dest.iterdir()}, set(CHAINS["do-the-things"]))
 
-    def test_ship_preflights_physical_prune_helper(self):
+    def test_deliver_preflights_physical_prune_helper(self):
         relative = Path("prune/scripts/delete_local.py")
         helper = self.repo / "skills" / relative
         outside = self.home / helper.name
