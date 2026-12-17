@@ -43,7 +43,7 @@ When cleanup needs a user decision, open the first request with **Recommendation
 
 ### Record and recover delivery removals
 
-Use the durable private run record outside all removal paths, including for direct Ship runs. Apply this before direct removal and before submitting, enqueueing, or enabling any action that could trigger host deletion.
+Use the durable private run record outside all removal paths, including for direct Deliver runs. Apply this before direct removal and before submitting, enqueueing, or enabling any action that could trigger host deletion.
 
 - Persist pending removal intent for every exact affected resource before submission. Record its repository or service, exact locator (canonical path, full ref or instance ID), verified identity and prior state, dependent removals, and planned operation. For indirect effects, also record the exact trigger, such as the PR, reviewed head, destination and queue action. Save a request key or other evidence that can correlate the operation with live state after an interruption. Add returned operation IDs and results as soon as available.
 - On resume, after uncertain submission or execution, and before retrying or removing dependents, reconcile each pending intent against authoritative live state. Check the actual resource identity and state, the trigger or operation's status, and whether it can still act. A missing receipt or a resource that is still present cannot establish that submission failed. Record each verified outcome, including absence and any proven attribution, failure without effects, or partial effects. When a result is ambiguous or the action may still run, keep the intent pending, retain affected resources and containers, and continue independent eligible work.
