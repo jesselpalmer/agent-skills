@@ -22,20 +22,20 @@ CHAINS = {
     "start-task": ["start-task"],
     "panel": ["panel"],
     "prune": ["prune"],
-    "ship": ["panel", "prune", "ship"],
-    "coordinate": ["panel", "prune", "ship", "coordinate"],
-    "deps": ["panel", "prune", "ship", "coordinate", "deps"],
+    "deliver": ["panel", "prune", "deliver"],
+    "coordinate": ["panel", "prune", "deliver", "coordinate"],
+    "deps": ["panel", "prune", "deliver", "coordinate", "deps"],
     "triage": ["triage"],
     "reconcile": ["reconcile"],
     "backlog": ["reconcile", "backlog"],
-    "coverage": ["triage", "panel", "prune", "ship", "coordinate", "ci", "wrap", "coverage"],
-    "ci": ["panel", "prune", "ship", "coordinate", "ci"],
+    "coverage": ["triage", "panel", "prune", "deliver", "coordinate", "ci", "wrap", "coverage"],
+    "ci": ["panel", "prune", "deliver", "coordinate", "ci"],
     "ready": ["ready"],
     "design": ["panel", "design"],
     "retro": ["retro"],
     "wrap": ["prune", "wrap"],
-    "release": ["panel", "prune", "ship", "release"],
-    "do-the-things": ["reconcile", "triage", "panel", "prune", "ship", "coordinate", "wrap",
+    "release": ["panel", "prune", "deliver", "release"],
+    "do-the-things": ["reconcile", "triage", "panel", "prune", "deliver", "coordinate", "wrap",
                       "backlog", "design", "ci", "coverage", "do-the-things"],
 }
 
@@ -162,7 +162,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_links_and_repeat(self):
         selections = [(name,) for name in CHAINS] + [
-            ("ship", "coordinate", "wrap"), ("design", "ci", "release", "ready"),
+            ("deliver", "coordinate", "wrap"), ("design", "ci", "release", "ready"),
         ]
         for names in selections:
             with self.subTest(names=names):
@@ -185,18 +185,18 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(install.installation_order([name, name]), order)
 
     def test_invalid_or_missing_dependency_writes_nothing(self):
-        self.assertIn("Unknown skill", self.cli("panel", "../ship", ok=False))
-        (self.repo / "skills/ship/SKILL.md").unlink()
-        self.assertIn("ship/SKILL.md", self.cli("deps", ok=False))
+        self.assertIn("Unknown skill", self.cli("panel", "../deliver", ok=False))
+        (self.repo / "skills/deliver/SKILL.md").unlink()
+        self.assertIn("deliver/SKILL.md", self.cli("deps", ok=False))
         self.assertFalse(self.dest.parent.exists())
 
     def test_unreadable_or_unversioned_skill_file_writes_nothing(self):
         file = self.repo / "skills/panel/SKILL.md"
         text = file.read_bytes()
         file.write_bytes(text + b"\xff")
-        self.refused("ship", message=f"Cannot read {file} as UTF-8")
+        self.refused("deliver", message=f"Cannot read {file} as UTF-8")
         file.write_bytes(re.sub(rb'(?m)^  workflow-version: "[0-9]+"\n', b"", text))
-        self.refused("ship", message=f"Missing workflow version in {file}")
+        self.refused("deliver", message=f"Missing workflow version in {file}")
         self.assertFalse(self.dest.parent.exists())
 
     def test_skill_file_that_cannot_be_checked_is_not_called_missing(self):
@@ -238,7 +238,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_missing_shared_cleanup_blocks_dependents_but_not_standalone(self):
         (self.repo / "skills/prune/SKILL.md").unlink()
-        for name in ("ship", "wrap", "coordinate", "deps", "ci", "coverage", "release", "do-the-things"):
+        for name in ("deliver", "wrap", "coordinate", "deps", "ci", "coverage", "release", "do-the-things"):
             self.assertIn("prune/SKILL.md", self.cli(name, ok=False))
             self.assertFalse(self.dest.exists())
         self.cli("triage", "reconcile", "ready")
@@ -278,7 +278,7 @@ class InstallerTests(unittest.TestCase):
 
         def rejected(reason):
             with self.subTest(reason=reason):
-                self.refused("ship", message=str(relative))
+                self.refused("deliver", message=str(relative))
                 self.assertFalse(self.dest.parent.exists())
 
         rejected("missing")
@@ -295,12 +295,12 @@ class InstallerTests(unittest.TestCase):
         rejected("redirected directory")
         helper.parent.unlink()
         scripts.rename(helper.parent)
-        self.assertIn("Would link", self.cli("ship", "--dry-run"))
+        self.assertIn("Would link", self.cli("deliver", "--dry-run"))
         self.assertFalse(self.dest.parent.exists())
-        self.cli("ship")
+        self.cli("deliver")
         self.assertEqual((self.dest / relative).resolve(strict=True), helper)
         helper.rename(outside)
-        self.assertIn(str(relative), self.cli("ship", ok=False))
+        self.assertIn(str(relative), self.cli("deliver", ok=False))
         self.cli("panel")
 
     def test_upgrade_from_standalone_coverage_preserves_link_and_adds_helpers(self):
@@ -326,11 +326,11 @@ class InstallerTests(unittest.TestCase):
     def test_version_two_prune_blocks_delivery_before_linking(self):
         file = self.repo / "skills/prune/SKILL.md"
         file.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "2"', file.read_text()))
-        self.refused("ship", message="Incompatible")
+        self.refused("deliver", message="Incompatible")
         self.assertFalse(self.dest.parent.exists())
 
     def test_incompatible_sibling_blocks_before_linking(self):
-        file = self.repo / "skills/ship/SKILL.md"
+        file = self.repo / "skills/deliver/SKILL.md"
         file.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "999999"', file.read_text()))
         self.assertIn("Incompatible", self.cli("deps", ok=False))
         self.assertFalse(self.dest.parent.exists())
@@ -340,7 +340,7 @@ class InstallerTests(unittest.TestCase):
         entry = self.dest / "coordinate"
         entry.symlink_to(self.repo / "skills/coordinate")
         self.cli("coordinate")
-        self.assertTrue((self.dest / "ship").is_symlink())
+        self.assertTrue((self.dest / "deliver").is_symlink())
         self.assertTrue((self.dest / "panel").is_symlink())
         self.assertTrue((self.dest / "prune").is_symlink())
         file = (entry / "SKILL.md").resolve()
@@ -362,12 +362,12 @@ class InstallerTests(unittest.TestCase):
         link = self.dest / "panel"
         for target in [self.home / "missing", ROOT / "skills/panel"]:
             link.symlink_to(target)
-            self.assertIn(f"\n  {link}, which links to {target}\n", self.cli("ship", ok=False))
+            self.assertIn(f"\n  {link}, which links to {target}\n", self.cli("deliver", ok=False))
             self.assertEqual(os.readlink(link), str(target))
             link.unlink()
         relative = os.path.relpath(self.repo / "skills/panel", self.dest)
         link.symlink_to(relative)
-        self.assertIn("Already linked", self.cli("ship"))
+        self.assertIn("Already linked", self.cli("deliver"))
         self.assertEqual(os.readlink(link), relative)
 
     def test_blocked_destination_and_ancestor_fail_in_both_modes(self):
@@ -382,7 +382,7 @@ class InstallerTests(unittest.TestCase):
                     else:
                         path.symlink_to(target)
                     where = "" if target is None else f", which links to {target}"
-                    self.refused("ship", message=f"Expected a usable directory at {path}{where}. Nothing changed.")
+                    self.refused("deliver", message=f"Expected a usable directory at {path}{where}. Nothing changed.")
                     if target is None:
                         self.assertEqual(path.read_text(), "keep")
                     else:
@@ -404,10 +404,10 @@ class InstallerTests(unittest.TestCase):
         if not alternate.exists() or not alternate.samefile(self.repo):
             self.skipTest("Case-sensitive filesystem")
         self.dest.mkdir(parents=True)
-        existing = self.dest / "ship"
-        existing.symlink_to(alternate / "skills/ship")
-        self.assertIn("Already linked", self.cli("ship"))
-        self.assertEqual(os.readlink(existing), str(alternate / "skills/ship"))
+        existing = self.dest / "deliver"
+        existing.symlink_to(alternate / "skills/deliver")
+        self.assertIn("Already linked", self.cli("deliver"))
+        self.assertEqual(os.readlink(existing), str(alternate / "skills/deliver"))
         self.assertTrue((self.dest / "panel").samefile(self.repo / "skills/panel"))
 
     def test_late_conflict_cannot_overwrite_or_nest(self):
@@ -430,13 +430,13 @@ class InstallerTests(unittest.TestCase):
     def test_detected_agents_get_their_own_folders(self):
         self.claude_dest.parent.mkdir()
         self.antigravity_dest.parent.mkdir(parents=True)
-        output = self.cli("ship")
+        output = self.cli("deliver")
         for folder in [self.dest, self.claude_dest, self.antigravity_dest]:
             self.assertLine(output, "Skills folder", folder)
-            self.assertLinked(folder, CHAINS["ship"])
+            self.assertLinked(folder, CHAINS["deliver"])
         self.assertIn("Claude Code detected; skip with --no-detect", output)
         self.assertIn("Antigravity detected; skip with --no-detect", output)
-        self.assertIn("Already linked", self.cli("ship"))
+        self.assertIn("Already linked", self.cli("deliver"))
 
     def test_legacy_antigravity_folder_is_detected(self):
         (self.home / ".gemini" / "antigravity").mkdir(parents=True)
@@ -581,15 +581,15 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((self.repo / "skills/panel/SKILL.md").is_file())
 
     def test_detected_folders_can_be_skipped(self):
-        mine = self.claude_dest / "ship"
+        mine = self.claude_dest / "deliver"
         mine.mkdir(parents=True)
-        output = self.cli("ship", ok=False)
+        output = self.cli("deliver", ok=False)
         self.assertIn("Claude Code detected; skip with --no-detect", output)
         self.assertFalse(self.dest.exists())
-        self.cli("--no-detect", "ship")
-        self.assertLinked(self.dest, CHAINS["ship"])
+        self.cli("--no-detect", "deliver")
+        self.assertLinked(self.dest, CHAINS["deliver"])
         self.assertEqual(list(self.claude_dest.iterdir()), [mine])
-        self.assertIn("Existing installation", self.cli("--no-detect", "--agent", "claude", "ship", ok=False))
+        self.assertIn("Existing installation", self.cli("--no-detect", "--agent", "claude", "deliver", ok=False))
 
     def test_settings_file_is_not_an_agent(self):
         (self.home / ".claude").write_text("not a folder")
@@ -734,14 +734,14 @@ class InstallerTests(unittest.TestCase):
         other = self.home / "other/skills"
         with self.deny(Path.symlink_to, lambda link: link.parent == other):
             with self.assertRaisesRegex(OSError, re.escape(f"Links made before this remain: 3 in {self.dest}.")):
-                self.run_install(["ship"], [self.dest, other])
+                self.run_install(["deliver"], [self.dest, other])
             code, output, errors = self.run_main("--into", str(other), "triage")
         self.assertEqual(code, 1)
         self.assertRegex(errors, rf"^Installation stopped\. .*Links made before this remain: 1 in {re.escape(str(self.dest))}\.")
         self.assertLine(output, "Linked", self.dest / "triage")
-        self.assertLinked(self.dest, [*CHAINS["ship"], "triage"], install.SKILLS)
-        self.run_install(["ship"], [self.dest, other])
-        self.assertLinked(other, CHAINS["ship"], install.SKILLS)
+        self.assertLinked(self.dest, [*CHAINS["deliver"], "triage"], install.SKILLS)
+        self.run_install(["deliver"], [self.dest, other])
+        self.assertLinked(other, CHAINS["deliver"], install.SKILLS)
         # A folder that cannot be created stops the run the same way.
         third = self.home / "third/skills"
         with self.deny(Path.mkdir, lambda folder: folder == third), self.assertRaises(OSError) as caught:
@@ -827,7 +827,7 @@ class InstallerTests(unittest.TestCase):
     def test_conflict_in_any_folder_blocks_every_folder(self):
         mine = self.claude_dest / "panel"
         mine.mkdir(parents=True)
-        self.refused("ship", message=f"Existing installation at:\n  {mine}\n")
+        self.refused("deliver", message=f"Existing installation at:\n  {mine}\n")
         self.assertFalse(self.dest.exists())
         self.assertEqual(list(self.claude_dest.iterdir()), [mine])
         self.cli("triage")
@@ -844,7 +844,7 @@ class InstallerTests(unittest.TestCase):
         self.claude_dest.symlink_to(other, target_is_directory=True)
         self.dest.mkdir(parents=True)
         (self.dest / "prune").symlink_to(self.home / "moved/skills/prune")
-        output = self.cli("ship", ok=False)
+        output = self.cli("deliver", ok=False)
         self.assertIn(f"\n  {self.dest / 'prune'}, which links to {self.home / 'moved/skills/prune'}\n", output)
         self.assertIn(f"\n  {self.claude_dest / 'panel'}, which is {other / 'panel'}\n", output)
         self.assertIn("If the skills folder itself links into another checkout, remove only that link, "
@@ -883,7 +883,7 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((self.home / ".gemini").exists())
 
     def test_cycle_rejected(self):
-        with patch.dict(install.REQUIRES, panel=("ship",)):
+        with patch.dict(install.REQUIRES, panel=("deliver",)):
             with self.assertRaisesRegex(ValueError, "Circular"):
                 self.run_install(["deps"], [self.dest])
         self.assertFalse(self.dest.exists())
