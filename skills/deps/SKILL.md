@@ -24,7 +24,7 @@ By default, address verified vulnerabilities, broken dependency resolution, and 
 
 Audits work independently. For repairs, read [the coordinator workflow](../coordinate/SKILL.md) and follow its required links before allocating delivery resources or dispatching. Start or continue Deliver’s pending and completed creation records before audit or preflight allocations and maintain them through the final rescan, including private installs, caches, outputs and fixtures. Resolve each link from the **physical** skill file after following symlinks. Use only siblings in this trusted installation with matching workflow versions. If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current agent-skills release, and stop before repairs.
 
-For remote delivery, start the coordinator’s Deliver preflight during the initial audit, before selecting fixes. Carry the results into dispatch and continue safe audit work while decisions are pending. Skip delivery preflight for audit alone.
+For remote delivery, start Deliver’s preflight through the coordinator during the initial audit, before selecting fixes. Carry the results into dispatch and continue safe audit work while decisions are pending. Skip delivery preflight for audit alone.
 
 ## Protect the environment before running tools
 

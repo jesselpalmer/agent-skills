@@ -67,9 +67,10 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 ### Updating an earlier installation
 
+- **`ship` is now `deliver`.** Claude Code's built-in `/ship` command hid a skill with that name, so it was renamed. Type `/deliver` or `$deliver` where you typed `ship` before, and use `deliver` when you rerun the installer with skill names. The installer does not remove the old entry. Remove `ship` from each skills folder you installed into, for example with `rm ~/.agents/skills/ship` and `rm ~/.claude/skills/ship`, without `-r` or a trailing slash for links. For a copied install, keep any customizations before you delete or move the old `ship` folder.
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in every agent folder it detects now. The first rerun after updating from an installer without agent folders may therefore add links in `~/.claude/skills` or `~/.gemini/config/skills`. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
 - **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. If an agent's skills folder is itself a link into another clone, remove only that link, for example with `rm ~/.claude/skills`, without `-r` or a trailing slash. Then rerun the installer. Don't move entries out of the clone. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
-- **Missing prerequisite.** Earlier standalone copies of `deliver` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `deliver` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
+- **Missing prerequisite.** Earlier standalone copies of `ship` (now `deliver`) and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `deliver` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## Compatibility
 
@@ -96,7 +97,7 @@ To check another agent, restart it and ask it to list its skills. If they are mi
 ```text
 deps          Finds and verifies dependency problems
   coordinate  Schedules independent items
-    deliver   Delivers one change through its requested stopping point
+    deliver   Takes one change through its requested stopping point
       panel   Reviews the exact candidate and returns a verdict
       prune   Supplies the cleanup rules for eligible merged resources
 ```

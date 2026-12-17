@@ -138,7 +138,7 @@ class ParserTests(unittest.TestCase):
 
     def test_skill_prefix_detection(self):
         self.assertEqual(SIGIL.findall("Use $panel, then $do-the-things."), ["panel", "do-the-things"])
-        self.assertEqual(SIGIL.findall("Set $prune_dir and $ship-it, or run panel."), [])
+        self.assertEqual(SIGIL.findall("Set $prune_dir and $deliver-it, or run panel."), [])
 
     def test_link_and_anchor_extraction(self):
         backlog = ROOT / "skills/backlog/SKILL.md"
