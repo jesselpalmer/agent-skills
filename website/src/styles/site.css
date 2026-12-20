@@ -1,9 +1,13 @@
 /* Codepail "Parts Manual". One stylesheet for every page, ported from the
-   design prototype (website/design/prototype in the project files), where
-   the per-page rules live in each page module.
-   Tokens first, then base, layout, shared components, then page sections.
-   Brand colours come from brand/tokens.css, which Base.astro loads first:
-   use the names, never raw hex.
+   design prototype (website/design/prototype in the project files).
+   Tokens first, then base, layout, shared components, then page sections,
+   each marked with the page it styles.
+   Brand colors come from brand/tokens.css, which Base.astro loads first.
+   Below the token block (the first :root rule and the @supports block with
+   the dark values) use only the role tokens, --bg to --focus: never a brand
+   color name, a raw color or light-dark(). A rule written with
+   var(--oxide) works in light and is 1.7:1 on the dark page.
+   tests/unit/tokens.test.ts fails if one slips in.
 
    Layout is a 12-column grid inside a 1200 px page: columns of 78 px with
    24 px between them. The margin column that holds section labels is two
@@ -12,7 +16,10 @@
    Spacing uses one scale: 4, 8, 12, 16, 24, 32, 48, 64, 96. */
 
 :root {
-  /* Roles: components use these names and never a brand colour directly,
+  /* A browser without light-dark() gets the light theme whatever the
+     system says, so it must not draw dark scrollbars or a dark first frame. */
+  color-scheme: light;
+  /* Roles: components use these names and never a brand color directly,
      so the dark theme is one block of values. Light values first: a browser
      without light-dark() gets the light theme. */
   --bg: var(--paper);            /* the page */
@@ -22,9 +29,11 @@
   --ink-3: var(--gray-3);        /* labels, step numbers, dashed outlines */
   --rule: var(--gray-1);         /* hairlines on the page */
   --rule-2: var(--gray-2);       /* hairlines on a surface */
+  --rule-3: var(--gray-3);       /* boxes inside a panel: a step's command and output */
   --rule-strong: var(--iron);    /* section rules and panel outlines */
   --accent: var(--oxide);        /* section labels, links, prompt marks, numerals */
-  --line: var(--oxide);          /* the drawing: Fig. 1 and the numbered balloons */
+  --line: var(--oxide);          /* the drawing's lines: Fig. 1 and the numbered balloons */
+  --line-fill: var(--paper);     /* what a drawn piece and a balloon are filled with */
   --mark: var(--signal);         /* small solid shapes only: the grip */
   --band: var(--oxide);          /* the one full-width band on a page */
   --on-band: var(--enamel);
@@ -66,8 +75,10 @@
 /* Dark theme. It follows the system setting: there is no switch on the
    site.
    The page is iron, text is enamel, the accent is oxide-300 (the brand's
-   link colour on dark), and the band stays oxide in both themes. Signal
-   stays a small solid shape. */
+   link color on dark), and the band stays oxide in both themes. Signal
+   stays a small solid shape. Everything that changes with the theme is
+   inside this one @supports block, the logo included, so a browser takes
+   all of it or none of it. */
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
@@ -79,10 +90,33 @@
     --ink-3: light-dark(var(--gray-3), var(--gray-2));
     --rule: light-dark(var(--gray-1), var(--gray-4));
     --rule-2: light-dark(var(--gray-2), var(--gray-3));
-    --rule-strong: light-dark(var(--iron), var(--gray-3));
+    --rule-strong: light-dark(var(--iron), var(--gray-2));
     --accent: light-dark(var(--oxide), var(--oxide-300));
     --line: light-dark(var(--oxide), var(--oxide-300));
+    --line-fill: light-dark(var(--paper), var(--iron));
     --focus: light-dark(var(--iron), var(--enamel));
+  }
+  /* The logo. Oxide alone fails on dark, so the dark theme shows the
+     brand's dark logo: the oxide tile with an enamel pail. Both are in the
+     page and one shows (Logo.astro). The switch lives here, with the
+     colors, so a browser without light-dark() keeps the light logo on its
+     light page. ":root" makes these outrank the .on-dark rule further down. */
+  @media (prefers-color-scheme: dark) {
+    :root .on-light { display: none; }
+    :root .on-dark { display: block; }
+  }
+  /* Readers who ask their system for more contrast get stronger lines,
+     labels and secondary text in both themes. */
+  @media (prefers-contrast: more) {
+    :root {
+      --ink-2: var(--ink);
+      --ink-3: light-dark(var(--gray-4), var(--gray-1));
+      --rule: var(--gray-3);
+      --rule-2: light-dark(var(--gray-3), var(--gray-2));
+      --rule-3: light-dark(var(--iron), var(--gray-1));
+      --rule-strong: light-dark(var(--iron), var(--enamel));
+      --accent: light-dark(var(--oxide), var(--oxide-200));
+    }
   }
 }
 
@@ -256,13 +290,9 @@ ul.plain > li + li { margin-top: 8px; }
 .bar { display: flex; align-items: center; gap: 8px 24px; min-height: var(--header-h); flex-wrap: wrap; position: relative; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; min-height: 44px; }
 .logo, .mark { display: block; flex: none; }
-/* Oxide alone fails on dark, so the dark theme uses the brand's dark logo:
-   the oxide tile with an enamel pail. Both are in the page; one shows. */
+/* The light logo shows by default. The dark logo takes over inside the
+   theme's @supports block near the top of this file. */
 .on-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  .on-light { display: none; }
-  .on-dark { display: block; }
-}
 
 .site-nav { margin-left: auto; }
 .site-nav ul { display: flex; flex-wrap: wrap; align-items: center; list-style: none; gap: 0 4px; }
@@ -290,7 +320,20 @@ ul.plain > li + li { margin-top: 8px; }
   cursor: pointer;
   flex: none;
 }
-.menu-btn:hover, .copy:hover, .copy.done { background: var(--ink); color: var(--bg); }
+.copy.done, .menu-btn[aria-expanded="true"] { background: var(--ink); color: var(--bg); }
+/* Hover only where the pointer hovers: on a touch screen a hover sticks
+   after a tap, so a closed menu would look open and Copy would stay
+   inverted after "Copied" goes back to "Copy". */
+@media (hover: hover) {
+  .menu-btn:hover, .copy:hover { background: var(--ink); color: var(--bg); }
+}
+/* One width for "Copy" and "Copied", so the text beside it does not re-wrap.
+   Not beside a one-line command on a phone, where those 17 px are worth more
+   to the command than a steady button: there it re-wraps while "Copied" shows. */
+.copy { min-width: 7.5em; }
+@media (max-width: 479px) {
+  .cmd.one .copy { min-width: 0; }
+}
 .menu-btn { display: none; }
 /* Controls that need the script are laid out from the first paint, so
    nothing moves when it arrives, but stay unseen until the script has wired
@@ -314,7 +357,7 @@ html:not(.js) .copy, html:not(.js) .tabs { display: none; }
     display: none;
     position: absolute; left: 0; right: 0; top: 100%;
     background: var(--bg);
-    border-bottom: 1px solid var(--rule-strong);
+    border-bottom: 2px solid var(--ink);
     padding: 4px var(--gutter) 12px;
     width: auto;
   }
@@ -370,7 +413,7 @@ pre:focus-visible { outline-offset: -3px; }
 .cmd-line { display: block; }
 @media (max-width: 639px) {
   /* a cut-off command is worse than a wrapped one: wrap with a hanging indent */
-  .cmd pre, .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .cmd-line { padding-left: 2ch; text-indent: -2ch; }
 }
 .ps { color: var(--accent); font-weight: 700; -webkit-user-select: none; user-select: none; }
@@ -423,9 +466,18 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   cursor: pointer;
 }
 .seg-opt input, .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.seg-opt:hover, .chip:hover { background: var(--surface); }
 .seg-opt:has(input:checked), .chip:has(input:checked) { background: var(--ink); color: var(--bg); }
 .seg-opt:has(input:focus-visible), .chip:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; z-index: 1; }
+/* The switch draws its ring inside the option: outside, it would merge into
+   the control's border, which is the same color. On the selected option
+   the ring takes the page color, so it shows against the ink fill. */
+.seg-opt:has(input:focus-visible) { outline-offset: -6px; }
+.seg-opt:has(input:checked:focus-visible) { outline-color: var(--bg); }
+/* Hover underlines the label, as the run tabs and steps do: a change of
+   fill is too faint (1.1:1), and on a panel it reads as a hole. */
+@media (hover: hover) {
+  .chip:not(:has(input:checked)):hover, .seg-opt:not(:has(input:checked)):hover { text-decoration: underline; text-underline-offset: 3px; }
+}
 @media (pointer: coarse), (max-width: 859px) {
   .seg-opt { min-height: 44px; }
 }
@@ -473,7 +525,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   display: inline-grid; place-items: center;
   width: 26px; height: 26px; flex: none;
   border: 1.5px solid var(--line); border-radius: 50%;
-  background: var(--bg);
+  background: var(--line-fill);
   font: 700 var(--s-14)/1 var(--font-text); color: var(--line);
 }
 
@@ -520,6 +572,11 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "calt" 0;
   white-space: pre; overflow-x: auto;
+}
+@media (max-width: 639px) {
+  /* after the rule above, so that it wins: on a phone a wrapped command
+     is better than one cut off at the edge of its box */
+  .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .proc-prompt { margin-top: 4px; font-size: var(--s-14); line-height: 1.7; }
 .proc-note { margin-top: 4px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 44em; }
@@ -570,9 +627,9 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
 .fig1-row { position: relative; display: grid; grid-template-columns: var(--fig-w) var(--fig-no) minmax(0, 1fr); align-items: center; }
 .fig1-draw { position: relative; z-index: 1; display: block; }
 .fig1-piece { display: block; width: 100%; height: auto; overflow: visible; }
-.fig1-piece .line { fill: var(--bg); stroke: var(--line); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.fig1-piece .line { fill: var(--line-fill); stroke: var(--line); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .fig1-piece .grip { fill: var(--mark); }
-.fig1-piece .mark-bg { fill: var(--bg); }
+.fig1-piece .mark-bg { fill: var(--line-fill); }
 .fig1-piece .mark-fill { fill: var(--line); }
 .fig1-piece .mark-ring { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .fig1-no { position: relative; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; }
@@ -710,7 +767,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   font-feature-settings: "liga" 0, "calt" 0;
   white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--surface);
-  border: 1px solid var(--ink-3);
+  border: 1px solid var(--rule-3);
   padding: 8px 12px;
 }
 .step-out { margin-top: 8px; }
@@ -783,7 +840,14 @@ html:not(.js) .parts-count { display: none; }
   cursor: pointer;
   list-style: none;
 }
-.row > summary:hover, .row[open] > summary { background: var(--surface); }
+.row[open] > summary { background: var(--surface); }
+@media (hover: hover) {
+  .row > summary:hover { background: var(--surface); }
+  .row > summary:hover .c-name code { text-decoration: underline; text-underline-offset: 3px; }
+}
+/* the reach label sits on the row's baseline, not on the glyph's */
+.row > summary .reach { align-items: baseline; }
+.row > summary .reach-glyph { align-self: center; }
 .row > summary:focus-visible { outline-offset: -3px; }
 .c-no { font: 500 var(--s-14)/1.7 var(--font-mono); color: var(--ink-3); }
 .c-name code { font-size: var(--s-16); font-weight: 700; }
@@ -807,10 +871,16 @@ code.say { font-weight: 700; white-space: nowrap; }
 .says > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .says code.say { justify-self: start; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .files > li + li { margin-top: 4px; }
-/* standalone links: a 44 px target. The strip keeps its height, so the
-   hit area grows into the cell's own padding instead of moving the text. */
-.run-more a, ul.links a { display: inline-flex; align-items: center; min-height: 44px; }
+/* standalone links: a 44 px target. Not a flex box: a link with code or an
+   arrow in it would break into columns when it wraps. */
+.run-more a, ul.links a {
+  display: inline-block; min-height: 44px;
+  padding-block: 10px;                         /* where lh is not known */
+  padding-block: calc((44px - 1lh) / 2);       /* one line sits in the middle of 44 px */
+}
 ul.links > li + li { margin-top: 0; }
+/* the strip keeps its height: the hit area grows into the cell's own
+   padding instead of moving the text */
 .strip dd > a { display: inline-block; min-width: 44px; padding-block: 13px; margin-block: -13px; }
 @media (pointer: coarse), (max-width: 999px) {
   .files > li + li { margin-top: 0; }
@@ -851,7 +921,9 @@ ul.links > li + li { margin-top: 0; }
 .parts-wrap:has(.chip input[value="publishes"]:checked) .group:not([data-has~="publishes"]) { display: none; }
 
 /* ------------------------------------------------- stopping points (band) */
-.band { background: var(--band); color: var(--on-band); --focus: var(--on-band); }
+/* The band is the same in both themes, the plate inside it included:
+   everything in it takes the light value of every token. */
+.band { background: var(--band); color: var(--on-band); --focus: var(--on-band); color-scheme: light; }
 .band .prompt-line, .band .block { --focus: var(--ink); }
 .band > .wrap::before, .band + .sec > .wrap::before { display: none; }
 .band .sec-label, .band .lead, .band a { color: var(--on-band); }
@@ -878,6 +950,15 @@ ul.links > li + li { margin-top: 0; }
 .stop-name { font-weight: 600; line-height: 1.25; padding-inline: 4px; }
 .stop:has(input:checked) .stop-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .stop-default { margin-top: -2px; padding: 2px 6px; border: 1px solid var(--on-band); }
+/* hover rings the dot: an underline already marks the selected stop */
+@media (hover: hover) {
+  .stop:hover input:not(:checked) { box-shadow: 0 0 0 3px var(--band), 0 0 0 5px var(--on-band); }
+}
+/* on the smallest phones the last stop's name and tag reach the screen's edge */
+@media (max-width: 379px) {
+  .stop-default { padding-inline: 4px; letter-spacing: .04em; }
+  .stop-name { padding-inline: 0; }
+}
 
 /* The values are the stopping points' ids in skills.yaml; StopSelector.astro checks there are four. */
 .selector:has(input[value="review-only"]:checked) { --p: 0; }
@@ -936,6 +1017,8 @@ ul.links > li + li { margin-top: 0; }
   .trust-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
 }
 .excerpt .path { font-weight: 700; }
+/* the line count wraps under the path as one unit on a narrow screen */
+.excerpt .block-head { flex-wrap: wrap; row-gap: 0; }
 .listing {
   display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px;
   padding: 12px 16px;
@@ -973,15 +1056,20 @@ ul.links > li + li { margin-top: 0; }
 ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .agents-note { margin-top: 16px; max-width: 60em; }
 
-/* ====================================================== forced colours */
+/* ====================================================== forced colors */
 /* Selected states are drawn with backgrounds and shadows, which a forced
    palette removes. Give each one an outline or a border instead, and hand
-   the drawing the system's own colours. */
+   the drawing the system's own colors. */
 @media (forced-colors: active) {
   .tab[aria-selected="true"], .chip:has(input:checked), .seg-opt:has(input:checked) { outline: 3px solid Highlight; outline-offset: -4px; }
   .seg-opt { border: 1px solid CanvasText; }
   .site-nav a[aria-current] { border-bottom: 3px solid Highlight; }
+  /* the stops are drawn by hand (forced-color-adjust: none), so every state
+     needs a system color here, the stops a run has passed included */
   .stop input { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+  .selector:has(input[value="local-only"]:checked) .stop-1 input,
+  .selector:has(input[value="leave-open"]:checked) :is(.stop-1, .stop-2) input,
+  .selector:has(input[value="full-delivery"]:checked) :is(.stop-1, .stop-2, .stop-3) input { background: CanvasText; }
   .stop input:checked { background: Highlight; box-shadow: inset 0 0 0 6px Canvas; }
   .track::before { border-color: CanvasText; }
   .track-fill { background: Highlight; forced-color-adjust: none; }
@@ -994,12 +1082,15 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .fig1-no::before { border-color: CanvasText; }
   .fig1-rows::before { background: CanvasText; opacity: .5; }
   .balloon { border-color: CanvasText; color: CanvasText; }
-  .copy.done, .copy:hover, .menu-btn:hover { outline: 2px solid Highlight; }
+  .copy.done, .menu-btn[aria-expanded="true"] { outline: 2px solid Highlight; }
+  @media (hover: hover) {
+    .copy:hover, .menu-btn:hover { outline: 2px solid Highlight; }
+  }
 }
 
 /* ================================================================ print */
 @media print {
-  :root { color-scheme: light; --bg: #fff; --surface: #fff; --band: #fff; --on-band: #000; }
+  :root { color-scheme: light; --bg: #fff; --surface: #fff; --band: #fff; --on-band: #000; --line-fill: #fff; }
   .on-light { display: block !important; }
   .on-dark { display: none !important; }
   html { scroll-padding-top: 0; }
@@ -1018,7 +1109,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   * { animation: none !important; }
 }
 
-/* ---- pages/about.py ---- */
+/* ---- /about (pages/about.astro) ---- */
 /* about */
 .flow > .maker-links { margin-top: 8px; }
 .about-note { border: 1px dashed var(--ink-3); padding: 16px; }
@@ -1031,7 +1122,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .logo-plate { padding: 32px 16px; }
 }
 
-/* ---- pages/run.py ---- */
+/* ---- /runs/<id> (pages/runs/[id].astro) ---- */
 /* ------------------------------------------------------------- run pages */
 .rp-top > .wrap { padding-block: 32px 64px; }
 .rp-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-bottom: 8px; color: var(--ink-3); }
@@ -1170,15 +1261,12 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .md-table td.md-in .md-th { display: inline; margin-right: 8px; }
   .md-table.md-named td + td { margin-top: 8px; }
 }
-/* _tie_arrows: an arrow stays with the last word of its link, and a mark after the link stays with the arrow */
-.rp-tie { white-space: nowrap; }
-.rp-tie > a { white-space: normal; }
 @media print {
   /* every step prints open: a closed row would hide its command */
   .rp-step > summary .tog { display: none; }
 }
 
-/* ---- pages/skill.py ---- */
+/* ---- /skills/<name> (pages/skills/[name].astro) ---- */
 /* ----------------------------------------------------------- skill pages */
 .sp-top > .wrap { padding-block: 32px 64px; }
 .sp-top-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -1296,14 +1384,11 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .sp-do { padding: 12px 16px 16px; }
   .sp-pager .quiet { display: none; }
 }
-/* _tie_arrows: an arrow stays with the last word of its link, and a mark after the link stays with the arrow */
-.sp-tie { white-space: nowrap; }
-.sp-tie > a { white-space: normal; }
 @media print {
   .sp-do, .sp-block, .sp-list > li { break-inside: avoid; }
 }
 
-/* ---- pages/start.py ---- */
+/* ---- /start, /trust and /about: the document pages ---- */
 /* document pages: page head */
 .doc-head > .wrap { padding-block: 48px 64px; }
 .doc-head-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -1329,6 +1414,10 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 @media (min-width: 860px) and (pointer: fine) {
   .toc a { min-height: 32px; }
 }
+/* /skills: the jobs beside Fig. 1, each a number, a name and its question */
+.toc-jobs { grid-template-columns: minmax(0, 1fr); margin-top: 32px; max-width: var(--measure-lead); }
+.toc-jobs a { display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: 2px 8px; align-items: baseline; padding-block: 8px; }
+.toc-q { grid-column: 2; font-size: var(--s-14); color: var(--ink-2); }
 
 /* document pages: a section's text column must be allowed to shrink below a
    long line of output (below 1100 px the section grid has one auto column) */
@@ -1336,33 +1425,11 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 
 .nb { white-space: nowrap; }
 
-/* document pages: a link that stands alone is a touch target of its own. Its
-   hit area grows into the space around it, so the text does not move. */
+/* A link that stands alone in its paragraph (class="solo") is a touch
+   target of its own. Its hit area grows into the space around it, so the
+   text does not move. */
 @media (pointer: coarse), (max-width: 999px) {
-  .solo > a { display: inline-block; max-width: 100%; padding-block: 13px; margin-block: -13px; }
-}
-/* A link that opens or closes a paragraph often has a line to itself on a
-   phone. It stays inline, so the text wraps exactly as before: an inline
-   box's vertical padding adds to what a finger can hit and moves nothing. A
-   closing link grows downward only, because the line above it belongs to the
-   same paragraph and may hold another link. */
-@media (pointer: coarse) {
-  a.edge { padding-block: 14px; }
-  a.edge.end { padding-block: 2px 26px; }
-}
-
-/* document pages: a list of links whose text can run to two lines. The
-   shared rule makes each link a flex box, which sets the arrow beside a
-   wrapped link and leaves no space between two wrapped links. Here the link
-   is an inline box with the same 44 px height on one line. */
-:is(.page-start, .page-trust, .page-about) ul.links a { display: inline-block; min-height: 0; padding-block: 10px; }
-
-/* On a phone the commands of the install procedure wrap, with a hanging
-   indent, as every other command block does, on the home page and on Get
-   started. The shared rule that says so is declared before the .proc pre rule
-   and loses to it. */
-@media (max-width: 639px) {
-  .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .solo > a { display: inline-block; max-width: 100%; padding-block: 14px; margin-block: -14px; }
 }
 
 /* document pages: body rhythm and measure. Running prose is set at the
@@ -1470,7 +1537,7 @@ ul.marks > li::marker { color: var(--accent); }
   .tbl-compat td:nth-child(4) { width: auto; }
 }
 
-/* ---- pages/trust.py ---- */
+/* ---- /trust (pages/trust.astro) ---- */
 /* trust: the reach ladder, four rows */
 .tbl-ladder th[scope="row"] .reach { font-weight: 700; align-items: flex-start; }
 .tbl-ladder th[scope="row"] .reach-glyph { margin-top: 4px; }

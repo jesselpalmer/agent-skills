@@ -9,7 +9,7 @@ import { HEAD_SCRIPT } from '../lib/head-script.ts';
 import { analytics } from '../lib/site-analytics.ts';
 import { listJoin } from '../lib/text.ts';
 import { commitUrl, issuesUrl, pagePath, releaseStatus, repoUrl, shortCommit, site, sourceUrl } from '../site.ts';
-// Brand colours first, then the fonts, then the site's one stylesheet.
+// Brand colors first, then the fonts, then the site's one stylesheet.
 import '../../../brand/tokens.css';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -75,9 +75,8 @@ const { author } = site;
             <li><Ext href={issuesUrl}>Report a problem</Ext></li>
             <li><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext></li>
             <li><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext></li>
-            <li><a href="/llms.txt"><code>llms.txt</code></a></li>
           </ul>
-          <p class="foot-note">Shown at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>. {releaseStatus()} Warranty: none. <Ext href={sourceUrl('LICENSE')}>MIT licensed</Ext>.</p>
+          <p class="foot-note">Shown at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>. {releaseStatus()} Warranty: none. <Ext href={sourceUrl('LICENSE')}>MIT licensed</Ext>. For agents: <a href="/llms.txt"><code>llms.txt</code></a>.</p>
           {counters.length > 0 && <p class="foot-note">Visits are counted by {listJoin(counters)}, without cookies.</p>}
         </div>
       </div>

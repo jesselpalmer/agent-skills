@@ -24,7 +24,7 @@ const shown = text.split('\n').slice(0, Math.min(count, total));
 ---
 
 <div class="block excerpt" id={id}>
-  <div class="block-head"><code class="path">{skill.path}</code><span class="quiet">lines 1 to {shown.length} of {total}</span></div>
+  <div class="block-head"><code class="path">{skill.path}</code><span class="quiet nb">lines 1 to {shown.length} of {total}</span></div>
   <div class="listing" role="group" aria-label={`${skill.path}, lines 1 to ${shown.length}`}>{shown.map((line, i) => <><span class="ln" aria-hidden="true">{i + 1}</span><span class="lt">{line === '' ? '\u00a0' : line}</span></>)}</div>
-  <p class="block-note"><Ext href={linesUrl(skill.path, 1, shown.length)}>Open these lines on GitHub</Ext> <span class="quiet">The whole file is {plural(skill.words, 'word')}.</span></p>
+  <p class="block-note solo"><Ext href={linesUrl(skill.path, 1, shown.length)}>Open these lines on GitHub</Ext> <span class="quiet">The whole file is {plural(skill.words, 'word')}.</span></p>
 </div>

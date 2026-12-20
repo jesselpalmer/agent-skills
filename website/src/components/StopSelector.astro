@@ -10,9 +10,9 @@
 import Code from './Code.astro';
 import Ext from './Ext.astro';
 import PromptLine from './PromptLine.astro';
-import { mergeRulesUrl } from '../lib/content.ts';
+import { carriesStop, mergeRulesUrl, splitPrompt, stopPhrases } from '../lib/content.ts';
 import { getRepository } from '../lib/repo/index.ts';
-import { capitalize, listJoin, numberWord } from '../lib/text.ts';
+import { capitalize, listJoin, lowerFirst, numberWord } from '../lib/text.ts';
 
 interface Props {
   /** Starts the radios' name and the ids inside, which must be unique on the page. */
@@ -25,10 +25,9 @@ const points = repo.stoppingPoints;
 // site.css draws a track of four positions and has a rule for each one's id.
 if (points.length !== 4) throw new Error(`skills.yaml has ${points.length} stopping points; the selector in site.css is drawn for four.`);
 const full = repo.stages.length;
-const merge = repo.stages.indexOf('Merge');
+const phrases = stopPhrases(repo);
 const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes').map((skill) => skill.name);
 const rules = repo.mergeRules;
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 ---
 
 <div class="selector">
@@ -39,9 +38,10 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
   <div class="pos-panels">
     {
       points.map((point) => {
-        const [skill = '', ...rest] = point.example.prompt.split(' ');
-        // A prompt that goes as far as a merge is shown, never offered for copying.
-        const copy = merge === -1 || point.stages <= merge;
+        const example = splitPrompt(point.example.prompt);
+        // These are prompts for the skills that can push and merge, so one without stopping words
+        // would merge: it is shown, never offered for copying.
+        const copy = carriesStop(point.example.prompt, phrases);
         return (
           <div class="pos" data-pos={point.id}>
             <div class="pos-say">
@@ -49,15 +49,15 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
               <p class="pos-words">{point.say.length === 0 ? 'Add no stopping words.' : <>Say {point.say.map((p, i) => <>{i === 0 ? '' : i === point.say.length - 1 ? ' or ' : ', '}<code class="say">{p.phrase}</code></>)}.</>}</p>
               <p>{point.summary}{point.note !== undefined && ` ${point.note}`}</p>
               <span class="label">{copy ? 'For example' : 'A full run looks like this'}</span>
-              <PromptLine skill={skill} text={rest.join(' ')} id={`${prefix}-stop-${point.id}-ex`} copy={copy} what={`the example for ${point.label.toLowerCase()}`} />
+              <PromptLine skill={example.skill} text={example.text} id={`${prefix}-stop-${point.id}-ex`} copy={copy} what={`the example for ${lowerFirst(point.label)}`} />
             </div>
             <ul class="stages" aria-label="What a run does at this stopping point">{repo.stages.map((stage, n) => <li class={n < point.stages ? 'yes' : 'no'}><span class="yn label">{n < point.stages ? 'Does' : 'Does not'}</span><span>{stage}</span></li>)}</ul>
             {
               point.stages === full && (
                 <div class="merge-rules merge-brief">
                   <h4 class="label">When the checks permit a merge</h4>
-                  <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lower(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lower(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
-                  <p><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
+                  <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
+                  <p class="solo"><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
                 </div>
               )
             }
