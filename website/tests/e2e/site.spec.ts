@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -41,6 +42,9 @@ for (const path of pages) {
     await expect(page).toHaveTitle(/Codepail/);
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(canonical).toBe(new URL(path, 'https://codepail.dev').href);
+    // The HTML page is the one search engines index; only its Markdown copy is kept out.
+    expect(response?.headers()['x-robots-tag']).toBeUndefined();
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
     expect(problems).toEqual([]);
   });
 
@@ -65,10 +69,12 @@ for (const path of pages) {
     expect(response.headers()['content-type']).toBe('text/markdown; charset=utf-8');
     expect(response.headers()['x-robots-tag']).toBe('noindex');
     const text = await response.text();
-    expect(text).toMatch(/^---\ntitle: ".+"\ndescription: ".+"\nurl: https:\/\/codepail\.dev\/\S*\n---\n\n/);
-    // The copy has the page's main heading.
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(text).toMatch(/^---\ntitle: ".+"\ndescription: ".+"\nurl: \S+\n---\n\n/);
+    expect(text).toContain(`\nurl: ${canonical}\n`);
+    // The copy has the page's main heading, as a heading of its own.
     const heading = (await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim();
-    expect(text).toContain(`# ${heading}`);
+    expect(text.split('\n')).toContain(`# ${heading}`);
   });
 }
 
@@ -80,14 +86,22 @@ test('agents find the site\'s files: llms.txt, llms-full.txt and the skills inde
   const full = await request.get('/llms-full.txt');
   expect(full.status()).toBe(200);
   expect(full.headers()['x-robots-tag']).toBe('noindex');
+  // Each copy in it is under its title and address, without its own front matter.
+  const fullText = await full.text();
+  expect(fullText).toMatch(/^# Skills for the rest of the job\.\n\nSource: https:\/\/codepail\.dev\/$/m);
+  expect(fullText).not.toMatch(/^title: "/m);
   const index = await request.get('/.well-known/agent-skills/index.json');
   expect(index.headers()['content-type']).toMatch(/^application\/json/);
-  const skills = ((await index.json()) as { skills: { name: string; url: string }[] }).skills;
+  const skills = ((await index.json()) as { skills: { name: string; url: string; digest: string }[] }).skills;
   expect(skills.map((skill) => skill.name).sort()).toEqual([...skillFolders].sort());
-  const archive = await request.get(new URL(skills[0]?.url ?? '', 'http://localhost/.well-known/agent-skills/').pathname);
-  expect(archive.status()).toBe(200);
-  expect(archive.headers()['content-type']).toBe('application/gzip');
-  expect(archive.headers()['access-control-allow-origin']).toBe('*');
+  // Every archive, as served, is the one its digest names, or an agent refuses it.
+  for (const skill of skills) {
+    const archive = await request.get(new URL(skill.url, 'http://localhost/.well-known/agent-skills/').pathname);
+    expect(archive.status(), skill.name).toBe(200);
+    expect(archive.headers()['content-type']).toBe('application/gzip');
+    expect(archive.headers()['access-control-allow-origin']).toBe('*');
+    expect(`sha256:${createHash('sha256').update(await archive.body()).digest('hex')}`, skill.name).toBe(skill.digest);
+  }
 });
 
 test('the 404 page has no Markdown copy', async ({ page }) => {
@@ -310,12 +324,16 @@ test.describe('copy buttons', () => {
     await expect(button).toHaveText('Copy', { timeout: 5000 });
   });
 
-  test('every Copy button on a page has its own name', async ({ page }) => {
-    for (const path of ['/', '/skills', '/skills/deliver', '/start', '/trust', '/runs/panel']) {
+  test('every Copy button and every block that can scroll has its own name, on every page', async ({ page }) => {
+    const repeated = (names: (string | null)[]) => names.filter((name, i) => names.indexOf(name) !== i);
+    for (const path of pages) {
       await page.goto(path);
       const labels = await page.locator('button.copy').evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
-      expect(labels.length, path).toBeGreaterThan(0);
-      expect(labels.filter((label, i) => labels.indexOf(label) !== i), path).toEqual([]);
+      if (['/', '/skills', '/skills/deliver', '/start', '/trust', '/runs/panel'].includes(path)) expect(labels.length, path).toBeGreaterThan(0);
+      expect(repeated(labels), path).toEqual([]);
+      // A block that scrolls sideways is a named region a screen reader lists: two with one name can't be told apart.
+      const blocks = await page.locator('[data-name]').evaluateAll((all) => all.map((b) => b.getAttribute('data-name')));
+      expect(repeated(blocks), path).toEqual([]);
     }
   });
 
@@ -429,6 +447,19 @@ test.describe('nothing moves when the scripts arrive', () => {
 });
 
 test.describe('when the scripts fail to load', () => {
+  test('the home page goes back to its layout without scripts: every run shows, and so does the navigation on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.route(/\/_astro\/.*\.js$/, (route) => route.abort());
+    await page.goto('/');
+    // The head script marked the page as scripted; with no site script to finish the job, it takes that back.
+    await expect(page.locator('html')).not.toHaveClass(/(^|\s)js(\s|$)/);
+    const runs = page.locator('section.run');
+    expect(await runs.count()).toBeGreaterThan(1);
+    for (const run of await runs.all()) await expect(run).toBeVisible();
+    await expect(page.locator('#site-nav').getByRole('link', { name: 'Get started' })).toBeVisible();
+    await expect(page.locator('.menu-btn')).toBeHidden();
+  });
+
   // Script-only controls stay invisible until a script wires them, so a blocked or failed script
   // leaves no button that does nothing.
   for (const path of ['/', '/skills', '/skills/ci', '/start', '/trust']) {

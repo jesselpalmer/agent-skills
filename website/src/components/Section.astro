@@ -12,6 +12,7 @@ interface Props {
 }
 
 const { id, label, heading, lead, class: className } = Astro.props;
+if (heading === undefined && !Astro.slots.has('heading')) throw new Error(`Section ${id}: give it a heading, as the heading prop or the heading slot.`);
 const hasLead = lead !== undefined || Astro.slots.has('lead');
 ---
 

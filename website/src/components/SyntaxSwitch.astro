@@ -5,6 +5,7 @@
  * Three native radios: without the script they switch the prompts on this page (site.css); with
  * it the choice is kept for every page (scripts/site.ts). One per page, beside its first prompt.
  */
+import { SYNTAXES } from '../lib/head-script.ts';
 import { getRepository } from '../lib/repo/index.ts';
 import { listJoin } from '../lib/text.ts';
 
@@ -19,8 +20,7 @@ const rows = getRepository().readme.invocation;
 const total = rows.reduce((sum, row) => sum + row.agents.length, 0);
 // The form most agents share is named by its first agent and "most agents", as one short label.
 const label = (agents: readonly string[]) => (agents.length * 2 > total && agents.length > 1 ? `${agents[0]} and most agents` : listJoin(agents));
-const order = ['slash', 'dollar', 'name'] as const;
-const options = order.map((style) => {
+const options = SYNTAXES.map((style) => {
   const row = rows.find((r) => r.style === style);
   if (row === undefined) throw new Error(`README's "How to run a skill" table has no ${style} row.`);
   return { style, label: label(row.agents) };

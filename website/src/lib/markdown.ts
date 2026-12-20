@@ -129,16 +129,17 @@ function commandsName(lines: readonly string[]): string {
     words.push(word);
   }
   const head = words.join(' ');
+  if (head === '') throw new Error(`A shell block starts with a path, a quote or a variable, so its Copy button has no name: ${lines[0] ?? ''}`);
   return lines.length > 1 ? `the ${lines.length} commands from ${head}` : `the ${head} command`;
 }
 
 /**
  * Wrap a shell block the way CommandBlock.astro does: one line per command after a "$" that is
  * neither read out nor copied, each shell word unbreakable, and a Copy button that scripts/site.ts
- * wires up. A block of several
- * commands gets a head row labelled Terminal, so its "$" is never mistaken for Codex's $name.
+ * wires up. A block of several commands gets a head row labelled Terminal, so its "$" is never
+ * mistaken for Codex's $name. `names` holds the Copy buttons' names so far in this document.
  */
-function copyable(pre: Element): Element {
+function copyable(pre: Element, names: Set<string>): Element {
   const command = textOf(pre).replace(/\n+$/, '');
   const code = pre.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
   if (code === undefined) throw new Error('A shell block has no code element to copy.');
@@ -154,7 +155,13 @@ function copyable(pre: Element): Element {
     ],
   }));
   const what = commandsName(lines);
-  pre.properties = { dataName: what.replace(/^t/, 'T') };
+  // Two Copy buttons with one name would be told apart by nothing but their place on the page.
+  if (names.has(what)) throw new Error(`Two shell blocks in one document would both be named "${what}". Give one of them a different first command.`);
+  names.add(what);
+  // Focusable and named in the HTML, as a block that scrolls sideways must be; scripts/site.ts
+  // takes that off again wherever the block fits.
+  const name = what.replace(/^t/, 'T');
+  pre.properties = { dataName: name, tabIndex: 0, role: 'region', ariaLabel: name };
   const button: Element = {
     type: 'element',
     tagName: 'button',
@@ -287,6 +294,7 @@ function rehypeRepoLinks(options: PluginOptions) {
       if (!namedCells(node)) parent.children[index] = scrollable(node, labels);
       return 'skip';
     });
+    const names = new Set<string>();
     visit(tree, 'element', (node: Element, index, parent) => {
       if (node.tagName !== 'pre') return;
       // Long lines scroll sideways, so the block must take keyboard focus, and a name to announce.
@@ -295,7 +303,7 @@ function rehypeRepoLinks(options: PluginOptions) {
       const language = languageOf(node);
       if (!options.copyShell || language === undefined || !SHELL.has(language)) return 'skip';
       if (parent === undefined || index === undefined) return 'skip';
-      parent.children[index] = copyable(node);
+      parent.children[index] = copyable(node, names);
       return 'skip';
     });
     visit(tree, 'element', (node: Element) => {

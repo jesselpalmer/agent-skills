@@ -13,6 +13,11 @@ export function capitalize(text: string): string {
 }
 
 /** "a, b and c". */
+/** The text with its first letter lowercased, for a label inside a sentence: "Open PR" becomes "open PR". */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 export function listJoin(items: readonly string[], conjunction: 'and' | 'or' = 'and'): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} ${conjunction} ${items.at(-1)}`;

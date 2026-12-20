@@ -6,9 +6,10 @@
  *
  * A control that needs this script is in the page from the first paint but unseen until it is
  * wired up here (data-ready, see site.css), so nothing moves when the script arrives and no button
- * does nothing if it never does.
+ * does nothing if it never does. If this script never runs, or fails part way, the page goes back
+ * to its layout without scripts (see lib/head-script.ts and fallBack below).
  */
-import { OTHER_SYNTAXES, SYNTAX_KEY } from '../lib/head-script.ts';
+import { ENHANCED, SYNTAX_KEY, SYNTAXES, type Syntax } from '../lib/head-script.ts';
 
 const doc = document;
 const root = doc.documentElement;
@@ -71,8 +72,9 @@ function selectSource(button: HTMLElement): boolean {
 function enableCopy() {
   for (const button of all<HTMLButtonElement>('button.copy')) {
     let reset: number | undefined;
+    const from = button.dataset['copyFrom'];
+    if (from !== undefined && doc.getElementById(from) === null) console.error(`A Copy button copies from #${from}, which is not on the page.`, button);
     button.addEventListener('click', async () => {
-      const from = button.dataset['copyFrom'];
       const source = from !== undefined ? doc.getElementById(from) : null;
       const text = button.dataset['copy'] ?? (source !== null ? visibleText(source) : '');
       const copied = text !== '' && (await writeText(text));
@@ -100,13 +102,12 @@ function enableCopy() {
 
 /* ---- the agent choice: one for the whole site, remembered ---- */
 
-type Syntax = 'slash' | (typeof OTHER_SYNTAXES)[number];
 const SYNTAX_SAID: Record<Syntax, string> = {
   slash: 'Example prompts now start with a slash.',
   dollar: 'Example prompts now start with a dollar sign, for Codex.',
   name: 'Example prompts now ask for the skill by name, for Gemini CLI.',
 };
-const isSyntax = (value: string | null): value is Syntax => value === 'slash' || (OTHER_SYNTAXES as readonly (string | null)[]).includes(value);
+const isSyntax = (value: string | null): value is Syntax => (SYNTAXES as readonly (string | null)[]).includes(value);
 
 function savedSyntax(): Syntax {
   let saved: string | null = null;
@@ -178,9 +179,11 @@ const tabSets: TabSet[] = [];
 function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
     const tabs = all<HTMLButtonElement>('[role="tab"]', list);
-    const panels = tabs.map((tab) => doc.getElementById(tab.getAttribute('aria-controls') ?? ''));
-    if (panels.some((panel) => panel === null)) continue;
-    const shown = panels as HTMLElement[];
+    const shown = tabs.map((tab) => doc.getElementById(tab.getAttribute('aria-controls') ?? '')).filter((panel) => panel !== null);
+    if (shown.length !== tabs.length) {
+      console.error('A tab list names a panel that is not on the page, so its runs stay as they are without scripts.', list);
+      continue;
+    }
     const select = (index: number, focus: boolean) => {
       tabs.forEach((tab, i) => {
         const on = i === index;
@@ -199,7 +202,7 @@ function enableTabs() {
     });
     tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i, false)));
     list.addEventListener('keydown', (event) => {
-      const i = tabs.indexOf(doc.activeElement as HTMLButtonElement);
+      const i = tabs.findIndex((tab) => tab === doc.activeElement);
       if (i < 0) return;
       const next = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
       if (next === undefined) return;
@@ -317,12 +320,28 @@ function enableMenu() {
   ready(button);
 }
 
+/**
+ * The page as it is without scripts, after a step below failed: the .js layout hides what only
+ * this script shows (see site.css), and the tabs may already have hidden their other panels.
+ */
+function fallBack() {
+  root.classList.remove('js');
+  for (const panel of all('[role="tabpanel"]')) panel.hidden = false;
+}
+
 export function enhance() {
-  enableCopy();
-  enableSyntax();
-  enableTabs();
-  enableFilters();
-  enableMenu();
+  try {
+    enableCopy();
+    enableSyntax();
+    enableTabs();
+    enableFilters();
+    enableMenu();
+  } catch (error) {
+    console.error('The page could not be enhanced, so it is shown as it is without scripts.', error);
+    fallBack();
+    return;
+  }
+  root.setAttribute(ENHANCED, '');
   window.addEventListener('resize', queueFit);
   // "toggle" does not bubble, so listen while it is captured.
   doc.addEventListener('toggle', queueFit, true);

@@ -220,7 +220,7 @@ describe('check-links on the Markdown copies', () => {
     expect(output).toContain('/index.md: https://codepail.dev/skills.md#nope points to an id that /skills does not have');
     expect(output).toContain('/index.md: /skills.md should be an absolute URL');
     expect(output).toContain('/index.md: https://github.com/jesselpalmer/codepail/blob/main/missing.md points to missing.md, which is not in the repository');
-    expect(output).toContain('/index.md: javascript:alert(1 is not a web link');
+    expect(output).toContain('/index.md: javascript:alert(1) is not a web link');
     expect(output).toContain('/llms.txt: https://codepail.dev/runs/gone.md points to /runs/gone.md');
     expect(output).toContain('/llms.txt: https://codepail.dev/nowhere points to /nowhere, which the build does not have');
   });

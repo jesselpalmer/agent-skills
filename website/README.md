@@ -20,7 +20,7 @@ Open http://localhost:4321. The dev server reloads when anything in `skills/`, `
 | `npm run build:analytics` | Builds the site into `dist-analytics/` with made-up Statcounter and PostHog IDs, as production builds it with real ones (see [Visit counters](#visit-counters)). The browser tests and Lighthouse use it. |
 | `npm run serve` | Serves `dist/` the way Vercel will: clean URLs, redirects, headers and the production Content-Security-Policy. |
 | `npm run check` | Type-checks the site. |
-| `npm test` | Unit and consistency tests (Vitest), including a copy of the repository edited to show that each consistency check fails when its source changes, and the link checker run on a small site with one problem at a time. |
+| `npm test` | Unit and consistency tests (Vitest), including a copy of the repository edited to show that each consistency check fails when its source changes, the link checker run on a small site with one problem at a time, and the stylesheet's color rule (see [Colors](#colors)). |
 | `npm run check:links` | Checks every internal link, fragment, repository file link, canonical URL and sitemap entry in `dist/`, offline. |
 | `npm run test:e2e` | Browser tests (Playwright) against `dist/`, served by `scripts/serve.mjs` on port 4323: axe on every page in the sitemap, console and CSP errors, headers and redirects, copy buttons, the recorded runs, keyboard use, pages without JavaScript and 320px screens. Then the visit counters against `dist-analytics/` on port 4324, with every request to another site answered by the test. |
 | `npm run screenshots` | Saves full-page screenshots at desktop, tablet and mobile widths to `screenshots/`. |
@@ -68,15 +68,28 @@ To change a skill, edit its folder, then reread its entry in `src/data/skills.ya
 
 The skill gets its page, catalog entry, sitemap entry and links automatically.
 
+## For agents
+
+Agents can read the site without parsing its HTML, and find and install the skills from it.
+
+- **A Markdown copy of every page** at its URL plus `.md` (`/index.md` for the home page), announced in each page's head with `<link rel="alternate" type="text/markdown">`. The copies are made from the built pages after the build (`src/lib/agents/copies.ts` and `html-to-markdown.ts`, run from `astro.config.ts`), so they say what the pages say. Mark anything that is only for the screen with `data-md="skip"`; navigation, buttons and drawings are left out anyway. Every link in a copy is absolute and leads to another copy where there is one. The dev server makes none: build and serve to see them.
+- **`/llms.txt`**, an index of the site built from the repository data (`src/lib/agents/llms.ts`), and **`/llms-full.txt`**, the copies it lists outside its Optional section, one after another, each under its title and address.
+- **`/.well-known/agent-skills/index.json`**, the [Agent Skills discovery](https://agentskills.io) index, with each skill as a reproducible `.tar.gz` of its folder and that archive's SHA-256 digest. `npx skills add https://codepail.dev` reads it.
+- `vercel.json` serves the copies as `text/markdown`, marks them and `llms-full.txt` `noindex` so search engines index the HTML pages, and allows any origin to fetch the agent files. The link check covers the copies and both llms files.
+
+## Colors
+
+The dark theme follows the reader's system setting. Every color that changes with the theme is a role token (`--bg`, `--surface`, `--ink` and so on) defined once at the top of `src/styles/site.css`, with its light and dark values inside one `@supports (color: light-dark(...))` block, so a browser takes all of the dark theme or none of it. Below that block, use only the role tokens: never a brand color name such as `--oxide`, a raw color or `light-dark()`. A rule written with a brand color looks right in light and can be unreadable in dark, so `tests/unit/tokens.test.ts` fails when one appears. The browser tests run axe on every page in both themes.
+
 ## Deploying
 
 Vercel builds the site from the `website` folder.
 
 - Create a Vercel project from this repository with **Root Directory** set to `website`, and keep **Include files outside the root directory in the Build Step** on, because the build reads `../skills`, `../README.md` and the rest of the repository.
 - `vercel.json` sets the build, clean URLs, security headers, long caching for hashed assets, and permanent redirects from `www.codepail.dev`, `codepail.com` and `www.codepail.com` to `https://codepail.dev`. The redirects take effect only once those domains are added to the project.
-- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which Fig. 1 and the stopping-point selector use for layout values worked out at build time, and beyond the site itself only what the visit counters need (below).
+- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows one inline script, the few lines in each page's head that mark the page as scripted and restore the reader's choice of agent before the first paint, by its SHA-256 hash: change that script and the hash in `vercel.json` must change too, which `tests/unit/head-script.test.ts` checks. It allows inline `style` attributes, which Fig. 1 and the stopping-point selector use for layout values worked out at build time, and beyond the site itself only what the visit counters need (below).
 - `ignoreCommand` skips a deployment when nothing the site is built from has changed since the branch's last successful deployment. When it can't tell, such as on a branch's first deployment, it builds.
-- A production build (`VERCEL_ENV=production`) stops while any page still shows a placeholder only the maintainer can fill, such as the link to his personal site. Those are marked with `class="placeholder"` and stand out on previews.
+- A production build (`VERCEL_ENV=production`) stops while any page still shows a placeholder only the maintainer can fill, such as the link to the maintainer's personal site. Those are marked with `class="todo"` and stand out on previews.
 
 The site has no server code, database or cookies.
 

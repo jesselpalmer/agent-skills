@@ -52,7 +52,9 @@ export function firstRef(text: string): CodeRef {
   const match = REF.exec(text);
   if (match?.[1] === undefined || match[2] === undefined) throw new Error(`No code reference like \`install.py:12\` in: ${text.slice(0, 80)}`);
   const from = Number(match[2]);
-  return { path: match[1], from, to: match[3] === undefined ? from : Number(match[3]) };
+  const to = match[3] === undefined ? from : Number(match[3]);
+  if (to < from) throw new Error(`The code reference ${match[0]} ends before it starts.`);
+  return { path: match[1], from, to };
 }
 
 /** The first sentence of a piece of a report. A period inside a code span doesn't end it. */
@@ -65,6 +67,15 @@ export function firstSentence(text: string): string {
 /** The bold leads of a bulleted list, without their final period: `- **Python 3.9 and 3.15**, ...` gives "Python 3.9 and 3.15". */
 export function boldLeads(section: string): string[] {
   return [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((m) => (m[1] ?? '').replace(/\.$/, ''));
+}
+
+/** Every line of a section that looks like an item, so that one in another shape stops the build instead of going missing. */
+function sameCount(section: string, candidate: RegExp, found: readonly unknown[], what: string): void {
+  const lines = section.split('\n').filter((line) => candidate.test(line));
+  if (lines.length !== found.length) {
+    const count = lines.length === 1 ? '1 line that looks' : `${lines.length} lines that look`;
+    throw new Error(`The report has ${count} like ${what}, but only ${found.length} in the shape the site reads: ${lines.join(' / ').slice(0, 200)}`);
+  }
 }
 
 function numbered(found: readonly { number: number }[], what: string): void {
@@ -87,7 +98,10 @@ export function panelFindings(report: string, notes: Readonly<Record<number, str
     if (note !== undefined && !rest.includes(note)) throw new Error(`Finding ${number} of the panel report no longer says: ${note}`);
     return { number, title: m[2] ?? '', ref: firstRef(rest), ...(note !== undefined ? { note } : {}) };
   });
+  sameCount(section, /^\d+\. /, findings, 'panel findings');
   numbered(findings, 'panel findings');
+  const unknown = Object.keys(notes).filter((key) => !findings.some((finding) => String(finding.number) === key));
+  if (unknown.length > 0) throw new Error(`A note is kept for panel finding ${unknown.join(', ')}, which the report does not have.`);
   const checked = /^All are low severity\..*$/m.exec(section)?.[0];
   if (checked === undefined) throw new Error('The panel report no longer says how its findings were checked ("All are low severity. ...").');
   const unverified = boldLeads(reportSection(report, 'What was not verified'));
@@ -114,6 +128,8 @@ export function coverageGaps(report: string): CoverageGaps {
     title: firstSentence(m[2] ?? ''),
     ref: firstRef(m[3] ?? ''),
   }));
+  sameCount(answer, /^\d+\. /, top, 'gaps the answer names');
+  sameCount(ranked, /^\| \d+ \|/, rows, 'rows of smaller gaps');
   const gaps = [...top, ...rows];
   numbered(gaps, 'coverage gaps');
   const confirmed = /Each of the \w+ was confirmed three ways\. (.+)$/m.exec(answer)?.[1];

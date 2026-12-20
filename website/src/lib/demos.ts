@@ -48,6 +48,11 @@ const pickedStep = z.strictObject({
   name: z.string().min(1),
   /** What it established, in one line. */
   found: z.string().min(1),
+  /**
+   * Which lines of the step's output the home page shows, as [from, to] ranges counted from 1.
+   * Needed when the output is longer than HOME_LINES; leave it out to show all of a short one.
+   */
+  lines: z.array(z.tuple([z.number().int().positive(), z.number().int().positive()])).min(1).optional(),
 });
 
 const config = z.strictObject({
@@ -63,7 +68,7 @@ const config = z.strictObject({
       id: z.string().regex(/^[a-z-]+$/),
       folder: z.string(),
       skill: z.string(),
-      /** The question the run answers, used as its tab label. */
+      /** The reader's question the run answers: its tab, its heading and its page title lead with it. */
       question: z.string().min(1),
       title: z.string(),
       prompt: z.string(),
@@ -93,6 +98,18 @@ export interface PickedStep {
   readonly name: string;
   readonly found: string;
   readonly step: DemoStep;
+  /** The step's command as the home page shows it, cut with "…" when long (commandExcerpt). */
+  readonly command: string | null;
+  /** The lines of its output the home page shows, with "…" where lines are left out (outputExcerpt). */
+  readonly excerpt: readonly string[] | null;
+}
+
+/** What was typed to start a run: the agent's prefix, the skill and the rest of the prompt. */
+export interface TypedPrompt {
+  /** The prefix as typed: "/" for most agents, "$" for Codex. */
+  readonly prefix: '/' | '$';
+  readonly skill: string;
+  readonly text: string;
 }
 export type Recording = z.infer<typeof config>['recording'];
 export type DemoConfig = z.infer<typeof config>;
@@ -104,6 +121,8 @@ export interface Demo {
   readonly title: string;
   /** The prompt as the person typed it, with the agent's prefix. */
   readonly prompt: string;
+  /** The same prompt in its parts, so a page shows it exactly as it was typed. */
+  readonly typed: TypedPrompt;
   readonly where: string;
   readonly touched: string;
   readonly setup: string;
@@ -134,8 +153,77 @@ export interface LogSpan {
   readonly text: string;
 }
 
-/** What no recorded run holds, said on every run page and under the runs on the home page. */
-export const NOT_RECORDED = 'No time or token figures were recorded, and no run of a skill that pushes or merges has been recorded yet.';
+/**
+ * What no recorded run holds, said on every run page and under the runs on the home page. The run
+ * pages stop the build if a run of a skill that can push and merge is added (runs/[id].astro).
+ */
+export const NOT_RECORDED =
+  'No figures for the agents’ own time or token use were recorded, and no run of a skill that pushes or merges has been recorded yet.';
+
+/** The most lines of a step's output the home page shows. Each run's own page shows all of them. */
+export const HOME_LINES = 12;
+
+/** About how many characters of a step's command the home page shows. */
+export const HOME_COMMAND = 160;
+
+/** Marks where the home page leaves part of a recorded command or output out. */
+export const CUT = '…';
+
+/**
+ * A step's output as the home page shows it: the lines `ranges` names (from demos.yaml, counted
+ * from 1), or all of them, with a line of "…" wherever lines are left out. Ranges outside the
+ * output, out of order or overlapping, or more lines than HOME_LINES, are problems.
+ */
+export function outputExcerpt(
+  output: string,
+  ranges: readonly (readonly [number, number])[] | undefined,
+  where: string,
+): { lines: string[]; problems: string[] } {
+  const all = output.replace(/\n$/, '').split('\n');
+  if (ranges === undefined) {
+    if (all.length <= HOME_LINES) return { lines: all, problems: [] };
+    return { lines: [], problems: [`${where}: the output has ${all.length} lines, more than the ${HOME_LINES} the home page shows. Name the ones to show with lines: [[from, to]].`] };
+  }
+  const problems: string[] = [];
+  const lines: string[] = [];
+  let last = 0;
+  for (const [from, to] of ranges) {
+    if (from > to || from <= last || to > all.length) {
+      problems.push(`${where}: lines ${from} to ${to} are not in order within the output's ${all.length} lines.`);
+      continue;
+    }
+    if (from > last + 1) lines.push(CUT);
+    lines.push(...all.slice(from - 1, to));
+    last = to;
+  }
+  if (last < all.length) lines.push(CUT);
+  const shown = lines.filter((line) => line !== CUT).length;
+  if (shown > HOME_LINES) problems.push(`${where}: lines names ${shown} lines of output, more than the ${HOME_LINES} the home page shows.`);
+  return { lines, problems };
+}
+
+/**
+ * A step's command as the home page shows it: whole when it is short, otherwise its first three
+ * lines, cut after the last whole statement (after a ; or an &&) or the last word within about
+ * HOME_COMMAND characters, with "…" after it.
+ */
+export function commandExcerpt(command: string): string {
+  const lines = command.split('\n');
+  const kept = lines.slice(0, 3).join('\n');
+  if (kept.length <= HOME_COMMAND) return lines.length > 3 ? `${kept}\n${CUT}` : command;
+  const head = kept.slice(0, HOME_COMMAND);
+  const statement = Math.max(head.lastIndexOf('; ') + 1, head.lastIndexOf(' && ') + 3);
+  const word = head.lastIndexOf(' ');
+  const end = statement > HOME_COMMAND / 3 ? statement : word > 0 ? word : HOME_COMMAND;
+  return `${kept.slice(0, end).trimEnd()} ${CUT}`;
+}
+
+/** The parts of a prompt as typed, such as "/ci Diagnose …" or "$ci Diagnose …". */
+export function typedPrompt(prompt: string): TypedPrompt | null {
+  const match = /^([/$])([a-z][\w-]*)(?:\s+([\s\S]*))?$/.exec(prompt);
+  if (match === null) return null;
+  return { prefix: match[1] === '$' ? '$' : '/', skill: match[2] ?? '', text: match[3] ?? '' };
+}
 
 /**
  * The stretches of a log that the recording's README describes in its note on that folder: entries
@@ -154,12 +242,16 @@ export function logSpans(readmeText: string, folder: string, steps: number): { s
     spans.push({ from: Number(rechecks[1]), to: Number(rechecks[2]), label: 'Re-checks', text: 'These entries re-check the numbers against files the run saved.' });
   }
   spans.sort((a, b) => a.from - b.from);
-  const problems = spans.flatMap((span, i) => {
+  // A range the note names in other words would otherwise go unmarked without a word.
+  const named = [...note.matchAll(/\bentries (\d+) to (\d+)\b/gi)].map((m) => `${m[1]} to ${m[2]}`);
+  const unread = named.filter((range) => !spans.some((span) => `${span.from} to ${span.to}` === range));
+  const problems = unread.map((range) => `src/data/demos/README.md: the note on ${folder} names entries ${range} in words the site does not read, so they would not be marked.`);
+  problems.push(...spans.flatMap((span, i) => {
     const before = spans[i - 1];
     if (span.from < 1 || span.to > steps || span.from > span.to) return [`src/data/demos/README.md: ${folder} entries ${span.from} to ${span.to} are not steps of the log, which has ${steps}.`];
     if (before !== undefined && span.from <= before.to) return [`src/data/demos/README.md: ${folder} entries ${before.from} to ${before.to} and ${span.from} to ${span.to} overlap.`];
     return [];
-  });
+  }));
   return { spans, problems };
 }
 
@@ -354,10 +446,20 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
       }
       const said = [recorded.summary, recorded.command, recorded.excerpt, recorded.perspective, recorded.verdict].filter(Boolean).join('\n');
       problems.push(...checkAgainst(choice.found, said, `${where} step ${choice.n}`));
-      return [{ name: choice.name, found: choice.found, step: recorded }];
+      let excerpt: string[] | null = null;
+      if (recorded.excerpt !== undefined) {
+        const cut = outputExcerpt(recorded.excerpt, choice.lines, `${where} step ${choice.n}`);
+        problems.push(...cut.problems);
+        excerpt = cut.lines;
+      } else if (choice.lines !== undefined) {
+        problems.push(`${where} step ${choice.n}: names lines, but the step has no output.`);
+      }
+      const command = recorded.command === undefined ? null : commandExcerpt(recorded.command);
+      return [{ name: choice.name, found: choice.found, step: recorded, command, excerpt }];
     });
     // A run of a skill starts with the skill's name after the agent's prefix, such as /ci or $ci.
-    if (!new RegExp(`^[/$]${entry.skill}(?:\\s|$)`).test(entry.prompt)) {
+    const typed = typedPrompt(entry.prompt);
+    if (typed === null || typed.skill !== entry.skill) {
       problems.push(`${where}: the prompt should start with /${entry.skill} or $${entry.skill}, the skill this run is of`);
     }
     // The whole prompt, as a code span, so a prompt cut short still fails.
@@ -389,6 +491,7 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
       question: entry.question,
       title: entry.title,
       prompt: entry.prompt,
+      typed: typed ?? { prefix: '/', skill: entry.skill, text: entry.prompt },
       where: entry.where,
       touched: entry.touched,
       setup: entry.setup,

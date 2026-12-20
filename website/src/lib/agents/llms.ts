@@ -1,4 +1,4 @@
-import { partsOrder } from '../content.ts';
+import { partsOrder, stopWords, type NamedStop } from '../content.ts';
 import type { Demos } from '../demos.ts';
 import { installerCommand, readmeCommandLines } from '../readme-content.ts';
 import type { Repository } from '../repo/index.ts';
@@ -25,11 +25,7 @@ const STYLE: Readonly<Record<InvocationStyle, (agents: string) => string>> = {
 export function llmsTxt(repo: Repository, runs: Demos): string {
   const count = repo.skills.length;
   const publishers = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
-  const stop = (id: string) => {
-    const phrase = repo.stoppingPoints.find((point) => point.id === id)?.say[0]?.phrase;
-    if (phrase === undefined) throw new Error(`skills.yaml has no ${id} stopping point for llms.txt to name.`);
-    return phrase;
-  };
+  const stop = (id: NamedStop) => stopWords(repo, id);
   const reachLabel = new Map(repo.reach.map((level) => [level.id, level.label]));
   const checked = repo.readme.compatibility.filter((row) => row.status === 'verified').map((row) => row.name);
   const calls = repo.readme.invocation.map((row) => STYLE[row.style](listJoin(row.agents)));

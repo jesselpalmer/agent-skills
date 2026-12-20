@@ -1,13 +1,13 @@
 ---
 /**
  * A recorded run in short: what was typed, then the steps the home page lists, each with what it
- * found. A step opens (native details) to its command and any output, under a label that says
- * where the output came from. Commands and output are the recording's own (src/data/demos/).
+ * found. A step opens (native details) to its command and output, under a label that says where
+ * the output came from. Commands and output are the recording's own (src/data/demos/), cut with
+ * "…" where they are long (lib/demos.ts); the run's own page shows every step in full.
  */
 import Md from './Md.astro';
 import PromptLine from './PromptLine.astro';
 import { outputLabel, type Demo, type Recording } from '../lib/demos.ts';
-import { splitPrompt } from '../lib/content.ts';
 
 interface Props {
   demo: Demo;
@@ -16,26 +16,25 @@ interface Props {
 }
 
 const { demo, recording, prefix } = Astro.props;
-const typed = splitPrompt(demo.prompt.replace(/^[/$]/, ''));
 const file = 'website/src/data/demos.yaml';
 ---
 
 <div class="run-steps">
   <span class="label">What was typed</span>
-  <PromptLine skill={typed.skill} text={typed.text} id={`${prefix}-prompt`} fixed="/" what={`the prompt of the ${demo.skill} run`} />
+  <PromptLine skill={demo.typed.skill} text={demo.typed.text} id={`${prefix}-prompt`} fixed={demo.typed.prefix} what={`the prompt of the ${demo.skill} run`} />
   <p class="steps-head"><span class="label">What it did</span> <span class="quiet">{demo.picked.length} of {demo.steps.length} steps</span></p>
   <ol class="steps">
     {
-      demo.picked.map(({ name, found, step }, i) => {
-        const out = step.excerpt === undefined ? null : outputLabel(step);
+      demo.picked.map(({ name, found, step, command, excerpt }, i) => {
+        const out = excerpt === null ? null : outputLabel(step);
         return (
           <li>
             <details class="step">
               <summary><span class="step-n" aria-hidden="true">{i + 1}</span><span class="step-say">{step.role === 'reviewer' && <><span class="label step-role">Reviewer</span> </>}{name}{step.verdict !== undefined && <> <span class="step-verdict">{step.verdict}</span></>}</span><span class="step-found"><Md text={found} file={file} /></span><span class="tog" aria-hidden="true"></span></summary>
               <div class="step-body">
-                {step.command !== undefined && <pre class="step-cmd" data-name={`Command for step ${i + 1}`}><code><span class="ps" aria-hidden="true">$ </span>{step.command}</code></pre>}
-                {out !== null && <div class="step-out"><span class="label">{out}</span><pre data-name={`Step ${i + 1}: ${out}`}><code>{step.excerpt}</code></pre></div>}
-                {step.command === undefined && out === null && <p class="quiet">The record has no command or output for this step.</p>}
+                {command !== null && <pre class="step-cmd" data-name={`Command for step ${i + 1} of the ${demo.skill} run`}><code><span class="ps" aria-hidden="true">$ </span>{command}</code></pre>}
+                {out !== null && excerpt !== null && <div class="step-out"><span class="label">{out}</span><pre data-name={`Step ${i + 1} of the ${demo.skill} run: ${out}`}><code>{excerpt.join('\n')}</code></pre></div>}
+                {command === null && out === null && <p class="quiet">The record has no command or output for this step.</p>}
               </div>
             </details>
           </li>

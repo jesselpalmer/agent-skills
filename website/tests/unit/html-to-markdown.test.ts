@@ -62,6 +62,14 @@ describe('text', () => {
     expect(md('<p>2. Build the change</p><p># not a heading</p><p>- not an item</p>')).toBe('2\\. Build the change\n\n\\# not a heading\n\n\\- not an item\n');
   });
 
+  test('a paragraph that would open a code fence is escaped', () => {
+    expect(md('<p>~~~ not a fence</p>')).toBe('\\~~~ not a fence\n');
+  });
+
+  test('an ampersand that would start a character reference is escaped, others are not', () => {
+    expect(md('<p>Write &amp;copy; or &amp;#169; for the sign, and R&amp;D stays.</p>')).toBe('Write \\&copy; or \\&#169; for the sign, and R&D stays.\n');
+  });
+
   test('elements laid out apart on screen get a space, punctuation does not', () => {
     expect(md('<p><span class="yn label">Does</span><span>Merge</span></p><p><code>ci</code><span class="vh">, read-only;</span></p>')).toBe(
       '**Does** Merge\n\n`ci`, read-only;\n',
@@ -110,6 +118,16 @@ describe('blocks', () => {
   test("recorded output says whose it is, and a fenced block in it doesn't end the code block early", () => {
     const block = '<div class="block out"><div class="block-head"><code class="block-cmd"><span class="ps" aria-hidden="true">$ </span>cat notes.md</code></div><pre><code>```sh\nls\n```</code></pre></div>';
     expect(md(block)).toBe('Output of `cat notes.md`:\n\n````text\n```sh\nls\n```\n````\n');
+  });
+
+  test('a fence is longer than any line in the block that could close it, indented up to three spaces', () => {
+    expect(md('<pre><code>   ````\nstill code\n</code></pre>')).toBe('`````text\n   ````\nstill code\n`````\n');
+  });
+
+  test('a block head that says only Terminal is left out, one that says more is kept', () => {
+    const block = (label: string) => `<div class="block cmd"><div class="block-head"><span class="label">${label}</span><button>Copy</button></div><pre><code><span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>git pull</span></code></pre></div>`;
+    expect(md(block('Terminal'))).toBe('```sh\ngit pull\n```\n');
+    expect(md(block('Terminal, in your clone'))).toBe('**Terminal, in your clone**\n\n```sh\ngit pull\n```\n');
   });
 
   test('a code block keeps the language it names', () => {

@@ -18,11 +18,11 @@ import ReachGlyph from '../../components/ReachGlyph.astro';
 import RunResult from '../../components/RunResult.astro';
 import SyntaxSwitch from '../../components/SyntaxSwitch.astro';
 import Base from '../../layouts/Base.astro';
-import { carriesStop, examplePrompts, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, splitPrompt, startupWords, stopPhrases, tryPrompt } from '../../lib/content.ts';
+import { carriesStop, examplePrompts, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, splitPrompt, startupWords, stopPhrases, stopWords, tryPrompt } from '../../lib/content.ts';
 import { getDemos } from '../../lib/demos.ts';
 import { installerCommand } from '../../lib/readme-content.ts';
 import { countWords, getRepository, skillByName } from '../../lib/repo/index.ts';
-import { capitalize, listJoin, numberWord, plural } from '../../lib/text.ts';
+import { capitalize, listJoin, lowerFirst, numberWord, plural } from '../../lib/text.ts';
 import { commitUrl, shortCommit, site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() => getRepository().skills.map((skill) => ({ params: { name: skill.name }, props: { name: skill.name } }))) satisfies GetStaticPaths;
@@ -54,15 +54,13 @@ const others = examplePrompts(skill).filter((prompt) => prompt !== `${first.skil
 const stopsEarly = new Set(skill.catalog.examples.filter((example) => example.stopsEarly !== undefined).map((example) => example.prompt));
 const fullRuns = publishes ? others.filter((prompt) => !carriesStop(prompt, phrases) && !stopsEarly.has(prompt)) : [];
 const safe = others.filter((prompt) => !fullRuns.includes(prompt));
-const stopWord = (id: string) => repo.stoppingPoints.find((point) => point.id === id)?.say[0]?.phrase ?? id;
-const [localOnly, leaveOpen] = [stopWord('local-only'), stopWord('leave-open')];
+const [localOnly, leaveOpen] = [stopWords(repo, 'local-only'), stopWords(repo, 'leave-open')];
 
 const notFor = skill.skipWhen === null ? null : capitalize(skill.skipWhen.replace(/^Skip\s+/, ''));
 const descriptionWords = countWords(skill.description);
 const rules = repo.mergeRules;
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const sources = [...new Map(catalog.modifiers.map((m) => phraseSource(skill, m)).filter((s) => s.url !== null).map((s) => [s.tag, s])).values()];
-const described = catalog.modifiers.some((m) => phraseSource(skill, m).tag === 'described');
+const sources = [...new Map(catalog.modifiers.map((m) => phraseSource(skill, m)).filter((s) => s.kind === 'file').map((s) => [s.tag, s])).values()];
+const described = catalog.modifiers.some((m) => phraseSource(skill, m).kind === 'described');
 const run = getDemos().demos.find((demo) => demo.skill === skill.name);
 const { recording } = getDemos();
 const pushers = skill.installs.filter((name) => skillByName(repo, name).catalog.reach === 'publishes');
@@ -161,8 +159,8 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
             publishes && (
               <>
                 <h3 class="sp-sub">When it merges</h3>
-                <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lower(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lower(c.case)))}.</p>
-                <p><a href="/#control">Where a run stops</a> <span class="sep" aria-hidden="true">·</span> <a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
+                <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}.</p>
+                <p class="solo"><a href="/#control">Where a run stops</a> <span class="sep" aria-hidden="true">·</span> <a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
               </>
             )
           }
@@ -174,9 +172,9 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               <h2 class="sp-h" id="phrases-h">Phrases that change a run</h2>
               <p>Plain words you add to a prompt. They are not flags: your agent reads them as instructions.</p>
               <ul class="plain sp-list sp-phrases">
-                {catalog.modifiers.map((m) => { const source = phraseSource(skill, m); return <li>{source.tag === 'described' ? <b class="sp-say">{m.say}</b> : <Code class="say" text={m.say} />}<span class="sp-src">{source.tag}</span><span class="sp-eff"><Md text={m.effect} /></span></li>; })}
+                {catalog.modifiers.map((m) => { const source = phraseSource(skill, m); return <li>{source.kind === 'described' ? <b class="sp-say">{m.say}</b> : <Code class="say" text={m.say} />}<span class="sp-src">{source.tag}</span><span class="sp-eff"><Md text={m.effect} /></span></li>; })}
               </ul>
-              <p class="quiet">The tag beside each phrase says where its wording comes from: {sources.map((s, i) => <>{i === 0 ? '' : i === sources.length - 1 ? ' and ' : ', '}<Ext href={s.url ?? ''}>{s.tag === 'SKILL.md' ? <>this skill’s <code>SKILL.md</code></> : s.tag === 'README' ? 'the README' : <code>{s.tag}</code>}</Ext></>)}.{described && ' “Described” marks a kind of request that has no set wording.'}</p>
+              <p class="quiet">The tag beside each phrase says where its wording comes from: {sources.map((s, i) => <>{i === 0 ? '' : i === sources.length - 1 ? ' and ' : ', '}<Ext href={s.url}>{s.tag === 'SKILL.md' ? <>this skill’s <code>SKILL.md</code></> : s.tag === 'README' ? 'the README' : <code>{s.tag}</code>}</Ext></>)}.{described && ' “Described” marks a kind of request that has no set wording.'}</p>
             </section>
           )
         }
@@ -205,7 +203,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               <div class="sp-run-grid">
                 <div class="sp-run-facts">
                   <p class="label">What was typed</p>
-                  <PromptLine skill={splitPrompt(run.prompt.replace(/^[/$]/, '')).skill} text={splitPrompt(run.prompt.replace(/^[/$]/, '')).text} id="run-prompt" fixed="/" what="the prompt of the recorded run" />
+                  <PromptLine skill={run.typed.skill} text={run.typed.text} id="run-prompt" fixed={run.typed.prefix} what="the prompt of the recorded run" />
                   <p>Recorded {recording.date} with {recording.model}, on {run.where}. {run.setup}</p>
                   <p class="run-more"><a href={`/runs/${run.id}`}>Full log of the {run.skill} run, {run.steps.length} steps</a></p>
                   <p class="quiet">The log page has every step and says what was recorded and what was not.</p>

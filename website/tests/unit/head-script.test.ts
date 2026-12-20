@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
-import { HEAD_SCRIPT, OTHER_SYNTAXES, SYNTAX_KEY } from '../../src/lib/head-script.ts';
+import { ENHANCED, HEAD_SCRIPT, OTHER_SYNTAXES, SYNTAX_KEY } from '../../src/lib/head-script.ts';
 import { policiesFor } from '../../src/lib/site-analytics.ts';
 import vercel from '../../vercel.json';
 
@@ -17,36 +17,53 @@ describe('the inline head script', () => {
     expect(scriptSrc).not.toContain("'unsafe-inline'");
   });
 
-  test('marks the page as scripted and applies a saved prompt form, and nothing else', () => {
-    const html = { classes: new Set<string>(), attributes: new Map<string, string>() };
-    const run = (saved: string | null, storage = true) => {
-      html.classes.clear();
-      html.attributes.clear();
-      const documentElement = {
-        classList: { add: (name: string) => html.classes.add(name) },
-        setAttribute: (name: string, value: string) => html.attributes.set(name, value),
-      };
-      const localStorage = {
-        getItem: (key: string) => {
-          if (!storage) throw new Error('storage is off');
-          return key === SYNTAX_KEY ? saved : null;
-        },
-      };
-      new Function('document', 'localStorage', HEAD_SCRIPT)({ documentElement }, localStorage);
+  /** Runs the script against a stand-in page, and returns what it did. */
+  function run(saved: string | null, storage = true) {
+    const classes = new Set<string>();
+    const attributes = new Map<string, string>();
+    const listeners = new Map<string, () => void>();
+    const documentElement = {
+      classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) },
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      hasAttribute: (name: string) => attributes.has(name),
     };
+    const document = { documentElement, addEventListener: (type: string, listener: () => void) => listeners.set(type, listener) };
+    const localStorage = {
+      getItem: (key: string) => {
+        if (!storage) throw new Error('storage is off');
+        return key === SYNTAX_KEY ? saved : null;
+      },
+    };
+    new Function('document', 'localStorage', HEAD_SCRIPT)(document, localStorage);
+    return { classes, attributes, listeners };
+  }
+
+  test('marks the page as scripted and applies a saved prompt form, and nothing else', () => {
     for (const id of OTHER_SYNTAXES) {
-      run(id);
-      expect([...html.classes]).toEqual(['js']);
-      expect(Object.fromEntries(html.attributes)).toEqual({ 'data-syn': id });
+      const page = run(id);
+      expect([...page.classes]).toEqual(['js']);
+      expect(Object.fromEntries(page.attributes)).toEqual({ 'data-syn': id });
     }
     for (const saved of [null, 'slash', 'other', '"><script>']) {
-      run(saved);
-      expect([...html.classes]).toEqual(['js']);
-      expect(html.attributes.size).toBe(0);
+      const page = run(saved);
+      expect([...page.classes]).toEqual(['js']);
+      expect(page.attributes.size).toBe(0);
     }
     // Storage that throws, as in some private modes, leaves the default form.
-    run('dollar', false);
-    expect([...html.classes]).toEqual(['js']);
-    expect(html.attributes.size).toBe(0);
+    const page = run('dollar', false);
+    expect([...page.classes]).toEqual(['js']);
+    expect(page.attributes.size).toBe(0);
+  });
+
+  test('takes the page back to its layout without scripts if the site script never enhanced it', () => {
+    const failed = run(null);
+    expect([...failed.listeners.keys()]).toEqual(['DOMContentLoaded']);
+    failed.listeners.get('DOMContentLoaded')?.();
+    expect([...failed.classes]).toEqual([]);
+
+    const enhanced = run(null);
+    enhanced.attributes.set(ENHANCED, '');
+    enhanced.listeners.get('DOMContentLoaded')?.();
+    expect([...enhanced.classes]).toEqual(['js']);
   });
 });

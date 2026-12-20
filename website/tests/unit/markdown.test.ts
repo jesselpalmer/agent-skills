@@ -86,6 +86,15 @@ describe('rendering', () => {
     expect(html).toMatch(/<div class="block cmd"><div class="block-head"><span class="label">Terminal<\/span><button class="copy"[^>]*aria-label="Copy the 2 commands from cd codepail"/);
   });
 
+  test('two shell blocks that would share a Copy button name stop the build', async () => {
+    const markdown = '```sh\npython3 install.py\n```\n\nAgain:\n\n```sh\npython3 install.py\n```';
+    await expect(renderMarkdown(markdown, 'README.md', names, { copyShell: true })).rejects.toThrow(/would both be named "the python3 install.py command"/);
+  });
+
+  test('a shell block that starts with a path has no words to name its Copy button, and stops the build', async () => {
+    await expect(renderMarkdown('```sh\n./install.py\n```', 'README.md', names, { copyShell: true })).rejects.toThrow(/has no name/);
+  });
+
   test('a long path in a shell block may wrap after a slash, never inside a name, and copies whole', async () => {
     const markdown = '```sh\ncd ~/.claude/skills/coordinate\n```';
     const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });

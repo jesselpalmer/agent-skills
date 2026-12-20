@@ -121,9 +121,12 @@ function preText(nodes: readonly ElementContent[]): string {
 /** Whitespace as HTML shows it: any run of it, non-breaking spaces included, is one space. */
 const collapse = (text: string) => text.replace(/\s+/g, ' ');
 
-/** Markdown characters in running text, escaped so they read as written. */
+/**
+ * Markdown characters in running text, escaped so they read as written, and an "&" that would
+ * otherwise start a character reference such as &copy;.
+ */
 function escapeText(text: string): string {
-  return text.replace(/[\\`*_[\]<]/g, '\\$&');
+  return text.replace(/[\\`*_[\]<]/g, '\\$&').replace(/&(?=#?[0-9A-Za-z]+;)/g, '\\&');
 }
 
 /** A code span that holds its text whatever backticks it contains. */
@@ -344,14 +347,15 @@ function preBlock(el: Element): Block[] {
 }
 
 /**
- * The head row of a block on the site: a shell block's head holds only its Copy button and a
- * "Terminal" label, so it is left out; a recorded-output block's head names the command or the file.
+ * The head row of a block on the site. A shell block's head that says only "Terminal" adds nothing
+ * to a sh code block, so it is left out; one that says more ("Terminal, in your clone") is kept. A
+ * recorded-output block's head names the command or the file.
  */
 function blockHead(el: Element, state: State): Block[] {
   const command = el.children.find((child): child is Element => isElement(child) && hasClass(child, 'block-cmd'));
   if (command !== undefined) return paragraph(`Output of ${codeSpan(plainText(command.children))}:`);
   const text = tidy(inline(el.children, state));
-  return text === '' || /^\*\*Terminal\b/.test(text) ? [] : paragraph(text);
+  return text === '' || text === '**Terminal**' ? [] : paragraph(text);
 }
 
 /** A description list as "**Term:** text", or the term on its own line when the description has more than one block. */
@@ -407,14 +411,15 @@ function table(el: Element, state: State): Block[] {
   return out;
 }
 
-/** Characters that would start a heading, list, quote or rule at the start of a paragraph, escaped. */
+/** Characters that would start a heading, list, quote, rule or fence at the start of a paragraph, escaped. */
 function escapeStart(text: string): string {
-  if (/^(#{1,6}(\s|$)|>|[-+*](\s|$)|=+\s*$|-{3,}\s*$)/.test(text)) return `\\${text}`;
+  if (/^(#{1,6}(\s|$)|>|[-+*](\s|$)|=+\s*$|-{3,}\s*$|~{3,})/.test(text)) return `\\${text}`;
   return text.replace(/^(\d+)([.)])(\s|$)/, '$1\\$2$3');
 }
 
+/** A backtick fence longer than any line in the text that could close it (up to three spaces in, as CommonMark allows). */
 function fence(text: string): string {
-  const longest = Math.max(0, ...[...text.matchAll(/^`{3,}/gm)].map((run) => run[0].length));
+  const longest = Math.max(0, ...[...text.matchAll(/^ {0,3}(`{3,})/gm)].map((run) => run[1]?.length ?? 0));
   return '`'.repeat(Math.max(3, longest + 1));
 }
 

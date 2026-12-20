@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { gzip, sha256, skillArchives, tar } from '../../src/lib/agents/archive.ts';
 import { DISCOVERY_SCHEMA, discoveryIndex } from '../../src/lib/agents/discovery.ts';
 import { llmsTxt } from '../../src/lib/agents/llms.ts';
+import { partsOrder } from '../../src/lib/content.ts';
 import { getDemos } from '../../src/lib/demos.ts';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readBytes } from '../../src/lib/repo/files.ts';
@@ -113,7 +114,7 @@ describe('llms.txt', () => {
 
   test("lists every skill's Markdown copy once, in parts-list order", () => {
     const skills = links.filter((link) => link.url.startsWith(`${site.url}/skills/`));
-    expect(skills.map((link) => link.name).sort()).toEqual(repo.skills.map((skill) => skill.name).sort());
+    expect(skills.map((link) => link.name)).toEqual(partsOrder(repo).map((skill) => skill.name));
     for (const link of skills) expect(link.url).toBe(new URL(markdownPath(`/skills/${link.name}`), site.url).href);
   });
 

@@ -21,15 +21,18 @@ interface Props {
 const { lines: given, label, copy = true, what, class: className } = Astro.props;
 const lines = typeof given === 'string' ? [given] : given;
 const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
+// Above 640 px a long command can scroll sideways: the block is focusable and named in the HTML,
+// and scripts/site.ts takes that off again wherever it fits.
+const name = what.charAt(0).toUpperCase() + what.slice(1);
 ---
 
 {
   label !== undefined ? (
     <div class:list={['block cmd', className]}>
       <div class="block-head"><span class="label">{label}</span>{copy && <CopyButton text={lines.join('\n')} what={what} />}</div>
-      <pre data-name={what}><code set:html={body} /></pre>
+      <pre data-name={name} tabindex="0" role="region" aria-label={name}><code set:html={body} /></pre>
     </div>
   ) : (
-    <div class:list={['block cmd one', className]}><pre data-name={what}><code set:html={body} /></pre>{copy && <CopyButton text={lines.join('\n')} what={what} />}</div>
+    <div class:list={['block cmd one', className]}><pre data-name={name} tabindex="0" role="region" aria-label={name}><code set:html={body} /></pre>{copy && <CopyButton text={lines.join('\n')} what={what} />}</div>
   )
 }

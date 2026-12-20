@@ -15,7 +15,8 @@ import Section from '../components/Section.astro';
 import SkillExcerpt from '../components/SkillExcerpt.astro';
 import StopSelector from '../components/StopSelector.astro';
 import Base from '../layouts/Base.astro';
-import { getDemos } from '../lib/demos.ts';
+import { stopWords } from '../lib/content.ts';
+import { getDemos, NOT_RECORDED } from '../lib/demos.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { countWords, getRepository } from '../lib/repo/index.ts';
 import { readmeSentencesHtml, requirementsLine } from '../lib/readme-content.ts';
@@ -73,7 +74,7 @@ const strip = [
           <p class="lead">Your coding agent already writes code. {site.name} adds {count} skills for the work around it: decide what to do next, take one change through tests and review, find out why CI is red, see what the tests miss, ship the release.</p>
           <p class="cover-agents"><span class="label">Checked in</span> {listJoin(checked.map((row) => row.name))}. <a href="#agents">Other agents</a></p>
           <div class="cover-install" id="install"><Procedure prefix="cover" /></div>
-          <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>local only</code> or <code>leave PRs open</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
+          <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>{stopWords(repo, 'local-only')}</code> or <code>{stopWords(repo, 'leave-open')}</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
         </div>
         <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
       </div>
@@ -88,12 +89,12 @@ const strip = [
     <Fragment slot="lead">Each ran on {site.name}’s own repository at commit <code>{short}</code>: {recording.model} in a cloud session on {recording.platform}, given the skill file and the prompt. The reports are shown as the agents wrote them, with what they could not verify.</Fragment>
     <div class="runs tabbed" slot="wide">
       <div class="tabs" role="tablist" aria-label="Recorded runs">
-        {demos.map((demo, i) => <button class="tab" type="button" role="tab" id={`run-${demo.id}-tab`} aria-controls={`run-${demo.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}><code>{demo.skill}</code><span class="tab-q">{demo.title}</span></button>)}
+        {demos.map((demo, i) => <button class="tab" type="button" role="tab" id={`run-${demo.id}-tab`} aria-controls={`run-${demo.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}><code>{demo.skill}</code><span class="tab-q">{demo.question}</span></button>)}
       </div>
       {
         demos.map((demo) => (
           <section class="run" id={`run-${demo.id}`} aria-labelledby={`run-${demo.id}-h`}>
-            <h3 class="run-title" id={`run-${demo.id}-h`}><code>{demo.skill}</code> {demo.title}</h3>
+            <h3 class="run-title" id={`run-${demo.id}-h`}><code>{demo.skill}</code> {demo.question}</h3>
             <div class="run-grid">
               <RunResult demo={demo} prefix={`run-${demo.id}`} heading="h4" />
               <RunSteps demo={demo} recording={recording} prefix={`run-${demo.id}`} />
@@ -101,7 +102,7 @@ const strip = [
           </section>
         ))
       }
-      <p class="runs-note quiet">Commands are shown as each agent logged them. Output appears only where the recording has it: the ci run’s was replayed afterwards from the API responses and logs the run saved, the panel run’s comes from the lead’s log and the reviewers’ reports, and the coverage run’s log kept none. No time or token figures were recorded, and no run of a skill that pushes or merges has been recorded yet. Each run’s page says what was logged and what was not.</p>
+      <p class="runs-note quiet">Commands are shown as each agent logged them. Output appears only where the recording has it: the ci run’s was replayed afterwards from the API responses and logs the run saved, the panel run’s comes from the lead’s log and the reviewers’ reports, and the coverage run’s log kept none. {NOT_RECORDED} Each run’s page says what was logged and what was not.</p>
     </div>
   </Section>
 
@@ -129,7 +130,7 @@ const strip = [
       <Disclosure id="dry-run">
         <Fragment slot="summary"><span class="label">Fig. 2</span> See what <Code text={dryRun.command} /> prints: {dryLines} lines, nothing written</Fragment>
         <Figure number={2} id="fig2" class="fig-2">
-          <OutputBlock text={dryRun.output} label={`$ ${dryRun.command}`} note={CAPTURE_NOTE} />
+          <OutputBlock run={dryRun} note={CAPTURE_NOTE} />
           <Fragment slot="caption">What <Code text={dryRun.command} /> prints. Nothing is written.</Fragment>
         </Figure>
       </Disclosure>

@@ -9,7 +9,8 @@ const first = demos[0] as Entry;
 const second = demos[1] as Entry;
 const last = demos.at(-1) as Entry;
 const stepCount = (folder: string) => (JSON.parse(readFileSync(`src/data/demos/${folder}/steps.json`, 'utf8')) as unknown[]).length;
-const tab = (page: Page, demo: Entry) => page.getByRole('tab', { name: `${demo.skill} ${demo.title}` });
+// Each run is introduced by the reader's question it answers, as the design asks.
+const tab = (page: Page, demo: Entry) => page.getByRole('tab', { name: `${demo.skill} ${demo.question}` });
 
 /** Every tab says whether it is selected, only the selected one is in the Tab order, and only its run shows. */
 async function expectSelected(page: Page, selected: Entry) {
@@ -66,11 +67,13 @@ test.describe('recorded runs on the home page', () => {
     await page.goto('/');
     const run = page.locator(`#run-${last.id}`);
     await tab(page, last).click();
-    const step = run.locator('.steps > li').first();
+    const step = run.locator('.steps > li').filter({ has: page.locator('.step-out') }).first();
     await expect(step.locator('.step-body')).toBeHidden();
     await step.locator('summary').click();
     await expect(step.locator('.step-body')).toBeVisible();
-    await expect(step.locator('.step-cmd, .step-out, .quiet').first()).toBeVisible();
+    await expect(step.locator('.step-cmd')).toBeVisible();
+    await expect(step.locator('.step-out > .label')).toHaveText(/\S/);
+    await expect(step.locator('.step-out pre')).toBeVisible();
   });
 
   test('a link into a run that is not selected selects it', async ({ page }) => {
@@ -87,7 +90,7 @@ test.describe('recorded runs without JavaScript', () => {
     await expect(page.getByRole('tablist')).toBeHidden();
     for (const demo of demos) {
       const run = page.locator(`#run-${demo.id}`);
-      await expect(run.getByRole('heading', { name: `${demo.skill} ${demo.title}` })).toBeVisible();
+      await expect(run.getByRole('heading', { name: `${demo.skill} ${demo.question}` })).toBeVisible();
       await expect(run.locator('.result-head')).toHaveText(demo.result.headline);
       await expect(run.locator('.steps > li')).toHaveCount(demo.steps.length);
     }
@@ -97,7 +100,8 @@ test.describe('recorded runs without JavaScript', () => {
 for (const demo of demos) {
   test(`/runs/${demo.id} shows the result, every recorded step and every caveat`, async ({ page }) => {
     await page.goto(`/runs/${demo.id}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(demo.title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(demo.question);
+    await expect(page).toHaveTitle(new RegExp(`^${demo.question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} A recorded run of ${demo.skill}, `));
     await expect(page.locator('#run-prompt')).toHaveText(demo.prompt);
     await expect(page.locator('.result-head')).toHaveText(demo.result.headline);
     await expect(page.locator('.rp-log > li')).toHaveCount(stepCount(demo.folder));

@@ -48,15 +48,11 @@ function readPage(file: string, dist: string, origin: URL): BuiltPage | null {
   if (typeof href !== 'string' || !href.startsWith('/') || !href.endsWith('.md')) throw new Error(`${where}: its Markdown copy should be a path on this site ending in .md, not ${String(href)}.`);
   if (typeof canonical !== 'string') throw new Error(`${where} announces a Markdown copy but has no canonical URL.`);
   const description = elements(head, 'meta').find((meta) => meta.properties['name'] === 'description')?.properties['content'];
-  const [title] = elements(head, 'title');
-  return {
-    file,
-    tree,
-    copy: href,
-    canonical: new URL(canonical, origin),
-    title: title === undefined ? '' : textOf(title).trim(),
-    description: typeof description === 'string' ? description : '',
-  };
+  const [titleElement] = elements(head, 'title');
+  const title = titleElement === undefined ? '' : textOf(titleElement).trim();
+  if (title === '') throw new Error(`${where} announces a Markdown copy but has no <title>.`);
+  if (typeof description !== 'string' || description.trim() === '') throw new Error(`${where} announces a Markdown copy but has no description.`);
+  return { file, tree, copy: href, canonical: new URL(canonical, origin), title, description };
 }
 
 /** YAML front matter: a JSON string is a valid YAML string, whatever it holds. */
@@ -84,6 +80,25 @@ export function writeMarkdownCopies(dist: string, origin: URL): { pages: number;
 }
 
 /**
+ * A copy as one part of llms-full.txt: its front matter dropped, because in the middle of a file
+ * its --- lines read as rules, and its title first with its address under it.
+ */
+function fullTextPart(copy: string, href: string): string {
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(copy);
+  const url = front === null ? undefined : /^url: (\S+)$/m.exec(front[1] ?? '')?.[1];
+  if (front === null || url === undefined) throw new Error(`${href} has no front matter with its url.`);
+  const lines = copy.slice(front[0].length).trim().split('\n');
+  // The title is the first # heading, before any code block (a shell comment can start with "# ").
+  const fenceAt = lines.findIndex((line) => line.trimStart().startsWith('```'));
+  const at = lines.slice(0, fenceAt < 0 ? lines.length : fenceAt).findIndex((line) => line.startsWith('# '));
+  if (at < 0) throw new Error(`${href} has no # title, so llms-full.txt can't put its address under it.`);
+  // The title leads the part, and a breadcrumb above it moves below it with the rest.
+  const rest = [...lines.slice(0, at), ...lines.slice(lines[at + 1] === '' ? at + 2 : at + 1)];
+  while (rest[0] === '') rest.shift();
+  return [lines[at], '', `Source: ${url}`, '', ...rest].join('\n');
+}
+
+/**
  * llms-full.txt: llms.txt's title and summary, then every Markdown copy it lists outside the
  * Optional section. False when the build has no llms.txt.
  */
@@ -100,7 +115,7 @@ function writeFullText(dist: string, origin: URL): boolean {
       if (url.origin !== origin.origin || !url.pathname.endsWith('.md')) continue;
       const file = path.join(dist, decodeURIComponent(url.pathname));
       if (!existsSync(file)) throw new Error(`llms.txt lists ${href}, which the build has no Markdown copy for.`);
-      parts.push(readFileSync(file, 'utf8').trim());
+      parts.push(fullTextPart(readFileSync(file, 'utf8'), href));
     }
   }
   writeFileSync(path.join(dist, 'llms-full.txt'), `${parts.join('\n\n')}\n`);

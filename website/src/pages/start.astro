@@ -18,7 +18,7 @@ import Prompt from '../components/Prompt.astro';
 import PromptLine from '../components/PromptLine.astro';
 import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
-import { stopPhrase } from '../lib/content.ts';
+import { splitPrompt, stopPhrase, stoppingPoint } from '../lib/content.ts';
 import { installerOption } from '../lib/installer-options.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { renderInline } from '../lib/markdown.ts';
@@ -28,7 +28,7 @@ import { getRepository, skillByName } from '../lib/repo/index.ts';
 import type { CheckStatus } from '../lib/repo/readme.ts';
 import { readmeSection } from '../lib/repo/readme.ts';
 import { codeSpans, findTable, parseTables } from '../lib/repo/tables.ts';
-import { capitalize, listJoin, numberWord } from '../lib/text.ts';
+import { capitalize, listJoin, lowerFirst, numberWord } from '../lib/text.ts';
 import { issuesUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
@@ -94,13 +94,9 @@ const folderRows = await Promise.all(folderTable.rows.map((cells) => Promise.all
 const full = repo.stages.length;
 const earlier = repo.stoppingPoints.filter((point) => point.stages < full);
 const fullRun = repo.stoppingPoints.find((point) => point.stages === full);
-const local = repo.stoppingPoints.find((point) => point.id === 'local-only');
-const leave = repo.stoppingPoints.find((point) => point.id === 'leave-open');
-if (fullRun === undefined || local === undefined || leave === undefined) throw new Error('skills.yaml: Get started needs the full run and the local-only and leave-open stopping points.');
-const split = (prompt: string) => {
-  const space = prompt.indexOf(' ');
-  return { skill: prompt.slice(0, space), text: prompt.slice(space + 1) };
-};
+const local = stoppingPoint(repo, 'local-only');
+const leave = stoppingPoint(repo, 'leave-open');
+if (fullRun === undefined) throw new Error('skills.yaml: Get started needs the stopping point that goes through every stage.');
 
 const html = {
   reviews: await quote('Reviews need an agent', 2),
@@ -187,21 +183,21 @@ const option = (flag: string) => installerOption(flag);
   <Section id="disk" label="On disk" heading="What lands on disk" lead="Symbolic links, and the folders that hold them. Nothing is copied.">
     <div class="flow">
       <Figure number={1} id="fig1" class="fig-out">
-        <OutputBlock text={dry.output} label={`$ ${dry.command}`} note={CAPTURE_NOTE} />
+        <OutputBlock run={dry} note={CAPTURE_NOTE} />
         <Fragment slot="caption">What <Code text={dry.command} /> prints. Nothing is written.</Fragment>
       </Figure>
       <p><Fragment set:html={html.lists} /> Each line after that is one link. Here <code>{ci.name}</code> brings the {numberWord(ci.installs.length)} skills it needs, so there are {numberWord(perFolder)} links in each of {numberWord(folders)} folders. The second folder is there because the home folder in the capture had a <code>~/.claude</code> folder.</p>
       <Disclosure id="dry-all">
         <Fragment slot="summary"><span class="label">Output</span> See what step 1, <Code text={dryAll.command} />, prints: {dryAll.output.split('\n').length} lines for all {count} skills</Fragment>
-        <OutputBlock text={dryAll.output} label={`$ ${dryAll.command}`} />
+        <OutputBlock run={dryAll} />
       </Disclosure>
       <Disclosure id="real-run">
         <Fragment slot="summary"><span class="label">Output</span> See the real run of <Code text={real.command} /></Fragment>
-        <OutputBlock text={real.output} label={`$ ${real.command}`} />
+        <OutputBlock run={real} />
       </Disclosure>
       <Disclosure id="rerun">
         <Fragment slot="summary"><span class="label">Output</span> See the same command run a second time: every link is already in place</Fragment>
-        <OutputBlock text={again.output} label={`$ ${again.command}`} note="The second run, in the same home folder." />
+        <OutputBlock run={again} name={`Output of ${again.command}, run a second time`} note="The second run, in the same home folder." />
       </Disclosure>
       <h3 id="where">Which folder each agent reads</h3>
       <p set:html={html.shared} />
@@ -221,7 +217,7 @@ const option = (flag: string) => installerOption(flag);
       {earlier.filter((point) => point.say.length > 1 && point.note !== undefined).map((point) => <p class="quiet">{point.note}</p>)}
       <p>Two of them in a whole prompt:</p>
       <dl class="sheet stop-ex">
-        {[local, leave].map((point) => { const p = split(point.example.prompt); return <div><dt>{point.label}</dt><dd><PromptLine skill={p.skill} text={p.text} id={`stop-${point.id}`} what={`the ${point.label.toLowerCase()} example`} /></dd></div>; })}
+        {[local, leave].map((point) => { const p = splitPrompt(point.example.prompt); return <div><dt>{point.label}</dt><dd><PromptLine skill={p.skill} text={p.text} id={`stop-${point.id}`} what={`the ${lowerFirst(point.label)} example`} /></dd></div>; })}
       </dl>
       <ul class="plain links">
         <li><a href="/#control">Try each stopping point on the home page</a></li>
