@@ -1,6 +1,7 @@
 /*
- * Structural styles only. The visual design (color, type, spacing) replaces these once the
- * selected direction is recorded; until then the pages stay plain and readable.
+ * Plain, neutral styles: system fonts, a light and dark palette that meets WCAG AA contrast, and
+ * the layout rules the components rely on. The site's visual design will replace the palette and
+ * type; keep the layout rules for hidden controls, tables and the demo player.
  */
 :root {
   color-scheme: light dark;

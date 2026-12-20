@@ -10,8 +10,9 @@ module.exports = {
   ci: {
     collect: {
       startServerCommand: `node scripts/serve.mjs --port ${port}`,
+      // serve.mjs prints "Serving dist as codepail.dev at ..." once it is listening.
       startServerReadyPattern: 'Serving',
-      url: pages.map((page) => `http://localhost:${port}${page}`),
+      url: pages.map((page) => `http://127.0.0.1:${port}${page}`),
       numberOfRuns: 1,
       settings: {
         chromeFlags: '--no-sandbox --headless=new',

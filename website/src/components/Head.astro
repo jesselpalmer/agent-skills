@@ -28,8 +28,8 @@ const {
 
 const fullTitle = title ? `${title} · ${site.name}` : `${site.name}: ${site.tagline}`;
 const canonical = new URL(pagePath(Astro.url.pathname), site.url).href;
-// Icons and the social image come from the brand work. Link only to the ones in public/, so a
-// missing file never becomes a broken link.
+// Link only to icons and social images that exist in public/, so a missing file never becomes a
+// broken link. public/ has only favicon.svg so far.
 const has = (file: string) => existsSync(path.resolve('public', file.replace(/^\//, '')));
 const imageUrl = has(image) ? new URL(image, site.url).href : null;
 const structured = [

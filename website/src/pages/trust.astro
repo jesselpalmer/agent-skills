@@ -105,10 +105,11 @@ const skillLink = (name: string, section = '') => `/skills/${name}${section}`;
             <th scope="col">In the skill's words</th>
           </tr>
         </thead>
-        <tbody>
-          {
-            changing.map((skill) =>
-              skill.catalog.canModify.map((change, i) => (
+        {
+          /* One row group per skill: a rowgroup header applies to every cell after it in its tbody. */
+          changing.map((skill) => (
+            <tbody>
+              {skill.catalog.canModify.map((change, i) => (
                 <tr>
                   {i === 0 && (
                     <th scope="rowgroup" rowspan={skill.catalog.canModify.length}>
@@ -125,10 +126,10 @@ const skillLink = (name: string, section = '') => `/skills/${name}${section}`;
                     <Quote evidence={change.evidence} />
                   </td>
                 </tr>
-              )),
-            )
-          }
-        </tbody>
+              ))}
+            </tbody>
+          ))
+        }
       </table>
     </TableScroll>
   </section>
@@ -141,7 +142,7 @@ const skillLink = (name: string, section = '') => `/skills/${name}${section}`;
       {
         repo.stoppingPoints.map((point) => (
           <>
-            <dt>
+            <dt id={point.id}>
               {point.say ? <code>{point.say}</code> : 'Full delivery, the default'}
               {point.alsoSaidAs && point.alsoSaidAs.length > 0 && (
                 <span class="also">

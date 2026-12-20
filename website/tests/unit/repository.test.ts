@@ -11,10 +11,10 @@ describe('the repository the site is built from', () => {
     expect(repo.problems).toEqual([]);
   });
 
-  test('gives every skill folder a page, in catalog order', () => {
+  test('gives every skill folder a page', () => {
     const folders = listFolders(repo.root, 'skills').sort();
+    expect(folders.length).toBeGreaterThan(0);
     expect(repo.skills.map((skill) => skill.name).sort()).toEqual(folders);
-    expect(repo.skills).toHaveLength(17);
   });
 
   test('puts every skill in exactly one job', () => {
@@ -63,9 +63,10 @@ describe('the repository the site is built from', () => {
     }
   });
 
-  test('finds written test cases for every skill', () => {
+  test('finds written test cases for every skill, from its own file or tests/workflows.md', () => {
     for (const skill of repo.skills) {
-      expect(skill.scenarios.length, skill.name).toBeGreaterThan(0);
+      expect(skill.checks?.scenarios.length, skill.name).toBeGreaterThan(0);
+      expect(['tests/workflows.md', `tests/${skill.name}.md`], skill.name).toContain(skill.checks?.file);
     }
   });
 });

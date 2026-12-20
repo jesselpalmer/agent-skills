@@ -3,7 +3,7 @@ import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
 import DemoRun from '../../components/DemoRun.astro';
 import Md from '../../components/Md.astro';
-import { getDemos, type Demo } from '../../lib/demos.ts';
+import { demoById, getDemos } from '../../lib/demos.ts';
 import { repoUrl, site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() => getDemos().demos.map((demo) => ({ params: { id: demo.id }, props: { id: demo.id } }))) satisfies GetStaticPaths;
@@ -12,9 +12,10 @@ interface Props {
   id: string;
 }
 
-const { recording, demos } = getDemos();
-const demo = demos.find((d) => d.id === Astro.props.id) as Demo;
-const others = demos.filter((d) => d.id !== demo.id);
+const all = getDemos();
+const { recording } = all;
+const demo = demoById(all, Astro.props.id);
+const others = all.demos.filter((d) => d.id !== demo.id);
 const fileLabel: Record<string, string> = {
   'steps.json': 'Steps, as shown on this page',
   'report.md': 'The report',
@@ -42,7 +43,7 @@ const fileLabel: Record<string, string> = {
       A real run of <a href={`/skills/${demo.skill}`}><code>{demo.skill}</code></a>, recorded on {recording.date} with
       {recording.model} against this repository at commit
       <a href={`${repoUrl}/commit/${recording.commit}`}><code>{recording.commit.slice(0, 7)}</code></a>.
-      It ran on Linux. Every step below is from the recording, in order.
+      It ran on {recording.platform} only. Every step below is from the recording, in order.
     </p>
   </header>
 

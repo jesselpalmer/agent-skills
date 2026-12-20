@@ -1,8 +1,17 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { sitemapPages } from './pages.ts';
 
 const pages = sitemapPages();
+const skillFolders = readdirSync(path.resolve('..', 'skills')).filter((name) => existsSync(path.resolve('..', 'skills', name, 'SKILL.md')));
+const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
+  headers: { source: string; has?: { type: string; value: string }[]; headers: { key: string; value: string }[] }[];
+};
+const headerValue = (key: string) =>
+  vercel.headers.flatMap((rule) => rule.headers).find((header) => header.key === key)?.value;
 
 /** Console errors and Content-Security-Policy violations while a page loads. */
 function collectProblems(page: Page): string[] {
@@ -15,10 +24,10 @@ function collectProblems(page: Page): string[] {
   return problems;
 }
 
-test('the sitemap lists the home page, the catalog and all 17 skills', () => {
+test('the sitemap lists the home page, the catalog and a page for every skill folder', () => {
   expect(pages).toContain('/');
   expect(pages).toContain('/skills');
-  expect(pages.filter((page) => page.startsWith('/skills/'))).toHaveLength(17);
+  expect(pages.filter((page) => page.startsWith('/skills/')).sort()).toEqual(skillFolders.map((name) => `/skills/${name}`).sort());
 });
 
 for (const path of pages) {
@@ -56,6 +65,63 @@ test('old-style URLs redirect to the clean ones', async ({ request }) => {
     expect(response.status(), from).toBe(308);
     expect(new URL(response.headers()['location'] ?? '', 'http://localhost').pathname, from).toBe(to);
   }
+});
+
+test("responses carry vercel.json's security headers and production CSP", async ({ request }) => {
+  const response = await request.get('/');
+  const headers = response.headers();
+  expect(headers['content-security-policy']).toBe(headerValue('Content-Security-Policy'));
+  expect(headers['content-security-policy']).toContain("script-src 'self'");
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+});
+
+test('built scripts and styles are cached for a year', async ({ page, request }) => {
+  await page.goto('/');
+  const asset = await page.locator('script[src^="/_astro/"], link[rel="stylesheet"][href^="/_astro/"]').first().evaluate(
+    (element) => element.getAttribute('src') ?? element.getAttribute('href'),
+  );
+  expect(asset).toBeTruthy();
+  const response = await request.get(asset ?? '');
+  expect(response.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+});
+
+test.describe('other hosts', () => {
+  /** Run serve.mjs as another host, as Vercel would see a request for it. */
+  async function serveAs(host: string, port: number) {
+    const server = spawn(process.execPath, ['scripts/serve.mjs', '--port', String(port), '--host', host]);
+    await new Promise<void>((resolve, reject) => {
+      server.stdout.on('data', (data: Buffer) => data.toString().includes('Serving') && resolve());
+      server.on('exit', (code) => reject(new Error(`serve.mjs exited with ${code}`)));
+    });
+    return server;
+  }
+
+  test('www and codepail.com redirect to codepail.dev, keeping the path and query', async ({ request }) => {
+    for (const [host, port] of [['www.codepail.dev', 4331], ['codepail.com', 4332]] as const) {
+      const server = await serveAs(host, port);
+      try {
+        const response = await request.get(`http://127.0.0.1:${port}/skills/ci?from=test`, { maxRedirects: 0 });
+        expect(response.status(), host).toBe(308);
+        expect(response.headers()['location'], host).toBe('https://codepail.dev/skills/ci?from=test');
+      } finally {
+        server.kill();
+      }
+    }
+  });
+
+  test('preview deployments get no CSP, so the Vercel toolbar can load', async ({ request }) => {
+    const server = await serveAs('codepail-git-branch.vercel.app', 4333);
+    try {
+      const response = await request.get('http://127.0.0.1:4333/');
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-security-policy']).toBeUndefined();
+      expect(response.headers()['x-frame-options']).toBe('DENY');
+    } finally {
+      server.kill();
+    }
+  });
 });
 
 test('the skip link is the first stop and moves focus to the content', async ({ page }) => {
@@ -112,29 +178,36 @@ test.describe('copy buttons', () => {
     await expect(button).toHaveText('Copy', { timeout: 5000 });
   });
 
-  test('select the command when the clipboard is unavailable', async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        value: { writeText: () => Promise.reject(new Error('denied')) },
+  // The prompt ("$ ") must never be selected: pasted into a shell, it fails.
+  const clipboards = {
+    'refuses to write': () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } }),
+    'is missing, as on http': () => Object.defineProperty(navigator, 'clipboard', { value: undefined }),
+  };
+  for (const [situation, setUp] of Object.entries(clipboards)) {
+    for (const path of ['/', '/skills/ci', '/install']) {
+      test(`on ${path}, selects exactly the command when the clipboard ${situation}`, async ({ page }) => {
+        await page.addInitScript(setUp);
+        await page.goto(path);
+        const button = page.locator('[data-command]').first().getByRole('button');
+        await button.click();
+        await expect(button).toHaveText(/^Press (Ctrl|Command)\+C$/);
+        await expect(page.getByRole('status')).toHaveText(/^Copy failed\. The command is selected; press (Ctrl|Command)\+C to copy it\.$/);
+        const selected = await page.evaluate(() => window.getSelection()?.toString());
+        expect(selected).toBe(await button.getAttribute('data-copy'));
+        expect(selected).not.toMatch(/^\$/);
       });
-    });
-    await page.goto('/install');
-    const command = page.locator('[data-command]').first();
-    const button = command.getByRole('button');
-    await button.click();
-    await expect(button).toHaveText('Press Ctrl+C');
-    const selected = await page.evaluate(() => window.getSelection()?.toString());
-    expect(selected?.trim()).toBe((await button.getAttribute('data-copy'))?.trim());
-  });
+    }
+  }
 
-  test('every README shell block on the install page has a working button', async ({ page }) => {
+  test('every README shell block on the install page copies exactly what it shows', async ({ page }) => {
     await page.goto('/install');
-    const buttons = page.locator('[data-command] button');
-    expect(await buttons.count()).toBeGreaterThanOrEqual(4);
-    for (const button of await buttons.all()) {
+    const boxes = page.locator('[data-command]');
+    expect(await boxes.count()).toBeGreaterThanOrEqual(4);
+    for (const box of await boxes.all()) {
+      const button = box.getByRole('button');
       await expect(button).toBeVisible();
-      const text = await button.locator('xpath=..').locator('code').innerText();
-      expect(text.replace(/^\$ /, '').trim()).toBe((await button.getAttribute('data-copy'))?.trim());
+      const text = await box.locator('[data-copy-text]').innerText();
+      expect(text.trim()).toBe((await button.getAttribute('data-copy'))?.trim());
     }
   });
 });
@@ -142,11 +215,16 @@ test.describe('copy buttons', () => {
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('commands are readable and no dead buttons show', async ({ page }) => {
+  test('commands are readable', async ({ page }) => {
     await page.goto('/');
-    const command = page.locator('[data-command]').first();
-    await expect(command.locator('code')).toContainText('python3 install.py');
-    await expect(command.getByRole('button')).toBeHidden();
+    await expect(page.locator('[data-command]').first().locator('code')).toContainText('python3 install.py');
+  });
+
+  test('no page shows a button that would do nothing', async ({ page }) => {
+    for (const path of pages) {
+      await page.goto(path);
+      await expect(page.getByRole('button'), path).toHaveCount(0);
+    }
   });
 });
 

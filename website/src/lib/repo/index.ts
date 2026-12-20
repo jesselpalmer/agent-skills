@@ -1,98 +1,135 @@
 import { parse } from 'yaml';
-import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill } from './catalog.ts';
+import { z } from 'astro/zod';
+import { devServer, reportProblems } from '../problems.ts';
+import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill, type RelationKind } from './catalog.ts';
 import { exists, listFiles, listFolders, readText, repoRoot } from './files.ts';
 import { requireString, splitFrontmatter } from './frontmatter.ts';
 import { alsoInstalls, parseRequirements, type Requirements } from './installer.ts';
 import { parseReadme, type Readme, type ReadmeSkillRow } from './readme.ts';
 import { invokedSkill, parseScenarios, type Scenario } from './scenarios.ts';
 
-export type { Catalog, CatalogSkill, Evidence, ReachId } from './catalog.ts';
+export type { Catalog, CatalogSkill, Evidence, ReachId, RelationKind } from './catalog.ts';
 export type { CompatibilityRow, InvocationRow, Readme, ReadmeSkillRow } from './readme.ts';
 export type { Scenario } from './scenarios.ts';
 
+/** The behavior checks for a skill and the file they come from. */
+export interface SkillChecks {
+  /** tests/<name>.md, or tests/workflows.md for skills checked there. */
+  readonly file: string;
+  readonly scenarios: readonly Scenario[];
+}
+
 /** Everything the site knows about one skill. */
 export interface Skill {
-  name: string;
+  readonly name: string;
   /** Display name from agents/openai.yaml, such as "CI Diagnosis". */
-  title: string;
+  readonly title: string;
   /** Short description from agents/openai.yaml. */
-  tagline: string;
+  readonly tagline: string;
   /** The description from SKILL.md, which agents use to choose the skill. */
-  description: string;
-  /** The description's "Skip ..." sentence, if it has one. */
-  skipWhen: string | null;
+  readonly description: string;
+  /** The description's "Skip ..." sentences, if it has any. */
+  readonly skipWhen: string | null;
   /** The prompt Codex offers for this skill (agents/openai.yaml). */
-  codexPrompt: string;
-  workflowVersion: string;
+  readonly codexPrompt: string;
+  readonly workflowVersion: string;
   /** SKILL.md without its frontmatter. */
-  body: string;
+  readonly body: string;
   /** Repository path of SKILL.md. */
-  path: string;
+  readonly path: string;
   /** Files in the skill's folder, relative to it. */
-  files: string[];
-  lines: number;
+  readonly files: readonly string[];
+  readonly lines: number;
   /** Skills it needs directly (install.py REQUIRES). */
-  requires: string[];
+  readonly requires: readonly string[];
   /** Every skill the installer adds with it, prerequisites first. */
-  installs: string[];
+  readonly installs: readonly string[];
   /** Skills that need this one directly. */
-  requiredBy: string[];
+  readonly requiredBy: readonly string[];
   /** Its row in the README's skill table. */
-  readme: ReadmeSkillRow;
-  /** Behavior checks from tests/<name>.md, or rows of tests/workflows.md that invoke it. */
-  scenarios: Scenario[];
-  /** The file its scenarios come from. */
-  scenarioFile: string | null;
-  catalog: CatalogSkill;
+  readonly readme: ReadmeSkillRow;
+  /** Behavior checks from tests/<name>.md, or rows of tests/workflows.md that invoke it. Null only when a problem says so. */
+  readonly checks: SkillChecks | null;
+  readonly catalog: CatalogSkill;
 }
 
 export interface Job {
-  id: string;
-  label: string;
-  question: string;
-  skills: Skill[];
+  readonly id: string;
+  readonly label: string;
+  readonly question: string;
+  readonly skills: readonly Skill[];
 }
 
 export interface Repository {
-  root: string;
+  readonly root: string;
   /** Every skill, in catalog order (grouped by job). */
-  skills: Skill[];
-  byName: ReadonlyMap<string, Skill>;
-  jobs: Job[];
-  reach: Catalog['reach'];
-  stoppingPoints: Catalog['stoppingPoints'];
-  readme: Readme;
-  requirements: Requirements;
+  readonly skills: readonly Skill[];
+  readonly byName: ReadonlyMap<string, Skill>;
+  readonly jobs: readonly Job[];
+  readonly reach: Catalog['reach'];
+  readonly stoppingPoints: Catalog['stoppingPoints'];
+  readonly readme: Readme;
+  readonly requirements: Requirements;
   /** The workflow version every skill shares. */
-  workflowVersion: string;
+  readonly workflowVersion: string;
   /** Problems that make the site disagree with the repository. Empty when consistent. */
-  problems: string[];
+  readonly problems: readonly string[];
 }
 
 const SENTENCE = /[^.!?]+[.!?]+(?=\s|$)/g;
 
-function skipSentence(description: string): string | null {
+/** The description's sentences that start with "Skip", which say when not to use the skill. */
+export function skipSentence(description: string): string | null {
   const sentences = description.match(SENTENCE)?.map((s) => s.trim()) ?? [];
   const skips = sentences.filter((s) => s.startsWith('Skip '));
   return skips.length > 0 ? skips.join(' ') : null;
 }
 
-interface OpenAiInterface {
-  display_name: string;
-  short_description: string;
-  default_prompt: string;
+const openAiFile = z.object({
+  interface: z.object({
+    display_name: z.string().trim().min(1),
+    short_description: z.string().trim().min(1),
+    default_prompt: z.string().trim().min(1),
+  }),
+});
+
+function openAiInterface(root: string, name: string): z.infer<typeof openAiFile>['interface'] {
+  const file = `skills/${name}/agents/openai.yaml`;
+  const result = openAiFile.safeParse(parse(readText(root, file)));
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+    throw new Error(`${file} needs interface.display_name, short_description and default_prompt (${issues}).`);
+  }
+  return result.data.interface;
 }
 
-function openAiInterface(root: string, name: string): OpenAiInterface {
-  const file = `skills/${name}/agents/openai.yaml`;
-  const data = parse(readText(root, file)) as { interface?: Partial<OpenAiInterface> } | null;
-  const ui = data?.interface;
-  for (const key of ['display_name', 'short_description', 'default_prompt'] as const) {
-    if (typeof ui?.[key] !== 'string' || ui[key].trim() === '') {
-      throw new Error(`${file} needs interface.${key}.`);
-    }
+/** Whether a skill's instructions mention another skill, as `name` or at the start of a code span. */
+function mentions(body: string, name: string): boolean {
+  return body.includes(`\`${name}\``) || new RegExp(`\`${name}\\s`).test(body);
+}
+
+/** Whether one README line names both skills, as code or as words. */
+function pairedInReadme(readme: string, a: string, b: string): boolean {
+  const named = (line: string, name: string) => line.includes(`\`${name}`) || line.includes(` ${name} `);
+  return readme.split('\n').some((line) => named(line, a) && named(line, b));
+}
+
+/** Whether the reason the catalog gives for relating two skills holds. Editorial links aren't checked. */
+function relationHolds(kind: RelationKind, skill: Skill, other: Skill, readme: string): boolean {
+  switch (kind) {
+    case 'prerequisite':
+      return skill.installs.includes(other.name);
+    case 'installs this skill':
+      return other.installs.includes(skill.name);
+    case 'named in its instructions':
+      return mentions(skill.body, other.name);
+    case 'names this skill':
+      return mentions(other.body, skill.name);
+    case 'paired in the README':
+      return pairedInReadme(readme, skill.name, other.name);
+    case 'editorial':
+      return true;
   }
-  return ui as OpenAiInterface;
 }
 
 export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): Repository {
@@ -100,7 +137,8 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   const names = listFolders(root, 'skills').filter((name) => exists(root, `skills/${name}/SKILL.md`));
   const nameSet = new Set(names);
   const requirements = parseRequirements(readText(root, 'install.py'));
-  const readme = parseReadme(readText(root, 'README.md'));
+  const readmeText = readText(root, 'README.md');
+  const readme = parseReadme(readmeText);
   const catalog = loadCatalog(websiteRoot);
   problems.push(...checkCatalog(catalog, root, names).map((p) => `website/src/data/skills.yaml ${p}`));
 
@@ -118,10 +156,22 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
     if (!nameSet.has(row.name)) problems.push(`README.md's skill table lists ${row.name}, which is not in skills/.`);
   }
 
-  const workflowRows = parseScenarios(
-    exists(root, 'tests/workflows.md') ? readText(root, 'tests/workflows.md') : '',
-    'tests/workflows.md',
-  );
+  const workflowFile = 'tests/workflows.md';
+  const workflows = exists(root, workflowFile)
+    ? parseScenarios(readText(root, workflowFile), workflowFile)
+    : { scenarios: [], problems: [] };
+  problems.push(...workflows.problems);
+
+  const checksFor = (name: string): SkillChecks | null => {
+    const own = `tests/${name}.md`;
+    if (exists(root, own)) {
+      const parsed = parseScenarios(readText(root, own), own);
+      problems.push(...parsed.problems);
+      return parsed.scenarios.length > 0 ? { file: own, scenarios: parsed.scenarios } : null;
+    }
+    const rows = workflows.scenarios.filter((s) => invokedSkill(s.prompt, names) === name);
+    return rows.length > 0 ? { file: workflowFile, scenarios: rows } : null;
+  };
 
   const build = (name: string): Skill | null => {
     const path = `skills/${name}/SKILL.md`;
@@ -130,24 +180,23 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
     const declared = requireString(data, 'name', path);
     if (declared !== name) problems.push(`${path} is named ${declared}; the folder is ${name}.`);
     const description = requireString(data, 'description', path);
-    const metadata = (data['metadata'] ?? {}) as Record<string, unknown>;
-    const workflowVersion = String(metadata['workflow-version'] ?? '');
+    const skipWhen = skipSentence(description);
+    if (skipWhen === null && /\bSkip\b/.test(description)) {
+      problems.push(`${path}: the description mentions "Skip", but no sentence starts with it, so the site can't show when to skip ${name}.`);
+    }
+    const metadata = data['metadata'];
+    const version = metadata !== null && typeof metadata === 'object' ? (metadata as Record<string, unknown>)['workflow-version'] : undefined;
+    if (typeof version !== 'string' && typeof version !== 'number') problems.push(`${path} has no metadata.workflow-version.`);
     const ui = openAiInterface(root, name);
     const entry = catalog.skills[name];
     const row = readmeRows.get(name);
+    // Problems above already name a skill that the catalog, README or installer doesn't know.
     if (entry === undefined || row === undefined || !requirements.has(name)) return null;
 
-    const ownScenarios = `tests/${name}.md`;
-    let scenarios: Scenario[];
-    let scenarioFile: string | null;
-    if (exists(root, ownScenarios)) {
-      scenarios = parseScenarios(readText(root, ownScenarios), ownScenarios);
-      scenarioFile = ownScenarios;
-    } else {
-      scenarios = workflowRows.filter((s) => invokedSkill(s.prompt, names) === name);
-      scenarioFile = scenarios.length > 0 ? 'tests/workflows.md' : null;
+    const checks = checksFor(name);
+    if (checks === null) {
+      problems.push(`${name} has no test cases. Add tests/${name}.md, or a row of ${workflowFile} that starts with \`${name}\`.`);
     }
-
     const installs = alsoInstalls(requirements, name);
     const readmeInstalls = [...row.alsoInstalls].sort();
     if (readmeInstalls.join() !== [...installs].sort().join()) {
@@ -161,9 +210,9 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
       title: ui.display_name,
       tagline: ui.short_description,
       description,
-      skipWhen: skipSentence(description),
+      skipWhen,
       codexPrompt: ui.default_prompt,
-      workflowVersion,
+      workflowVersion: typeof version === 'string' || typeof version === 'number' ? String(version) : '',
       body,
       path,
       files: listFiles(root, `skills/${name}`),
@@ -172,19 +221,29 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
       installs,
       requiredBy: names.filter((other) => requirements.get(other)?.includes(name)),
       readme: row,
-      scenarios,
-      scenarioFile,
+      checks,
       catalog: entry,
     };
   };
 
-  // Catalog order first (it groups skills by job), then any skill the catalog does not know yet.
+  // Catalog order, which groups skills by job. A skill the catalog doesn't know is still parsed, so
+  // its files are checked, but build() leaves it out and the problems above name it.
   const order = [...Object.keys(catalog.skills).filter((n) => nameSet.has(n)), ...names.filter((n) => !(n in catalog.skills))];
   const skills = order.map(build).filter((skill): skill is Skill => skill !== null);
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
 
+  for (const skill of skills) {
+    skill.catalog.related.forEach((relation, i) => {
+      const other = byName.get(relation.skill);
+      if (other === undefined) return; // checkCatalog reports unknown skills.
+      if (!relationHolds(relation.basis, skill, other, readmeText)) {
+        problems.push(`website/src/data/skills.yaml skills.${skill.name}.related[${i}]: ${other.name} is not "${relation.basis}".`);
+      }
+    });
+  }
+
   const versions = new Set(skills.map((skill) => skill.workflowVersion));
-  if (versions.size !== 1) problems.push(`Skills disagree on workflow-version: ${[...versions].join(', ')}.`);
+  if (versions.size > 1) problems.push(`Skills disagree on workflow-version: ${[...versions].join(', ')}.`);
 
   return {
     root,
@@ -200,22 +259,25 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   };
 }
 
+/** The skill with this name. Throws rather than letting a page quietly leave it out. */
+export function skillByName(repo: Repository, name: string): Skill {
+  const skill = repo.byName.get(name);
+  if (skill === undefined) {
+    throw new Error(`The site names a skill "${name}" that isn't in skills/. Restart the dev server if you just added or renamed one.`);
+  }
+  return skill;
+}
+
 let cached: Repository | undefined;
 
 /**
- * The repository as the site sees it. Builds fail when the site and repository disagree, so a
- * changed skill can't ship with stale claims; set CODEPAIL_ALLOW_STALE=1 to preview anyway.
- * The dev server rereads the repository on every request so edits show up immediately.
+ * The repository as the site sees it, loaded once per build. Problems stop the build (see
+ * ../problems.ts). The dev server rereads the repository on every request so edits show up at once.
  */
 export function getRepository(): Repository {
-  const dev = Boolean(import.meta.env?.DEV) && process.env['VITEST'] === undefined;
-  if (cached !== undefined && !dev) return cached;
+  if (cached !== undefined && !devServer()) return cached;
   const repository = loadRepository();
-  if (repository.problems.length > 0) {
-    const message = `The website disagrees with the repository:\n${repository.problems.map((p) => `  - ${p}`).join('\n')}`;
-    if (dev || process.env['CODEPAIL_ALLOW_STALE'] === '1') console.warn(message);
-    else throw new Error(message);
-  }
+  reportProblems('The website disagrees with the repository', repository.problems);
   cached = repository;
   return repository;
 }

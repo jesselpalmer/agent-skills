@@ -8,7 +8,7 @@ describe('recorded runs', () => {
     expect(problems).toEqual([]);
   });
 
-  test('cover the three runs the brief asks for, in order', () => {
+  test('cover CI diagnosis, coverage gaps and an independent review, in that order', () => {
     expect(demos.map((demo) => demo.skill)).toEqual(['ci', 'coverage', 'panel']);
   });
 
@@ -26,6 +26,7 @@ describe('recorded runs', () => {
 
   test('name the model, date and commit of the recording', () => {
     expect(recording.model).toMatch(/Claude/);
+    expect(recording.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(recording.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 });
@@ -39,5 +40,9 @@ describe('report summaries', () => {
 
   test('stop the build when a chosen section is missing', () => {
     expect(() => reportSummary(report, ['Missing'], 'r.md')).toThrow(/Missing/);
+  });
+
+  test('do not repeat a section when the report has no opening text', () => {
+    expect(reportSummary('## Cause\n\nThe cause.\n\n## More\n\nMore.\n', ['Cause'], 'r.md')).toBe('## Cause\n\nThe cause.');
   });
 });
