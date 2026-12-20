@@ -11,7 +11,7 @@ dependencies = []
 dev = ["ruff==0.17.8"]
 # Only for the test that checks the skills' frontmatter against a real YAML parser.
 # The installer itself needs nothing beyond the standard library.
-test = ["pyyaml"]
+test = ["pyyaml>=6"]
 
 [tool.uv]
 # This repository is a set of skills and a standalone installer, not a package.
@@ -23,5 +23,6 @@ line-length = 120
 
 [tool.ruff.lint]
 # Ruff's defaults plus pycodestyle warnings, import sorting, pyupgrade and bugbear.
-# Line length is left to the formatter.
+# E501 (line too long) stays off: ruff format wraps code at line-length and leaves
+# long strings and comments as written.
 extend-select = ["W", "I", "UP", "B"]

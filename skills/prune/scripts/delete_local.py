@@ -48,9 +48,9 @@ def main():
         parser.error("supply a full local branch ref and exact commit ID")
     if git("rev-parse", "--show-ref-format").stdout != b"files\n" or not direct(ref, oid):
         parser.error("unsupported backend or direct branch mismatch")
-    if git("rev-parse", "--is-bare-repository").stdout == b"true\n" and git("symbolic-ref", "HEAD").stdout.rstrip(
-        b"\n"
-    ) == os.fsencode(ref):
+    bare = git("rev-parse", "--is-bare-repository").stdout == b"true\n"
+    # Only a bare repository has a HEAD target that branch deletion could remove.
+    if bare and git("symbolic-ref", "HEAD").stdout.rstrip(b"\n") == os.fsencode(ref):
         parser.error("preserve the bare repository HEAD target")
     # Add one invocation-scoped hook alongside all configured and native hooks.
     name = "prune" + uuid.uuid4().hex

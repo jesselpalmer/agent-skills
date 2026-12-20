@@ -24,7 +24,7 @@ test = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "ruff", specifier = "==0.17.8" }]
-test = [{ name = "pyyaml" }]
+test = [{ name = "pyyaml", specifier = ">=6" }]
 
 [[package]]
 name = "pyyaml"
