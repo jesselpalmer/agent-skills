@@ -75,7 +75,7 @@ const counts = new Map(repo.reach.map((level) => [level.id, repo.skills.filter((
                   <summary>
                     <span class="part-no">{skill.number}</span>{' '}
                     <span class="part-name">
-                      {skill.name}
+                      <span>{skill.name}</span>
                       {runs.has(skill.name) && <span class="part-recorded">Recorded run</span>}
                     </span>{' '}
                     <span class="part-what">{skill.tagline}.</span>{' '}

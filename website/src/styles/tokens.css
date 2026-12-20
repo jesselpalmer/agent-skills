@@ -21,7 +21,8 @@
   --focus: var(--iron);
 
   /* Type. Each face falls back to a local font adjusted to take the same space (fonts.css). */
-  --font-display: 'Besley', 'Besley Fallback', Georgia, serif;
+  /* Headings are Archivo too, heavier and wider (global.css); their fallback is a bold face sized to match. */
+  --font-display: 'Archivo Variable', 'Archivo Display Fallback', Arial, sans-serif;
   --font-text: 'Archivo Variable', 'Archivo Fallback', Arial, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono Fallback', ui-monospace, Menlo, Consolas, monospace;
 

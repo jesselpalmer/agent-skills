@@ -83,10 +83,20 @@ describe('rendering', () => {
     expect(html).toContain('data-copy="cd codepail\npython3 install.py"');
   });
 
-  test('code blocks take keyboard focus, since long lines scroll', async () => {
+  test('code blocks take keyboard focus, since long lines scroll, and have a name to announce', async () => {
     const { html } = await renderMarkdown('```text\nsome output\n```', 'README.md', names);
     expect(html).toMatch(/<pre[^>]*tabindex="0"/);
+    expect(html).toMatch(/<pre[^>]*aria-label="Code"/);
     expect(html).not.toContain('style=');
+  });
+
+  test('inline code that may not fit a line breaks only between words and after slashes', async () => {
+    const { html } = await renderMarkdown('Run `python3 install.py --dry-run` from `~/.claude/skills`, or `--dry-run`.', 'README.md', names);
+    expect(html).toContain(
+      '<code class="code-breaks"><span class="nw">python3</span> <span class="nw">install.py</span> <span class="nw">--dry-run</span></code>',
+    );
+    expect(html).toContain('<code class="code-breaks"><span class="nw">~/.claude/</span><wbr><span class="nw">skills</span></code>');
+    expect(html).toContain('<code>--dry-run</code>');
   });
 
   test('raw HTML passes through for project files and shows as text for recordings', async () => {

@@ -1,4 +1,5 @@
 ---
+import Code from '../components/Code.astro';
 import Command from '../components/Command.astro';
 import Md from '../components/Md.astro';
 import Quote from '../components/Quote.astro';
@@ -59,8 +60,9 @@ const sections = [
       <p class="label label-14">Trust</p>
       <h1>Read it before you run it.</h1>
       <p class="lead">
-        Every skill is plain text your agent reads, and every claim on this page links to the line that makes it true.
-        Here is what each skill can change, where a run stops, and what the installer does to your disk.
+        Every skill is plain text your agent reads, and every quote on this page links to the lines it comes from, so
+        you can check it. Here is what each skill can change, where a run stops, and what the installer does to your
+        disk.
       </p>
       <nav aria-label="On this page" class="toc">
         <ul>{sections.map(([id, label]) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
@@ -72,7 +74,7 @@ const sections = [
       <div class="prose">
         <h2 id="how-a-skill-works">How a skill works</h2>
         <p>
-          A skill is a <code>SKILL.md</code> file of instructions, plus a short <code>agents/openai.yaml</code> that names
+          A skill is a <code>SKILL.md</code> file of instructions, plus a short <Code text="agents/openai.yaml" /> that names
           it in Codex's skill picker. Your agent reads the instructions when you run the skill, or when your request
           matches the skill's description, and carries them out with the tools and permissions it already has. A skill
           adds no tools, servers or background processes, so your agent's own approval prompts still apply.
@@ -91,13 +93,14 @@ const sections = [
           <p class="lead">What a bare run can reach, and every change a skill can make, each in the skill's own words.</p>
         </div>
         <TableScroll label="what each skill can change">
-          <table class="reach-table">
-            <thead>
-              <tr>
-                <th scope="col" class="label">Skill</th>
-                <th scope="col" class="label">Reach</th>
-                <th scope="col" class="label">Can change</th>
-                <th scope="col" class="label">In the skill's words</th>
+          {/* Explicit roles keep the table's semantics when phones lay it out as blocks. */}
+          <table class="reach-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader" class="label">Skill</th>
+                <th scope="col" role="columnheader" class="label">Reach</th>
+                <th scope="col" role="columnheader" class="label">Can change</th>
+                <th scope="col" role="columnheader" class="label">In the skill's words</th>
               </tr>
             </thead>
             {
@@ -105,46 +108,39 @@ const sections = [
               repo.skills.map((skill) => {
                 const changes = skill.catalog.canModify;
                 return (
-                  <tbody>
+                  <tbody role="rowgroup">
                     {changes.length === 0 ? (
-                      <tr>
-                        <th scope="row">
+                      <tr role="row">
+                        <th scope="row" role="rowheader">
                           <span class="part-no">{skill.number}</span>{' '}
-                          <a href={`/skills/${skill.name}#changes`}>
-                            <code>{skill.name}</code>
-                          </a>
+                          <a href={`/skills/${skill.name}#changes`}><code>{skill.name}</code></a>
                         </th>
-                        <td>
+                        <td role="cell" class="reach-cell">
                           <Reach level={skill.catalog.reach} />
                         </td>
-                        <td>Nothing. It reports in the chat.</td>
-                        <td>
+                        <td role="cell">Nothing. It reports in the chat.</td>
+                        <td role="cell" class="quote-cell">
                           <Quote evidence={skill.catalog.reachEvidence} />
                         </td>
                       </tr>
                     ) : (
                       changes.map((change, i) => (
-                        <tr>
+                        <tr role="row">
                           {i === 0 && (
                             <>
-                              <th scope="rowgroup" rowspan={changes.length}>
+                              <th scope="rowgroup" role="rowheader" rowspan={changes.length}>
                                 <span class="part-no">{skill.number}</span>{' '}
-                                <a href={`/skills/${skill.name}#changes`}>
-                                  <code>{skill.name}</code>
-                                </a>
+                                <a href={`/skills/${skill.name}#changes`}><code>{skill.name}</code></a>
                               </th>
-                              <td rowspan={changes.length}>
+                              <td role="cell" class="reach-cell" rowspan={changes.length}>
                                 <Reach level={skill.catalog.reach} />
                               </td>
                             </>
                           )}
-                          <td>
-                            <strong>
-                              <Md text={change.what} />.
-                            </strong>{' '}
-                            <Md text={change.when} />
+                          <td role="cell">
+                            <strong><Md text={change.what} />.</strong> <Md text={change.when} />
                           </td>
-                          <td>
+                          <td role="cell" class="quote-cell">
                             <Quote evidence={change.evidence} />
                           </td>
                         </tr>
@@ -188,16 +184,7 @@ const sections = [
                   {point.label}
                 </dt>
                 <dd>
-                  {point.say.length === 0 ? (
-                    'Say nothing: a bare run.'
-                  ) : (
-                    point.say.map((p, i) => (
-                      <>
-                        {i > 0 && ', '}
-                        <code>{p.phrase}</code>
-                      </>
-                    ))
-                  )}{' '}
+                  {point.say.length === 0 ? 'Say nothing: a bare run.' : point.say.map((p, i) => <>{i > 0 && ', '}<code>{p.phrase}</code></>)}{' '}
                   <Md text={point.summary} />
                   <ul class="small">
                     {point.evidence.map((e) => (
@@ -264,7 +251,7 @@ const sections = [
           <dt class="label">Before it acts</dt>
           <dd><Fragment set:html={installerChecks} /></dd>
           <dt class="label">See first</dt>
-          <dd><code>python3 install.py --dry-run</code> prints every link it would make and changes nothing.</dd>
+          <dd><Code text="python3 install.py --dry-run" /> prints every link it would make and changes nothing.</dd>
         </dl>
       </div>
     </section>
@@ -285,10 +272,7 @@ const sections = [
               <ul>
                 {extraFiles.map((file) => (
                   <li>
-                    <a href={sourceUrl(file.path)}>
-                      <code>{file.path}</code>
-                    </a>
-                    , {plural(file.lines, 'line')}
+                    <a href={sourceUrl(file.path)}><Code text={file.path} /></a>, {plural(file.lines, 'line')}
                     {file.docstring && <>: {file.docstring}</>}
                   </li>
                 ))}
@@ -305,7 +289,8 @@ const sections = [
         <h2 id="update-remove">Updating and removing</h2>
         <p>
           The installed skills are links into your clone, so they change only when you pull: run
-          <code>git pull --ff-only</code>, then rerun the installer. <a href="/start#update">More on updating</a>
+          <Code text="git pull --ff-only" />, then rerun the installer with the skill names and options you used
+          before. <a href="/start#update">More on updating</a>
         </p>
         <p>The installer only adds links, so removing them uninstalls the skills. From the checkout:</p>
         <Command lines={uninstall} label="the command that removes the links" />

@@ -16,8 +16,8 @@ export function enableTabs(root: ParentNode = document) {
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tabs[i]?.id ?? '');
       panel.tabIndex = 0;
-      // The tab names the panel now, so its heading is for the page outline only.
-      panel.querySelector('.run-title')?.classList.add('visually-hidden');
+      // From 640px the tab shows the question, so CSS hides the panel's heading visually; on
+      // phones the tabs show only skill names and the heading stays.
     });
 
     const select = (index: number, focus: boolean) => {

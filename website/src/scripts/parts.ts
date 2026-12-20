@@ -1,8 +1,11 @@
 /**
  * The parts list's enhancements. Without this script the list is complete and every row opens; with
- * it, the reach legend becomes a set of filter toggles, example prompts can be shown as /name or
- * $name, and a link to a row (#part-ci) opens that row.
+ * it, the reach legend becomes a set of filter toggles, the list's example prompts can be shown as
+ * /name or $name, and a link to a row (#part-ci) opens that row, clearing a filter that hides it.
  */
+
+/** Sent to a parts list to clear its filter, so a row someone linked to can be shown. */
+const SHOW_ALL = 'codepail:show-all';
 const statusText = (shown: number, total: number) => (shown === total ? `Showing all ${total} skills.` : `Showing ${shown} of ${total} skills.`);
 
 function enableFilter(parts: HTMLElement) {
@@ -48,24 +51,30 @@ function enableFilter(parts: HTMLElement) {
       apply();
     });
   }
-  showAll.addEventListener('click', () => {
+  const clear = () => {
     for (const toggle of toggles) toggle.setAttribute('aria-pressed', 'false');
     apply();
-  });
+  };
+  showAll.addEventListener('click', clear);
+  parts.addEventListener(SHOW_ALL, clear);
   showAll.disabled = true;
 }
 
-/** Show every example prompt on the page with the chosen prefix, and copy it that way too. */
+/**
+ * Show the list's example prompts with the chosen prefix, and copy them that way too. Prompts
+ * elsewhere keep their own form: the cover shows both, and a recorded run shows what was typed.
+ */
 function enableSyntax(parts: HTMLElement) {
   const switcher = parts.querySelector<HTMLElement>('[data-syntax]');
   if (switcher === null) return;
   const buttons = [...switcher.querySelectorAll<HTMLButtonElement>('button[data-prefix]')];
   const choose = (prefix: string) => {
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset['prefix'] === prefix));
-    for (const prompt of document.querySelectorAll<HTMLElement>('[data-agent-prompt]')) {
+    for (const prompt of parts.querySelectorAll<HTMLElement>('[data-agent-prompt]')) {
       const text = `${prefix}${prompt.dataset['agentPrompt'] ?? ''}`;
-      const line = prompt.querySelector('.line') ?? prompt;
-      line.textContent = text;
+      // The prompt's first word holds the prefix. Change only that, keeping the line's word breaks.
+      const first = prompt.querySelector('.line .nw') ?? prompt.querySelector('.line') ?? prompt;
+      first.textContent = (first.textContent ?? '').replace(/^[/$]/, prefix);
       const copy = prompt.closest('[data-command]')?.querySelector<HTMLButtonElement>('button[data-copy]');
       if (copy) copy.dataset['copy'] = text;
     }
@@ -74,12 +83,23 @@ function enableSyntax(parts: HTMLElement) {
   switcher.hidden = false;
 }
 
-/** Open the row a link points to, such as #part-ci from the drawing's key. */
+/**
+ * Open the row a link points to, such as #part-ci from the drawing's key. If a filter hides the
+ * row, clear the filter first (the status line announces it), then bring the row into view.
+ */
+function openRow(id: string) {
+  const row = document.getElementById(id);
+  const details = row?.querySelector('details');
+  if (!row || !details) return;
+  const hidden = row.closest('[hidden]') !== null;
+  if (hidden) row.closest('[data-parts]')?.dispatchEvent(new Event(SHOW_ALL));
+  details.open = true;
+  if (hidden) row.scrollIntoView({ block: 'start' });
+}
+
 function openFromHash() {
   const id = decodeURIComponent(location.hash.slice(1));
-  if (!id.startsWith('part-')) return;
-  const details = document.getElementById(id)?.querySelector('details');
-  if (details) details.open = true;
+  if (id.startsWith('part-')) openRow(id);
 }
 
 export function enableParts() {
@@ -94,6 +114,6 @@ export function enableParts() {
   // A second click on the same link changes no hash, so open the row on click as well.
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#part-"]') : null;
-    if (link) document.getElementById(link.hash.slice(1))?.querySelector('details')?.setAttribute('open', '');
+    if (link) openRow(decodeURIComponent(link.hash.slice(1)));
   });
 }

@@ -37,26 +37,50 @@ test.describe('the parts list', () => {
     await expect(row.getByRole('link', { name: 'Full page for deliver' })).toBeVisible();
   });
 
-  test('the syntax switch rewrites every example prompt and what Copy copies', async ({ page }) => {
+  test("the syntax switch rewrites the list's example prompts and what Copy copies, and nothing else", async ({ page }) => {
     await page.goto('/');
-    const cover = page.locator('.cover [data-agent-prompt]');
-    await expect(cover).toHaveText(/^\/ci /);
     await page.getByRole('button', { name: /\$name Codex/ }).click();
     await expect(page.getByRole('button', { name: /\$name Codex/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(cover).toHaveText(/^\$ci /);
-    await expect(page.locator('.cover [data-command][data-kind="agent"] button')).toHaveAttribute('data-copy', /^\$ci /);
-    for (const prompt of await page.locator('.part-try [data-agent-prompt]').all()) await expect(prompt).toHaveText(/^\$/);
+    const prompts = await page.locator('[data-parts] [data-agent-prompt]').all();
+    expect(prompts.length).toBeGreaterThan(17);
+    for (const prompt of prompts) await expect(prompt).toHaveText(/^\$[a-z]/);
+    const sheet = page.locator('#part-ci [data-command][data-kind="agent"]');
+    await expect(sheet.locator('button')).toHaveAttribute('data-copy', /^\$ci /);
+    // Only the prefix changes: the prompt keeps the pieces it wraps between.
+    await expect(sheet.locator('.nw').first()).toHaveText('$ci');
+    // The cover shows both forms already, and the band's examples stay as written.
+    await expect(page.locator('.cover [data-agent-prompt]')).toHaveText(/^\/ci /);
+    await expect(page.locator('.cover [data-command][data-kind="agent"] button')).toHaveAttribute('data-copy', /^\/ci /);
+    for (const prompt of await page.locator('.stops [data-agent-prompt]').all()) await expect(prompt).toHaveText(/^\//);
   });
 
-  test("Fig. 1's key rows never overlap, at any width", async ({ page }) => {
+  test('a link to a row that a filter hides clears the filter and opens the row', async ({ page }) => {
+    await page.goto('/skills');
+    await page.getByRole('button', { name: /Reads only/ }).click();
+    await expect(page.locator('#part-deliver')).toBeHidden();
+    await page.getByRole('list', { name: 'Key to Fig. 1' }).getByRole('link', { name: 'deliver', exact: true }).click();
+    await expect(page.locator('#part-deliver')).toBeVisible();
+    await expect(page.locator('#part-deliver details')).toHaveAttribute('open', '');
+    await expect(page.locator('[data-parts-status]')).toHaveText(/^Showing all \d+ skills\.$/);
+    await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
+  });
+
+  test("Fig. 1's key entries never overlap, at any width", async ({ page }) => {
     await page.goto('/');
-    for (const width of [390, 640, 1000, 1180, 1280, 1440]) {
+    for (const width of [320, 390, 640, 1000, 1180, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const rows = await page
-        .locator('.pail-key > li')
-        .evaluateAll((items) => items.map((item) => ({ top: item.getBoundingClientRect().top, bottom: item.getBoundingClientRect().bottom })));
-      const gaps = rows.slice(1).map((row, i) => Math.round(row.top - (rows[i]?.bottom ?? Number.POSITIVE_INFINITY)));
-      expect(gaps.every((gap) => gap >= 0), `gaps between key rows at ${width}px: ${gaps.join(', ')}`).toBe(true);
+      const overlaps = await page.locator('.pail-key > li').evaluateAll((items) => {
+        const boxes = items.map((item) => item.getBoundingClientRect());
+        const found: string[] = [];
+        boxes.forEach((a, i) =>
+          boxes.slice(i + 1).forEach((b, j) => {
+            const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+            if (!apart) found.push(`${i + 1} and ${i + j + 2}`);
+          }),
+        );
+        return found;
+      });
+      expect(overlaps, `key entries that overlap at ${width}px`).toEqual([]);
     }
   });
 
