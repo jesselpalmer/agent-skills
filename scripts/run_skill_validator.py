@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SIBLING_LINK = re.compile(r"^internal link escapes skill directory: \.\./([a-z0-9-]+)/SKILL\.md(?:#[\w-]*)?$")
+SIBLING_LINK = re.compile(r"^internal link escapes skill directory: \.\./([a-z0-9-]+)/SKILL\.md$")
 # skill-validator exits 0 when clean, 1 on errors and 2 on warnings only. Anything else
 # (3 is its usage error, which includes finding no skills) means it did not check.
 CHECKED = (0, 1, 2)
@@ -52,10 +52,16 @@ def findings(report, skills_root):
         listed = sum(result["level"] in ("warning", "error") for result in skill["results"])
         if listed != skill["errors"] + skill["warnings"]:
             raise ValueError(f"{name}: {skill['errors']} errors and {skill['warnings']} warnings, {listed} in results")
-        contamination = skill.get("contamination_analysis") or {}
-        if contamination.get("contamination_level") == "high":
-            score = contamination.get("contamination_score")
-            reported.append((name, "error", f"high cross-language contamination (score {score})", "SKILL.md"))
+        # Reference files are rated together, and one by one only with --per-file.
+        ratings = [("SKILL.md", skill.get("contamination_analysis"))]
+        ratings.append(("references", skill.get("references_contamination_analysis")))
+        ratings += [
+            (ref.get("file"), ref.get("contamination_analysis")) for ref in skill.get("reference_reports") or []
+        ]
+        for file, contamination in ratings:
+            if (contamination or {}).get("contamination_level") == "high":
+                score = contamination.get("contamination_score")
+                reported.append((name, "error", f"high cross-language contamination (score {score})", file))
         for result in skill["results"]:
             if result["level"] not in ("warning", "error"):
                 continue
