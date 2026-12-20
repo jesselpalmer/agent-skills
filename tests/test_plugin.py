@@ -6,6 +6,7 @@ with the installer and the skills CLI without a second copy.
 """
 
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ PLUGIN = ROOT / ".claude-plugin" / "plugin.json"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 NAME = "codepail"
 REPOSITORY = "https://github.com/jesselpalmer/codepail"
+OLD_REPOSITORY = "jesselpalmer/agent-skills"
 
 
 def load(path):
@@ -50,6 +52,23 @@ class PluginManifestTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         clones = re.findall(r"git clone (\S+)", readme)
         self.assertEqual(clones, [f"{REPOSITORY}.git"])
+
+    def test_old_repository_name_appears_only_in_the_rename_note(self):
+        # The repository was called jesselpalmer/agent-skills. GitHub redirects that address,
+        # but new links should use the current one. Only the README's upgrade note names it.
+        skip = {".git", ".venv", ".ruff_cache", "__pycache__", "node_modules"}
+        found = {}
+        for folder, folders, files in os.walk(ROOT):
+            folders[:] = [name for name in folders if name not in skip]
+            for name in files:
+                path = Path(folder, name)
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except (UnicodeDecodeError, OSError):
+                    continue
+                if path != Path(__file__).resolve() and OLD_REPOSITORY in text:
+                    found[str(path.relative_to(ROOT))] = text.count(OLD_REPOSITORY)
+        self.assertEqual(found, {"README.md": 1})
 
 
 if __name__ == "__main__":
