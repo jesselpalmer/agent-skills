@@ -433,9 +433,10 @@ class RunnersWithFakeClaude(unittest.TestCase):
         project = harness.make_project(with_skills=False)
         self.addCleanup(harness.remove_project, project)
         started = time.monotonic()
-        with self.assertRaisesRegex(harness.RunError, "timed out after 2 seconds"):
-            harness.run_claude(harness.claude_command("hello"), project, 2)
+        # claude finished, so its result stands once the timer stops the leftover child.
+        events = harness.run_claude(harness.claude_command("hello"), project, 2)
         self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(harness.final_result(events)[0], "ok")
 
     def test_interrupting_stops_runs_in_progress(self):
         self.mode("hang")

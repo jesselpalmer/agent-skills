@@ -322,11 +322,12 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
             return events
         stderr.seek(0)
         detail = " ".join(stderr.read().split())[-300:]
-    if timed_out.is_set():
-        raise RunError(f"timed out after {timeout} seconds")
     result = next((event for event in reversed(events) if event.get("type") == "result"), None)
+    # A run whose result arrived just as the timer fired still finished.
+    if timed_out.is_set() and result is None:
+        raise RunError(f"timed out after {timeout} seconds")
     failed = result is None or result.get("is_error") or result.get("subtype", "success") != "success"
-    if process.returncode or failed:
+    if (process.returncode and not timed_out.is_set()) or failed:
         result = result or {}
         subtype = result.get("subtype") if result.get("subtype") != "success" else None
         reason = str(result.get("result") or subtype or detail or "no result")
@@ -341,6 +342,7 @@ def main_guard(main):
     try:
         return main()
     except KeyboardInterrupt:
+        stop_all()
         print("Interrupted. Stopped every run in progress.", file=sys.stderr)
         return 130
     except Exception:  # noqa: BLE001
