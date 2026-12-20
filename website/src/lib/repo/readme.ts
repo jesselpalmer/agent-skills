@@ -211,6 +211,24 @@ export function readmeParagraph(markdown: string, start: string): string {
 }
 
 /**
+ * A README section without the paragraphs that open with these words, for a page that shows them
+ * in another place. Each must be there exactly once, so a reworded paragraph stops the build
+ * instead of showing up twice.
+ */
+export function withoutParagraphs(section: string, starts: readonly string[]): string {
+  const all = blocks(section);
+  for (const start of starts) {
+    const count = all.filter((block) => block.startsWith(start)).length;
+    if (count !== 1) {
+      throw new Error(
+        `README.md has ${count} paragraphs starting "${start}" in this section, and the website leaves out exactly one. Update the site to match the README.`,
+      );
+    }
+  }
+  return all.filter((block) => !starts.some((start) => block.startsWith(start))).join('\n\n');
+}
+
+/**
  * The list item of a README section whose bold lead is the given text, such as
  * **Linked to this checkout.** An item ends at the next item or at the first line after a blank
  * line that isn't indented, so a paragraph after the list is never pulled in.

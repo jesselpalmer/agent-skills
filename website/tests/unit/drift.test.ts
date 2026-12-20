@@ -81,13 +81,28 @@ describe('the repository check catches', () => {
     ],
     [
       'a stopping-point phrase its source does not use',
-      (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, '  say: local only\n', '  say: keep it local\n')),
-      /stoppingPoints\[1\]\.say: "keep it local" no longer appears in skills\/deliver\/SKILL\.md/,
+      (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, '  - phrase: local only\n', '  - phrase: keep it local\n')),
+      /stoppingPoints\[1\]\.say\[0\]: "keep it local" no longer appears in README\.md/,
+    ],
+    [
+      'a stopping point that does not go further than the one before',
+      (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, '  label: Open PR\n  stages: 3\n', '  label: Open PR\n  stages: 2\n')),
+      /stoppingPoints\[2\]\.stages: each stopping point must go further than the one before it/,
+    ],
+    [
+      'a full run that is said to stop before the last stage',
+      (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, '  label: Merge and clean up\n  stages: 5\n', '  label: Merge and clean up\n  stages: 4\n')),
+      /the last one should go through all 5 stages, not 4/,
     ],
     [
       "a label that isn't in the skill's instructions",
       (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, '      - FINDINGS\n', '      - ISSUES\n')),
       /skills\.panel\.vocabulary\.terms\[1\]: "ISSUES"/,
+    ],
+    [
+      'an example prompt cut short',
+      (f) => f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, "    prompt: 'deliver Fix issue #42.'\n", "    prompt: 'deliver Fix issue'\n")),
+      /stoppingPoints\[3\]\.example: "deliver Fix issue" is not a whole code span or line in README\.md/,
     ],
     [
       "a related skill whose stated reason doesn't hold",
@@ -104,6 +119,12 @@ describe('the repository check catches', () => {
       expect(repositoryProblems(edit)).toMatch(expected);
     });
   }
+
+  test('a # that YAML would read as a comment, by stopping', () => {
+    const f = copy();
+    f.edit('website/src/data/skills.yaml', (t) => replaceOnce(t, "    prompt: 'deliver Fix issue #42.'\n", '    prompt: deliver Fix issue #42.\n'));
+    expect(() => loadRepository(f.root, f.website)).toThrow(/skills\.yaml:\d+: "#42\." after "deliver Fix issue" is a YAML comment/);
+  });
 
   test('a README compatibility cell outside its fixed wording, by stopping', () => {
     const f = copy();
@@ -136,8 +157,12 @@ describe('the recorded runs check catches', () => {
 
   const yaml = 'website/src/data/demos.yaml';
   const cases: [string, (f: Fixture) => void, RegExp][] = [
-    ['highlights out of order', (f) => f.edit(yaml, (t) => replaceOnce(t, 'highlights: [1, 4, 8,', 'highlights: [4, 1, 8,')), /\(ci\): highlights must be distinct step numbers in increasing order/],
-    ['a highlight that was never recorded', (f) => f.edit(yaml, (t) => replaceOnce(t, '35, 40, 43]', '35, 40, 43, 999]')), /\(ci\): highlight 999 is not a step of ci/],
+    ['steps out of order', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 8\n', '      - n: 3\n')), /\(ci\): steps must be distinct step numbers in increasing order/],
+    ['a step that was never recorded', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 34\n', '      - n: 999\n')), /\(ci\): step 999 is not a step of ci/],
+    ['a result with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'still pass all 82 tests.', 'still pass all 83 tests.')), /\(coverage\) result\.headline: .* says 83, which the recording doesn't/],
+    ['a result list item with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, '(install.py:387)', '(install.py:388)')), /\(coverage\) result\.facts\[0\]: .* says 388/],
+    ['a step finding with a number the step does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'in 696 seconds.', 'in 69 seconds.')), /\(coverage\) step 36: .* says 69,/],
+    ['a step count that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, 'Read-only. 44 steps,', 'Read-only. 45 steps,')), /\(ci\) touched: .* says 45,/],
     ['a prompt that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/ci Diagnose PR #21.'")), /\(ci\): the prompt is not in src\/data\/demos\/README\.md/],
     ['a caveat the recording notes never made', (f) => f.edit(yaml, (t) => replaceOnce(t, 'quote: Steps that called the GitHub API have no excerpt.', 'quote: Every step has output.')), /caveat quote not found .*Every step has output/],
     ['a run of a skill that does not exist', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: cii\n')), /there is no skills\/cii\/SKILL\.md/],

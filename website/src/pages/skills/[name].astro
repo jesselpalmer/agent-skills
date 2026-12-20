@@ -1,16 +1,19 @@
 ---
-import TableScroll from '../../components/TableScroll.astro';
 import type { GetStaticPaths } from 'astro';
-import Base from '../../layouts/Base.astro';
-import CopyCommand from '../../components/CopyCommand.astro';
+import Command from '../../components/Command.astro';
 import Md from '../../components/Md.astro';
 import Quote from '../../components/Quote.astro';
+import Reach from '../../components/Reach.astro';
+import RunResult from '../../components/RunResult.astro';
 import SkillLinks from '../../components/SkillLinks.astro';
-import { getRepository, skillByName } from '../../lib/repo/index.ts';
-import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
+import TableScroll from '../../components/TableScroll.astro';
+import Base from '../../layouts/Base.astro';
+import { getDemos } from '../../lib/demos.ts';
 import { invocationsFor } from '../../lib/invocation.ts';
-import { installCommandFor } from '../../lib/readme-content.ts';
-import type { RelationKind } from '../../lib/repo/index.ts';
+import { renderInline, renderMarkdown, SKILL_HEADING_PREFIX } from '../../lib/markdown.ts';
+import { deliveryWarningHtml, readmeCommandLines } from '../../lib/readme-content.ts';
+import { getRepository, skillByName, type RelationKind } from '../../lib/repo/index.ts';
+import { plural } from '../../lib/text.ts';
 import { site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() =>
@@ -28,21 +31,24 @@ const { catalog } = skill;
 const reach = repo.reach.find((level) => level.id === catalog.reach);
 const job = repo.jobs.find((j) => j.id === catalog.job);
 if (reach === undefined || job === undefined) throw new Error(`skills.yaml gives ${skill.name} an unknown reach level or job.`);
-const instructions = await renderMarkdown(skill.body, skill.path, names, { headingOffset: 2 });
+const instructions = await renderMarkdown(skill.body, skill.path, names, {
+  headingOffset: 2,
+  idPrefix: SKILL_HEADING_PREFIX,
+});
 const scenarios = await Promise.all(
   (skill.checks?.scenarios ?? []).map(async (s) => ({
     prompt: await renderInline(s.prompt, s.file, names),
     expected: await renderInline(s.expected, s.file, names),
   })),
 );
-const md = (text: string, file = skill.path) => renderInline(text, file, names);
-const reachText = await md(reach.text);
 const invocations = invocationsFor(skill.name, skill.readme.exampleArgs, repo.readme.invocation);
 const examples = [
   { prompt: skill.readme.example, source: 'README.md' },
   ...catalog.examples.filter((e) => e.prompt !== skill.readme.example),
 ];
-const installCommand = installCommandFor(skill.name);
+const run = getDemos().demos.find((demo) => demo.skill === skill.name);
+const warning = catalog.reach === 'publishes' ? await deliveryWarningHtml() : null;
+const cloneLines = readmeCommandLines('Install');
 // Why each related skill is listed, said from this page's point of view. Editorial links get no note.
 const reason: Record<RelationKind, string | null> = {
   prerequisite: `installed with ${skill.name}`,
@@ -54,7 +60,21 @@ const reason: Record<RelationKind, string | null> = {
 };
 const related = catalog.related.map((r) => ({ skill: skillByName(repo, r.skill), reason: reason[r.basis] }));
 const vocabulary = catalog.vocabulary;
-const link = (other: string) => `/skills/${other}`;
+const sections = [
+  ['try', 'Try it'],
+  ['bare', 'What a bare run does'],
+  ['when', 'When to use it'],
+  ['examples', 'Example prompts'],
+  ['result', run ? 'Example result' : 'What you get back'],
+  ['needs', 'What it needs'],
+  ['changes', 'What it can change'],
+  ...(catalog.never.length > 0 ? [['never', 'What it never does']] : []),
+  ...(catalog.modifiers.length > 0 ? [['words', 'Words that change it']] : []),
+  ['install', 'Install just this one'],
+  ...(related.length > 0 ? [['related', 'Related skills']] : []),
+  ...(skill.checks ? [['checks', "How it's checked"]] : []),
+  ['source', 'Source files'],
+] as const;
 ---
 
 <Base
@@ -69,309 +89,373 @@ const link = (other: string) => `/skills/${other}`;
       codeRepository: sourceUrl(`skills/${skill.name}`, 'tree'),
       programmingLanguage: 'Markdown',
       license: 'https://opensource.org/licenses/MIT',
-      author: { '@type': 'Person', name: site.author.name, url: site.author.website },
+      author: { '@type': 'Person', name: site.author.name, url: site.author.github },
     },
   ]}
 >
-  <nav aria-label="Breadcrumb">
-    <ol class="breadcrumb">
-      <li><a href="/skills">Skills</a></li>
-      <li><a href={`/skills#${job.id}`}>{job.label}</a></li>
-      <li><a href={link(skill.name)} aria-current="page">{skill.name}</a></li>
-    </ol>
-  </nav>
-
-  <article class="skill" data-skill={skill.name}>
-    <header>
-      <p class="skill-kicker">{skill.title}</p>
-      <h1><code>{skill.name}</code></h1>
+  <div class="wrap">
+    <nav aria-label="Breadcrumb">
+      <ol class="breadcrumb">
+        <li><a href="/skills">Skills</a></li>
+        <li><a href={`/skills#job-${job.id}`}>{job.label}</a></li>
+        <li><a href={`/skills/${skill.name}`} aria-current="page">{skill.name}</a></li>
+      </ol>
+    </nav>
+    <header class="page-head skill-title" data-skill={skill.name}>
+      <p class="label label-14">{skill.number} · {job.label} · {skill.title}</p>
+      <h1>{skill.name}</h1>
       <p class="lead">{skill.tagline}.</p>
-      <p>{skill.description}</p>
-      <p class="reach" data-reach={reach.id}>
-        <strong>{reach.label}.</strong> <span set:html={reachText} />
-      </p>
+      <ul class="skill-facts">
+        <li><Reach level={catalog.reach} /></li>
+        <li>{plural(skill.words, 'word')}</li>
+        {run && <li><a href={`/runs/${run.id}`}>Recorded run</a></li>}
+      </ul>
     </header>
 
-    <section aria-labelledby="skill-try">
-      <h2 id="skill-try">Try it</h2>
-      <CopyCommand command={installCommand} label={`the commands that install ${skill.name}`} />
-      <p>
-        This clones {site.name} and installs <code>{skill.name}</code>. In a checkout you already have, run
-        <code>python3 install.py {skill.name}</code>.
-        {
-          skill.installs.length > 0 ? (
-            <>
-              It also installs <SkillLinks names={skill.installs} />, which it needs.
-            </>
-          ) : (
-            <>It needs no other skill.</>
-          )
-        }
-        See <a href="/install">Install</a> for other ways to install.
-      </p>
-      <h3 id="skill-invoke">Run it</h3>
-      <dl class="invocations">
-        {
-          invocations.map((inv) => (
-            <>
-              <dt>{inv.agents.join(', ')}</dt>
-              <dd>{inv.style === 'name' ? inv.hint : <code>{inv.command}</code>}</dd>
-            </>
-          ))
-        }
-      </dl>
-    </section>
+    <div class="skill-layout">
+      <div class="skill-main">
+        <nav aria-label="On this page" class="toc">
+          <ol>{sections.map(([id, label]) => <li><a href={`#${id}`}>{label}</a></li>)}</ol>
+        </nav>
 
-    <section aria-labelledby="skill-bare">
-      <h2 id="skill-bare">What a plain run does</h2>
-      <p><Md text={catalog.bare} /></p>
-      {
-        catalog.bareNote && (
-          <p class="note">
-            <Md text={catalog.bareNote} />
+        <section aria-labelledby="try">
+          <h2 id="try">Try it</h2>
+          <p>{skill.description}</p>
+          <Command kind="agent" skill={skill.name} args={skill.readme.exampleArgs} label={`the example prompt for ${skill.name}`} />
+          <dl class="sheet invocations">
+            {
+              invocations.map((inv) => (
+                <>
+                  <dt class="label">{inv.agents.join(', ')}</dt>
+                  <dd>{inv.style === 'name' ? inv.hint : <code>{inv.command}</code>}</dd>
+                </>
+              ))
+            }
+          </dl>
+        </section>
+
+        <section aria-labelledby="bare">
+          <h2 id="bare">What a bare run does</h2>
+          <p><Md text={catalog.bare} /></p>
+          {
+            catalog.bareNote && (
+              <p class="note">
+                <Md text={catalog.bareNote} />
+              </p>
+            )
+          }
+          <p class="reach-line">
+            <Reach level={catalog.reach} />: <Md text={reach.text} />
           </p>
-        )
-      }
-    </section>
+          {warning && <blockquote class="warning" set:html={warning} />}
+        </section>
 
-    <section aria-labelledby="skill-output">
-      <h2 id="skill-output">What you get</h2>
-      <p><Md text={catalog.output} /></p>
-      {
-        catalog.outputSections && (
-          <>
-            <p>The report's sections:</p>
-            <ul class="output-sections">
-              {catalog.outputSections.map((heading) => (
-                <li>{heading}</li>
-              ))}
-            </ul>
-          </>
-        )
-      }
-      {
-        vocabulary && (
-          <>
-            <h3 id="skill-labels">{vocabulary.label}</h3>
-            {vocabulary.meanings ? (
-              <dl class="labels">
-                {vocabulary.terms.map((term) => (
-                  <>
-                    <dt>
-                      <code>{term}</code>
-                    </dt>
-                    {vocabulary.meanings?.[term] && <dd>{vocabulary.meanings[term]}</dd>}
-                  </>
-                ))}
-              </dl>
+        <section aria-labelledby="when">
+          <h2 id="when">When to use it</h2>
+          <ul>
+            {
+              catalog.useWhen.map((item) => (
+                <li>
+                  <Md text={item} />
+                </li>
+              ))
+            }
+          </ul>
+          {
+            skill.skipWhen && (
+              <p>
+                <Md text={skill.skipWhen} file={skill.path} />
+              </p>
+            )
+          }
+        </section>
+
+        <section aria-labelledby="examples">
+          <h2 id="examples">Example prompts</h2>
+          <ul class="examples">
+            {
+              examples.map((example) => (
+                <li>
+                  <code>/{example.prompt}</code>{' '}
+                  <a class="source small" href={sourceUrl(example.source)}>
+                    from {example.source}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+          <p>
+            Codex offers this prompt for the skill: <code>{skill.codexPrompt}</code>
+          </p>
+        </section>
+
+        <section aria-labelledby="result">
+          <h2 id="result">{run ? 'Example result' : 'What you get back'}</h2>
+          {
+            run ? (
+              <>
+                <p>
+                  From a real run on {site.name}'s own repository: <code>{run.prompt}</code>
+                </p>
+                <RunResult demo={run} heading="h3" />
+                <p>
+                  <a href={`/runs/${run.id}`}>Every step of this run, {run.steps.length} in all</a>
+                </p>
+              </>
             ) : (
-              <ul class="labels">
-                {vocabulary.terms.map((term) => (
+              <>
+                <p class="note">This is the format the skill's instructions ask for, not a recorded result.</p>
+                <p>
+                  <Md text={catalog.output} />
+                </p>
+                {catalog.outputSections && (
+                  <>
+                    <p>The report's sections:</p>
+                    <ul class="output-sections">
+                      {catalog.outputSections.map((heading) => (
+                        <li>{heading}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </>
+            )
+          }
+          {
+            vocabulary && (
+              <>
+                <h3 id="labels">{vocabulary.label}</h3>
+                {vocabulary.meanings ? (
+                  <dl class="says">
+                    {vocabulary.terms.map((term) => (
+                      <div>
+                        <dt>{term}</dt>
+                        {vocabulary.meanings?.[term] && <dd>{vocabulary.meanings[term]}</dd>}
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <ul class="labels">
+                    {vocabulary.terms.map((term) => (
+                      <li>
+                        <code>{term}</code>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )
+          }
+          <p class="small">In the skill's own words:</p>
+          <ul class="small">
+            {
+              catalog.outputEvidence.map((quote) => (
+                <li>
+                  <Quote evidence={quote} />
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+
+        <section aria-labelledby="needs">
+          <h2 id="needs">What it needs</h2>
+          <ul>
+            {
+              catalog.needs.map((need) => (
+                <li>
+                  <Md text={need} />
+                </li>
+              ))
+            }
+          </ul>
+          {
+            skill.requiredBy.length > 0 && (
+              <p>
+                Used by <SkillLinks names={skill.requiredBy} />.
+              </p>
+            )
+          }
+        </section>
+
+        <section aria-labelledby="changes">
+          <h2 id="changes">What it can change</h2>
+          {
+            catalog.canModify.length === 0 ? (
+              <p>Nothing. It reports in the chat and leaves your files, trackers and remotes as they are.</p>
+            ) : (
+              <TableScroll label="what it can change">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="label">Change</th>
+                      <th scope="col" class="label">When</th>
+                      <th scope="col" class="label">In the skill's words</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {catalog.canModify.map((change) => (
+                      <tr>
+                        <td>
+                          <Md text={change.what} />
+                        </td>
+                        <td>
+                          <Md text={change.when} />
+                        </td>
+                        <td>
+                          <Quote evidence={change.evidence} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            )
+          }
+        </section>
+
+        {
+          catalog.never.length > 0 && (
+            <section aria-labelledby="never">
+              <h2 id="never">What it never does</h2>
+              <ul>
+                {catalog.never.map((n) => (
                   <li>
-                    <code>{term}</code>
+                    <Quote evidence={n} />
                   </li>
                 ))}
               </ul>
-            )}
-          </>
-        )
-      }
-      <p>In the skill's own words:</p>
-      <ul>
-        {
-          catalog.outputEvidence.map((quote) => (
-            <li>
-              <Quote evidence={quote} />
-            </li>
-          ))
+            </section>
+          )
         }
-      </ul>
-    </section>
 
-    <section aria-labelledby="skill-when">
-      <h2 id="skill-when">When to use it</h2>
-      <ul>
         {
-          catalog.useWhen.map((item) => (
-            <li>
-              <Md text={item} />
-            </li>
-          ))
-        }
-      </ul>
-      {
-        skill.skipWhen && (
-          <p>
-            <Md text={skill.skipWhen} file={skill.path} />
-          </p>
-        )
-      }
-    </section>
-
-    <section aria-labelledby="skill-examples">
-      <h2 id="skill-examples">Example requests</h2>
-      <ul class="examples">
-        {
-          examples.map((example) => (
-            <li>
-              <code>{example.prompt}</code>{' '}
-              <a class="source" href={sourceUrl(example.source)}>
-                from {example.source}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-      <p>
-        Codex offers this prompt for the skill: <code>{skill.codexPrompt}</code>
-      </p>
-    </section>
-
-    <section aria-labelledby="skill-changes">
-      <h2 id="skill-changes">What it can change</h2>
-      {
-        catalog.canModify.length === 0 ? (
-          <p>Nothing. It reports in the chat and leaves your files, trackers and remotes as they are.</p>
-        ) : (
-          <TableScroll label="what it can change">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Change</th>
-                  <th scope="col">When</th>
-                  <th scope="col">In the skill's words</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalog.canModify.map((change) => (
-                  <tr>
-                    <td>
-                      <Md text={change.what} />
-                    </td>
-                    <td>
-                      <Md text={change.when} />
-                    </td>
-                    <td>
-                      <Quote evidence={change.evidence} />
-                    </td>
-                  </tr>
+          catalog.modifiers.length > 0 && (
+            <section aria-labelledby="words">
+              <h2 id="words">Words that change it</h2>
+              <dl class="says">
+                {catalog.modifiers.map((m) => (
+                  <div>
+                    <dt>{m.say}</dt>
+                    <dd>
+                      <Md text={m.effect} />
+                    </dd>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        )
-      }
-      {
-        catalog.never.length > 0 && (
-          <>
-            <h3 id="skill-never">What it won't do</h3>
-            <ul>
-              {catalog.never.map((n) => (
-                <li>
-                  <Quote evidence={n} />
-                </li>
-              ))}
-            </ul>
-          </>
-        )
-      }
-      {
-        catalog.modifiers.length > 0 && (
-          <>
-            <h3 id="skill-limits">Ways to narrow a run</h3>
-            <dl>
-              {catalog.modifiers.map((m) => (
+              </dl>
+            </section>
+          )
+        }
+
+        <section aria-labelledby="install">
+          <h2 id="install">Install just this one</h2>
+          <p>In a {site.name} checkout:</p>
+          <Command lines={[`python3 install.py ${skill.name}`]} label={`the command that installs ${skill.name}`} />
+          <p>
+            {
+              skill.installs.length > 0 ? (
                 <>
-                  <dt>
-                    <code>{m.say}</code>
-                  </dt>
-                  <dd>
-                    <Md text={m.effect} />
-                  </dd>
+                  It also links <SkillLinks names={skill.installs} />, which it needs.
                 </>
-              ))}
-            </dl>
-          </>
-        )
-      }
-    </section>
+              ) : (
+                <>It needs no other skill.</>
+              )
+            }{' '}
+            Add <code>--dry-run</code> to see every link first. Without a checkout yet:
+          </p>
+          <Command lines={[...cloneLines.slice(0, -1), `${cloneLines.at(-1)} ${skill.name}`]} label={`the commands that clone ${site.name} and install ${skill.name}`} />
+          <p><a href="/start">Other ways to install, and how to update and remove</a></p>
+        </section>
 
-    <section aria-labelledby="skill-needs">
-      <h2 id="skill-needs">What it needs</h2>
-      <ul>
         {
-          catalog.needs.map((need) => (
-            <li>
-              <Md text={need} />
-            </li>
-          ))
-        }
-      </ul>
-      {
-        skill.requiredBy.length > 0 && (
-          <p>
-            Used by <SkillLinks names={skill.requiredBy} />.
-          </p>
-        )
-      }
-    </section>
-
-    {
-      skill.checks && (
-        <section aria-labelledby="skill-checks">
-          <h2 id="skill-checks">How it's checked</h2>
-          <p>
-            These cases from <a href={sourceUrl(skill.checks.file)}>{skill.checks.file}</a> are run by hand when the
-            skill's instructions change: a fresh agent gets the prompt and facts and says what it would do, and its
-            decisions are compared with the expected behavior. They aren't automated tests.
-          </p>
-          <TableScroll label="test cases">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Prompt and facts</th>
-                  <th scope="col">Expected behavior</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scenarios.map((s) => (
-                  <tr>
-                    <td set:html={s.prompt} />
-                    <td set:html={s.expected} />
-                  </tr>
+          related.length > 0 && (
+            <section aria-labelledby="related">
+              <h2 id="related">Related skills</h2>
+              <ul>
+                {related.map((r) => (
+                  <li>
+                    <a href={`/skills/${r.skill.name}`}>
+                      <code>{r.skill.name}</code>
+                    </a>
+                    : {r.skill.tagline}
+                    {r.reason && <span class="muted"> ({r.reason})</span>}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </section>
-      )
-    }
+              </ul>
+            </section>
+          )
+        }
 
-    {
-      related.length > 0 && (
-        <section aria-labelledby="skill-related">
-          <h2 id="skill-related">Related skills</h2>
-          <ul>
-            {related.map((r) => (
-              <li>
-                <a href={link(r.skill.name)}><code>{r.skill.name}</code></a>: {r.skill.tagline}
-                {r.reason && <span class="relation">({r.reason})</span>}
-              </li>
-            ))}
+        {
+          skill.checks && (
+            <section aria-labelledby="checks">
+              <h2 id="checks">How it's checked</h2>
+              <p>
+                These cases from <a href={sourceUrl(skill.checks.file)}>{skill.checks.file}</a> are run by hand when the
+                skill's instructions change: a fresh agent gets the prompt and facts and says what it would do, and its
+                decisions are compared with the expected behavior. They aren't automated tests.
+              </p>
+              <TableScroll label="test cases">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="label">Prompt and facts</th>
+                      <th scope="col" class="label">Expected behavior</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scenarios.map((s) => (
+                      <tr>
+                        <td set:html={s.prompt} />
+                        <td set:html={s.expected} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            </section>
+          )
+        }
+
+        <section aria-labelledby="source" class="instructions">
+          <h2 id="source">Source files</h2>
+          <ul class="files">
+            {
+              skill.files.map((file) => (
+                <li>
+                  <a href={sourceUrl(file.path)}>
+                    <code>{file.name}</code>
+                  </a>
+                  <span class="muted">
+                    {file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}
+                  </span>
+                </li>
+              ))
+            }
           </ul>
+          <p>
+            Below is the complete <code>SKILL.md</code> your agent reads, workflow version {skill.workflowVersion}.
+          </p>
+          <div class="markdown" set:html={instructions.html} />
         </section>
-      )
-    }
+      </div>
 
-    <section aria-labelledby="skill-source" class="instructions">
-      <h2 id="skill-source">The instructions</h2>
-      <p>
-        This is the complete <a href={sourceUrl(skill.path)}>{skill.path}</a> your agent reads, {skill.lines} lines,
-        workflow version {skill.workflowVersion}. Folder contents: {
-          skill.files.map((file, i) => <>{i > 0 && ', '}<a href={sourceUrl(`skills/${skill.name}/${file}`)}><code>{file}</code></a></>)
-        }.
-      </p>
-      <div class="markdown" set:html={instructions.html} />
-    </section>
-  </article>
+      <aside class="skill-aside" aria-label={`${skill.name} at a glance`}>
+        <dl class="sheet">
+          <dt class="label">Reach</dt>
+          <dd><Reach level={catalog.reach} /></dd>
+          <dt class="label">Job</dt>
+          <dd>{job.number} {job.label}</dd>
+          <dt class="label">Needs</dt>
+          <dd>{skill.requires.length > 0 ? <SkillLinks names={skill.requires} /> : 'No other skill'}</dd>
+          <dt class="label">Also installs</dt>
+          <dd>{skill.installs.length > 0 ? <SkillLinks names={skill.installs} /> : 'Nothing'}</dd>
+          <dt class="label">Length</dt>
+          <dd>{plural(skill.words, 'word')} in {plural(skill.lines, 'line')}</dd>
+          <dt class="label">Source</dt>
+          <dd><a href={sourceUrl(`skills/${skill.name}`, 'tree')}><code>skills/{skill.name}/</code></a></dd>
+        </dl>
+      </aside>
+    </div>
+  </div>
 </Base>

@@ -1,6 +1,6 @@
 import { getRepository } from './repo/index.ts';
 import { readText } from './repo/files.ts';
-import { readmeListItem, readmeParagraph, readmeSection, splitAtTable } from './repo/readme.ts';
+import { readmeListItem, readmeParagraph, readmeSection, splitAtTable, withoutParagraphs } from './repo/readme.ts';
 import { codeBlocks } from './repo/tables.ts';
 import { renderInline, renderMarkdown } from './markdown.ts';
 
@@ -14,11 +14,11 @@ import { renderInline, renderMarkdown } from './markdown.ts';
  * uses the same ids, so the README's own in-page links keep working when its text is shown here.
  */
 export const readmeAnchors: Readonly<Record<string, string>> = {
-  install: '/install',
-  'install-with-the-skills-cli': '/install#install-with-the-skills-cli',
-  uninstall: '/install#uninstall',
-  'claude-apps-and-cloud-sessions': '/install#claude-apps-and-cloud-sessions',
-  compatibility: '/install#compatibility',
+  install: '/start#install',
+  'install-with-the-skills-cli': '/start#install-with-the-skills-cli',
+  uninstall: '/start#uninstall',
+  'claude-apps-and-cloud-sessions': '/start#claude-apps-and-cloud-sessions',
+  compatibility: '/start#compatibility',
 };
 
 function source() {
@@ -39,9 +39,14 @@ async function render(markdown: string, headingOffset = 1): Promise<string> {
   return html;
 }
 
-/** A README section, or only its text before the first subsection. */
-export function readmeHtml(heading: string, options: { subsections?: boolean } = {}): Promise<string> {
-  return render(readmeSection(source().readme, heading, options));
+/**
+ * A README section, or only its text before the first subsection. `omit` leaves out paragraphs,
+ * by their opening words, that the page shows somewhere else.
+ */
+export function readmeHtml(heading: string, options: { subsections?: boolean; omit?: readonly string[] } = {}): Promise<string> {
+  const { omit = [], ...sectionOptions } = options;
+  const section = readmeSection(source().readme, heading, sectionOptions);
+  return render(omit.length > 0 ? withoutParagraphs(section, omit) : section);
 }
 
 /** A README section's text before and after its table, for pages that build the table themselves. */
@@ -72,18 +77,20 @@ export function deliveryWarningHtml(): Promise<string> {
   return render(quote.replace(/^> ?/gm, ''));
 }
 
-/**
- * The README's first shell block under a heading, as one line joined with &&. The home page
- * offers the install steps as a single command to copy.
- */
-export function readmeCommand(heading: string): string {
+/** The commands in the README's first shell block under a heading, one per line. */
+export function readmeCommandLines(heading: string): string[] {
   const block = codeBlocks(readmeSection(source().readme, heading, { subsections: false })).find((b) => b.lang === 'sh');
   if (block === undefined) throw new Error(`README.md has no sh block under "${heading}" for the website to show.`);
   const lines = block.code.split('\n').map((line) => line.trim()).filter(Boolean);
   if (lines.some((line) => line.startsWith('#') || line.endsWith('\\'))) {
-    throw new Error(`The sh block under "${heading}" has comments or continued lines, so it can't be joined into one command.`);
+    throw new Error(`The sh block under "${heading}" has comments or continued lines, so the site can't show it line by line.`);
   }
-  return lines.join(' && ');
+  return lines;
+}
+
+/** The same commands as one line joined with &&, for a single command to copy. */
+export function readmeCommand(heading: string): string {
+  return readmeCommandLines(heading).join(' && ');
 }
 
 /**

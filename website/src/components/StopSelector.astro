@@ -1,0 +1,137 @@
+---
+/**
+ * The stopping-point selector on the oxide band. It is a native radio group: CSS shows the chosen
+ * position (with :has(), no script needed), and every position stays listed where :has() isn't
+ * supported. The positions, the words that choose them and what each does come from skills.yaml,
+ * where each is checked against the skill or README that says it.
+ */
+import Command from './Command.astro';
+import Md from './Md.astro';
+import Quote from './Quote.astro';
+import { getRepository } from '../lib/repo/index.ts';
+import { capitalize, numberWord } from '../lib/text.ts';
+
+interface Props {
+  /** The id of the band's heading, for the section's label. */
+  titleId?: string;
+}
+
+const { titleId = 'stops-title' } = Astro.props;
+const repo = getRepository();
+const points = repo.stoppingPoints;
+// global.css has rules for this many positions: the marker's place and which panel shows.
+const MAX_POSITIONS = 6;
+if (points.length > MAX_POSITIONS) {
+  throw new Error(`skills.yaml has ${points.length} stopping points; global.css styles at most ${MAX_POSITIONS}.`);
+}
+const stages = repo.stages;
+const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
+// A bare run goes all the way, so the full run is chosen first.
+const initial = points.length - 1;
+const split = (prompt: string) => {
+  const [skill = '', ...rest] = prompt.split(' ');
+  return { skill, args: rest.join(' ') };
+};
+---
+
+<div class="band on-oxide">
+  <section class="wrap sect stops" aria-labelledby={titleId} id="control">
+    <p class="sect-label label label-14">Control</p>
+    <div>
+      <div class="sect-head">
+        <h2 id={titleId}>You set the stopping point.</h2>
+        <p class="lead">
+          {capitalize(numberWord(publishing.length))} skills can go all the way to a merge. Each stops where you tell
+          it to, and reports.
+        </p>
+      </div>
+      <fieldset class="stops-form">
+        <legend class="visually-hidden">Where a run of {publishing.map((s) => s.name).join(', ')} stops</legend>
+        <ol class="stops-track" style={`--count: ${points.length}`}>
+          {
+            points.map((point, i) => (
+              <li>
+                <label class="stop-option">
+                  <input type="radio" name="stop" value={point.id} checked={i === initial} aria-describedby={`stop-${point.id}-says`} />
+                  <span>{point.label}</span>
+                  {point.say.length === 0 ? (
+                    <span class="stop-says stop-says-none" id={`stop-${point.id}-says`}>
+                      Say nothing
+                    </span>
+                  ) : (
+                    <span class="stop-says" id={`stop-${point.id}-says`}>
+                      {point.say.map((p) => p.phrase).join(', ')}
+                    </span>
+                  )}
+                </label>
+              </li>
+            ))
+          }
+        </ol>
+      </fieldset>
+      <div class="stop-panels">
+        {
+          points.map((point) => (
+            <section class="stop-panel" data-stop={point.id} aria-labelledby={`stop-${point.id}`}>
+              <div>
+                <h3 id={`stop-${point.id}`}>{point.label}</h3>
+                <p class="says-line">
+                  {point.say.length === 0 ? (
+                    'Say nothing: this is what a bare run does.'
+                  ) : (
+                    <>
+                      Say{' '}
+                      {point.say.map((p, i) => (
+                        <>
+                          {i > 0 && (i === point.say.length - 1 ? ' or ' : ', ')}
+                          <code>{p.phrase}</code>
+                        </>
+                      ))}
+                      {point.alsoSaidAs && point.alsoSaidAs.length > 0 && (
+                        <>
+                          {' '}
+                          (or{' '}
+                          {point.alsoSaidAs.map((p, i) => (
+                            <>
+                              {i > 0 && ', '}
+                              <code>{p.phrase}</code>
+                            </>
+                          ))}
+                          )
+                        </>
+                      )}
+                      .
+                    </>
+                  )}
+                </p>
+                <p>
+                  <Md text={point.summary} />
+                </p>
+                <Command kind="agent" {...split(point.example.prompt)} label={`the example for ${point.label}`} />
+                <ul class="small stop-evidence">
+                  {point.evidence.map((e) => (
+                    <li>
+                      <Quote evidence={e} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <ul class="stages" aria-label={`What a run that stops at ${point.label} does`}>
+                {stages.map((stage, i) => (
+                  <li class={i < point.stages ? 'does' : 'not'}>
+                    <span class="label">{i < point.stages ? 'Does' : 'Does not'}</span>
+                    <span class="stage-text">{stage}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
+      </div>
+      <p class="stops-note">
+        With any of them, you can add <code>{repo.greenCi.phrase}</code>. <Md text={repo.greenCi.summary} /> Branch
+        protections and required approvals still apply.
+      </p>
+    </div>
+  </section>
+</div>

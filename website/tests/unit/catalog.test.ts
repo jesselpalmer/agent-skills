@@ -50,7 +50,7 @@ describe('the catalog check', () => {
 
   test('catches a stopping-point phrase its source does not use', () => {
     const changed = structuredClone(catalog);
-    changed.stoppingPoints[2]!.alsoSaidAs = ['merge it anyway'];
+    changed.stoppingPoints[2]!.alsoSaidAs = [{ phrase: 'merge it anyway', source: 'skills/deliver/SKILL.md' }];
     expect(problems(changed)).toMatch(/stoppingPoints\[2\]\.alsoSaidAs\[0\]:/);
   });
 

@@ -48,6 +48,12 @@ interface PluginOptions extends Required<RenderOptions> {
 
 const SHELL = new Set(['sh', 'shell', 'bash', 'zsh', 'console']);
 
+/**
+ * Prefix for the ids of a SKILL.md's headings on its skill page, which has section ids of its own
+ * (such as #examples) that a heading in the file could otherwise repeat.
+ */
+export const SKILL_HEADING_PREFIX = 'md-';
+
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto']);
 
@@ -70,9 +76,11 @@ export function resolveRepoLink(
   if (href.startsWith('#')) {
     const mapped = anchors[href.slice(1)];
     if (mapped !== undefined) return mapped;
-    // A skill page shows the whole SKILL.md, so its own anchors work in place. Other files are
-    // shown in parts, so their anchors point at the file on GitHub.
-    return /^skills\/[a-z0-9-]+\/SKILL\.md$/.test(file) ? href : `${sourceUrl(file)}${href}`;
+    // A skill page shows the whole SKILL.md, so its anchors point there; the link works from any
+    // page that quotes the file. Other files are shown in parts, so their anchors go to GitHub.
+    const own = /^skills\/([a-z0-9-]+)\/SKILL\.md$/.exec(file)?.[1];
+    if (own !== undefined && skillNames.has(own)) return `/skills/${own}#${SKILL_HEADING_PREFIX}${href.slice(1)}`;
+    return `${sourceUrl(file)}${href}`;
   }
   const [target = '', fragment] = href.split('#', 2);
   const resolved = target.startsWith('/')
@@ -80,7 +88,7 @@ export function resolveRepoLink(
     : path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
   const skill = /^skills\/([a-z0-9-]+)\/SKILL\.md$/.exec(resolved)?.[1];
   if (skill !== undefined && skillNames.has(skill)) {
-    return `/skills/${skill}${fragment ? `#${fragment}` : ''}`;
+    return `/skills/${skill}${fragment ? `#${SKILL_HEADING_PREFIX}${fragment}` : ''}`;
   }
   if (resolved.startsWith('..')) {
     throw new Error(`${file} links outside the repository: ${href}`);
@@ -97,19 +105,37 @@ function textOf(node: Element | Root): string {
   return text;
 }
 
+/** The language a fenced block names, from the `language-xxx` class on its code element. */
+function languageOf(pre: Element): string | undefined {
+  const code = pre.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
+  const classes = code?.properties['className'];
+  if (!Array.isArray(classes)) return undefined;
+  for (const name of classes) {
+    if (typeof name === 'string' && name.startsWith('language-')) return name.slice('language-'.length);
+  }
+  return undefined;
+}
+
 /**
- * Wrap a highlighted shell block the way CopyCommand does, with a button the copy script shows. The
- * block's code element is what the script selects when the clipboard is unavailable.
+ * Wrap a shell block the way the Command component does: one span per line, so CSS can draw the
+ * "$" prompt that copying and selecting leave out, and a button the copy script shows. The block's
+ * code element is what the script selects when the clipboard is unavailable.
  */
 function copyable(pre: Element): Element {
   const command = textOf(pre).replace(/\n+$/, '');
   const code = pre.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
-  if (code === undefined) throw new Error('A highlighted shell block has no code element to copy.');
+  if (code === undefined) throw new Error('A shell block has no code element to copy.');
   code.properties['dataCopyText'] = '';
+  code.children = command.split('\n').flatMap((line, i) => [
+    ...(i > 0 ? [{ type: 'text' as const, value: '\n' }] : []),
+    { type: 'element' as const, tagName: 'span', properties: { className: ['line'] }, children: [{ type: 'text' as const, value: line }] },
+  ]);
+  const label = command.includes('\n') ? 'these commands' : 'this command';
+  pre.properties['ariaLabel'] = label.replace(/^t/, 'T');
   return {
     type: 'element',
     tagName: 'div',
-    properties: { className: ['command'], dataCommand: '' },
+    properties: { className: ['command'], dataCommand: '', dataKind: 'shell' },
     children: [
       pre,
       {
@@ -119,7 +145,7 @@ function copyable(pre: Element): Element {
           type: 'button',
           className: ['copy-button'],
           dataCopy: command,
-          ariaLabel: command.includes('\n') ? 'Copy these commands' : 'Copy this command',
+          ariaLabel: `Copy ${label}`,
           hidden: true,
         },
         children: [{ type: 'text', value: 'Copy' }],
@@ -192,15 +218,16 @@ function rehypeRepoLinks(options: PluginOptions) {
       parent.children[index] = scrollable(node, labels);
       return 'skip';
     });
-    if (options.copyShell) {
-      visit(tree, 'element', (node: Element, index, parent) => {
-        const language = node.properties['dataLanguage'];
-        if (node.tagName !== 'pre' || typeof language !== 'string' || !SHELL.has(language)) return;
-        if (parent === undefined || index === undefined) return;
-        parent.children[index] = copyable(node);
-        return 'skip';
-      });
-    }
+    visit(tree, 'element', (node: Element, index, parent) => {
+      if (node.tagName !== 'pre') return;
+      // Long lines scroll sideways, so the block must take keyboard focus.
+      node.properties['tabIndex'] = 0;
+      const language = languageOf(node);
+      if (!options.copyShell || language === undefined || !SHELL.has(language)) return 'skip';
+      if (parent === undefined || index === undefined) return 'skip';
+      parent.children[index] = copyable(node);
+      return 'skip';
+    });
     visit(tree, 'element', (node: Element) => {
       const level = /^h([1-6])$/.exec(node.tagName)?.[1];
       if (level !== undefined && options.headingOffset > 0) {
@@ -229,16 +256,6 @@ function remarkHtmlAsText() {
   };
 }
 
-/**
- * Shiki themes for code blocks. With defaultColor: false, Shiki writes both themes' colors as CSS
- * variables in style attributes, which is why the CSP in vercel.json allows style-src-attr
- * 'unsafe-inline' (and nothing inline in script-src or style-src).
- */
-export const shikiConfig = {
-  themes: { light: 'github-light', dark: 'github-dark' },
-  defaultColor: false,
-} as const;
-
 const processors = new Map<string, Promise<Awaited<ReturnType<typeof createMarkdownProcessor>>>>();
 
 function processorFor(options: PluginOptions) {
@@ -247,8 +264,8 @@ function processorFor(options: PluginOptions) {
   let processor = processors.get(key);
   if (processor === undefined) {
     processor = createMarkdownProcessor({
-      syntaxHighlight: 'shiki',
-      shikiConfig,
+      // Code stays one color: the design keeps code panels plain, and no highlighter runs.
+      syntaxHighlight: false,
       // Show the repository's text as written: no curly quotes or dashes it does not have.
       smartypants: false,
       remarkPlugins: options.rawHtml ? [] : [remarkHtmlAsText],

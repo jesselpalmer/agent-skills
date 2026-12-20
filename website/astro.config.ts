@@ -60,5 +60,9 @@ export default defineConfig({
   integrations: [sitemap(), repositoryIntegration()],
   devToolbar: { enabled: false },
   // 0 keeps Vite from inlining small scripts and files, which script-src 'self' would block.
-  vite: { build: { assetsInlineLimit: 0 } },
+  vite: {
+    build: { assetsInlineLimit: 0 },
+    // The layout loads brand/tokens.css and the logo from the repository root.
+    server: { fs: { allow: [path.resolve('..')] } },
+  },
 });

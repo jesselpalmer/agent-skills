@@ -4,11 +4,12 @@ import { devServer, reportProblems } from '../problems.ts';
 import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill, type RelationKind } from './catalog.ts';
 import { exists, listFiles, listFolders, readText, repoRoot } from './files.ts';
 import { requireString, splitFrontmatter } from './frontmatter.ts';
-import { alsoInstalls, parseRequirements, type Requirements } from './installer.ts';
+import { alsoInstalls, installerFacts, parseRequirements, type InstallerFacts, type Requirements } from './installer.ts';
 import { parseReadme, type Readme, type ReadmeSkillRow } from './readme.ts';
 import { invokedSkill, parseScenarios, type Scenario } from './scenarios.ts';
 
-export type { Catalog, CatalogSkill, Evidence, ReachId, RelationKind } from './catalog.ts';
+export type { Catalog, CatalogSkill, Evidence, Phrase, ReachId, RelationKind, StoppingPoint } from './catalog.ts';
+export type { InstallerFacts } from './installer.ts';
 export type { CompatibilityRow, InvocationRow, Readme, ReadmeSkillRow } from './readme.ts';
 export type { Scenario } from './scenarios.ts';
 
@@ -19,9 +20,20 @@ export interface SkillChecks {
   readonly scenarios: readonly Scenario[];
 }
 
+/** A file in a skill's folder. */
+export interface SkillFile {
+  /** Repository path, such as skills/prune/scripts/delete_local.py. */
+  readonly path: string;
+  /** Path inside the skill's folder, such as scripts/delete_local.py. */
+  readonly name: string;
+  readonly lines: number;
+}
+
 /** Everything the site knows about one skill. */
 export interface Skill {
   readonly name: string;
+  /** Job number and place in the job, such as "3.3". The drawing on the home page and the skill list share it. */
+  readonly number: string;
   /** Display name from agents/openai.yaml, such as "CI Diagnosis". */
   readonly title: string;
   /** Short description from agents/openai.yaml. */
@@ -37,9 +49,12 @@ export interface Skill {
   readonly body: string;
   /** Repository path of SKILL.md. */
   readonly path: string;
-  /** Files in the skill's folder, relative to it. */
-  readonly files: readonly string[];
+  /** Every file in the skill's folder, sorted, SKILL.md included. */
+  readonly files: readonly SkillFile[];
+  /** Lines of SKILL.md. */
   readonly lines: number;
+  /** Words in SKILL.md, counted as whitespace-separated runs. Skill length is given in words because a line is a paragraph. */
+  readonly words: number;
   /** Skills it needs directly (install.py REQUIRES). */
   readonly requires: readonly string[];
   /** Every skill the installer adds with it, prerequisites first. */
@@ -55,6 +70,10 @@ export interface Skill {
 
 export interface Job {
   readonly id: string;
+  /** 1 for the first job, and so on. */
+  readonly number: number;
+  /** One word, such as "Check", for the drawing's key. */
+  readonly short: string;
   readonly label: string;
   readonly question: string;
   readonly skills: readonly Skill[];
@@ -67,7 +86,10 @@ export interface Repository {
   readonly byName: ReadonlyMap<string, Skill>;
   readonly jobs: readonly Job[];
   readonly reach: Catalog['reach'];
+  readonly stages: Catalog['stages'];
   readonly stoppingPoints: Catalog['stoppingPoints'];
+  readonly greenCi: Catalog['greenCi'];
+  readonly installer: InstallerFacts;
   readonly readme: Readme;
   readonly requirements: Requirements;
   /** The workflow version every skill shares. */
@@ -103,6 +125,16 @@ function openAiInterface(root: string, name: string): z.infer<typeof openAiFile>
   return result.data.interface;
 }
 
+/** Lines in a file, not counting the newline that ends the last one. */
+export function countLines(text: string): number {
+  return text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+}
+
+/** Words as whitespace-separated runs, the same count as Python's len(text.split()). */
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter((word) => word !== '').length;
+}
+
 /** Whether a skill's instructions mention another skill, as `name` or at the start of a code span. */
 function mentions(body: string, name: string): boolean {
   return body.includes(`\`${name}\``) || new RegExp(`\`${name}\\s`).test(body);
@@ -136,7 +168,10 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   const problems: string[] = [];
   const names = listFolders(root, 'skills').filter((name) => exists(root, `skills/${name}/SKILL.md`));
   const nameSet = new Set(names);
-  const requirements = parseRequirements(readText(root, 'install.py'));
+  const installerSource = readText(root, 'install.py');
+  const requirements = parseRequirements(installerSource);
+  const installer = installerFacts(installerSource);
+  problems.push(...installer.problems);
   const readmeText = readText(root, 'README.md');
   const readme = parseReadme(readmeText);
   const catalog = loadCatalog(websiteRoot);
@@ -173,6 +208,14 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
     return rows.length > 0 ? { file: workflowFile, scenarios: rows } : null;
   };
 
+  // Numbers follow the catalog: the job's place among the jobs, then the skill's place in its job.
+  const numbers = new Map<string, string>();
+  catalog.jobs.forEach((job, j) => {
+    Object.entries(catalog.skills)
+      .filter(([, entry]) => entry.job === job.id)
+      .forEach(([name], i) => numbers.set(name, `${j + 1}.${i + 1}`));
+  });
+
   const build = (name: string): Skill | null => {
     const path = `skills/${name}/SKILL.md`;
     const text = readText(root, path);
@@ -205,8 +248,15 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
           `but install.py installs ${installs.join(', ') || 'nothing'}.`,
       );
     }
+    const folder = `skills/${name}`;
+    const files = listFiles(root, folder).map((file) => ({
+      path: `${folder}/${file}`,
+      name: file,
+      lines: countLines(readText(root, `${folder}/${file}`)),
+    }));
     return {
       name,
+      number: numbers.get(name) ?? '',
       title: ui.display_name,
       tagline: ui.short_description,
       description,
@@ -215,8 +265,9 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
       workflowVersion: typeof version === 'string' || typeof version === 'number' ? String(version) : '',
       body,
       path,
-      files: listFiles(root, `skills/${name}`),
-      lines: text.split('\n').length - (text.endsWith('\n') ? 1 : 0),
+      files,
+      lines: countLines(text),
+      words: countWords(text),
       requires: [...(requirements.get(name) ?? [])],
       installs,
       requiredBy: names.filter((other) => requirements.get(other)?.includes(name)),
@@ -249,9 +300,12 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
     root,
     skills,
     byName,
-    jobs: catalog.jobs.map((job) => ({ ...job, skills: skills.filter((s) => s.catalog.job === job.id) })),
+    jobs: catalog.jobs.map((job, i) => ({ ...job, number: i + 1, skills: skills.filter((s) => s.catalog.job === job.id) })),
     reach: catalog.reach,
+    stages: catalog.stages,
     stoppingPoints: catalog.stoppingPoints,
+    greenCi: catalog.greenCi,
+    installer,
     readme,
     requirements,
     workflowVersion: [...versions][0] ?? '',

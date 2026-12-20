@@ -5,6 +5,7 @@ import {
   readmeParagraph,
   readmeSection,
   splitAtTable,
+  withoutParagraphs,
 } from '../../src/lib/repo/readme.ts';
 import { codeSpans, fenceTracker, findTable, parseTables, splitRow } from '../../src/lib/repo/tables.ts';
 import { parseScenarios } from '../../src/lib/repo/scenarios.ts';
@@ -71,6 +72,12 @@ describe('README sections', () => {
   test('a quoted paragraph must exist exactly once', () => {
     expect(readmeParagraph(readme, 'First paragraph')).toBe('First paragraph.');
     expect(() => readmeParagraph(readme, 'Missing words')).toThrow(/0 paragraphs/);
+  });
+
+  test('a section can leave out paragraphs the page shows elsewhere, each there exactly once', () => {
+    const section = readmeSection(readme, 'Install', { subsections: false });
+    expect(withoutParagraphs(section, ['First paragraph'])).toBe('```sh\ngit clone https://example.com/x.git\n```');
+    expect(() => withoutParagraphs(section, ['Reworded paragraph'])).toThrow(/0 paragraphs starting "Reworded paragraph"/);
   });
 
   test('a list item is found by its bold lead', () => {

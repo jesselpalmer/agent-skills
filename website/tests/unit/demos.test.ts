@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { loadDemos, reportSummary } from '../../src/lib/demos.ts';
+import { checkAgainst, loadDemos, numbersIn, plainText } from '../../src/lib/demos.ts';
 
 const { demos, problems, recording } = loadDemos();
 
@@ -12,11 +12,11 @@ describe('recorded runs', () => {
     expect(demos.map((demo) => demo.skill)).toEqual(['ci', 'coverage', 'panel']);
   });
 
-  test('play only steps that were recorded, in the order they ran', () => {
+  test('list only steps that were recorded, in the order they ran', () => {
     for (const demo of demos) {
-      const numbers = demo.highlights.map((step) => step.n);
+      const numbers = demo.picked.map(({ step }) => step.n);
       expect(numbers, demo.id).toEqual([...numbers].sort((a, b) => a - b));
-      for (const step of demo.highlights) expect(demo.steps, demo.id).toContainEqual(step);
+      for (const { step } of demo.picked) expect(demo.steps, demo.id).toContainEqual(step);
     }
   });
 
@@ -31,18 +31,31 @@ describe('recorded runs', () => {
   });
 });
 
-describe('report summaries', () => {
-  const report = '# Title\n\n**Verdict.** Intro.\n\n## Cause\n\nThe cause.\n\n## Evidence\n\nLots.\n';
+describe('checking a line against its recording', () => {
+  const report = '# Report\n\n**Verdict.** 82 tests pass, 6 skipped, in `install.py:337`. See [the log](log.md).\n';
 
-  test('keep the opening and the chosen sections, without the title', () => {
-    expect(reportSummary(report, ['Cause'], 'r.md')).toBe('**Verdict.** Intro.\n\n## Cause\n\nThe cause.');
+  test('reads Markdown as a reader sees it', () => {
+    expect(plainText(report)).toBe('# Report Verdict. 82 tests pass, 6 skipped, in install.py:337. See the log.');
   });
 
-  test('stop the build when a chosen section is missing', () => {
-    expect(() => reportSummary(report, ['Missing'], 'r.md')).toThrow(/Missing/);
+  test("finds whole numbers, not digits inside words or other numbers", () => {
+    expect(numbersIn('PR #21 at 08:17 UTC, 15,450 homes, Python 3.9.6, commit 16f37ab, ~2 s.')).toEqual(['21', '08:17', '15,450', '3.9.6', '2']);
   });
 
-  test('do not repeat a section when the report has no opening text', () => {
-    expect(reportSummary('## Cause\n\nThe cause.\n\n## More\n\nMore.\n', ['Cause'], 'r.md')).toBe('## Cause\n\nThe cause.');
+  test("passes the report's own words, and a summary whose numbers the report gives", () => {
+    expect(checkAgainst('82 tests pass, 6 skipped', report, 'r')).toEqual([]);
+    expect(checkAgainst('Six skipped; 82 passed.', report, 'r')).toEqual([]);
+  });
+
+  test('names each number the report does not give', () => {
+    expect(checkAgainst('83 tests pass, 6 skipped, 2 failed', report, 'r')).toEqual([
+      'r: "83 tests pass, 6 skipped, 2 failed" says 83, which the recording doesn\'t.',
+      'r: "83 tests pass, 6 skipped, 2 failed" says 2, which the recording doesn\'t.',
+    ]);
+  });
+
+  test('does not find a number inside a longer one', () => {
+    expect(checkAgainst('Ran in 69 seconds', 'Ran in 696 seconds.', 'r')).toHaveLength(1);
+    expect(checkAgainst('Line 33', 'install.py:337', 'r')).toHaveLength(1);
   });
 });
