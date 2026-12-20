@@ -9,6 +9,9 @@ dependencies = []
 
 [dependency-groups]
 dev = ["ruff==0.17.8"]
+# Only for the test that checks the skills' frontmatter against a real YAML parser.
+# The installer itself needs nothing beyond the standard library.
+test = ["pyyaml"]
 
 [tool.uv]
 # This repository is a set of skills and a standalone installer, not a package.

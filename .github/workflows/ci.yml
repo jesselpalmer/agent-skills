@@ -31,5 +31,5 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      # The tests use only the standard library, so skip installing the dev tools.
-      - run: uv run --no-dev python -m unittest discover -s tests -v
+      # Skip the dev tools, but add PyYAML so the frontmatter cross-check runs instead of skipping.
+      - run: uv run --locked --no-dev --group test python -m unittest discover -s tests -v
