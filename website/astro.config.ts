@@ -7,16 +7,17 @@ import type { Plugin } from 'vite';
 import { writeMarkdownCopies } from './src/lib/agents/copies.ts';
 import { pagesWithPlaceholders } from './src/lib/release.ts';
 import { markRepositoryChanged } from './src/lib/repo/version.ts';
+import { REPOSITORY_INPUTS } from './src/lib/repo/inputs.ts';
 import { site } from './src/site.ts';
 
 /**
- * The site is generated from files it reads rather than imports: skills/, README.md, install.py
- * and tests/ outside this folder, and the data in src/data/. When any of them change, the pages
- * load them again (src/lib/repo/version.ts) and the browser reloads.
+ * The site is generated from files it reads rather than imports: the repository's files listed in
+ * src/lib/repo/inputs.ts, outside this folder, and the data in src/data/. When any of them change,
+ * the pages load them again (src/lib/repo/version.ts) and the browser reloads.
  */
 function watchRepository(): Plugin {
   const repo = path.resolve('..');
-  const watched = [...['skills', 'README.md', 'install.py', 'tests'].map((entry) => path.join(repo, entry)), path.resolve('src', 'data')];
+  const watched = [...REPOSITORY_INPUTS.map((entry) => path.join(repo, entry)), path.resolve('src', 'data')];
   return {
     name: 'codepail:watch-repository',
     configureServer(server) {
