@@ -271,6 +271,14 @@ class SkillSpecTests(unittest.TestCase):
                 name = re.escape(path.parent.name)
                 self.assertRegex(text, rf'(?m)^  default_prompt: "[^"]*\${name}(?![\w-])[^"]*"$')
 
+    def test_readme_badge_counts_every_skill(self):
+        # The skills badge is a fixed image, so nothing else updates it when a skill is added or removed.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        match = re.search(r"img\.shields\.io/badge/skills-(\d+)-", readme)
+        self.assertIsNotNone(match, "README has no skills badge")
+        self.assertEqual(int(match.group(1)), len(SKILL_FILES))
+        self.assertIn(f'alt="{len(SKILL_FILES)} skills"', readme)
+
     def test_relative_links_resolve(self):
         for path in [
             ROOT / "README.md",
