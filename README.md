@@ -83,6 +83,16 @@ The skills CLI doesn't know which skills need others. Install every skill, or na
 
 Use one install method per skills folder. The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its copies into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, remove the skills with `npx skills remove -g` first. The skills CLI sends anonymous usage data unless you set `DISABLE_TELEMETRY=1`.
 
+### Uninstall
+
+The installer only adds links, so removing them uninstalls the skills, and your checkout stays as it is. Preview the links first with `python3 install.py --dry-run`, adding any `--agent` or `--into` options you installed with. It prints `Already linked` for each link in place. Then, from the checkout, remove only the links that point into it:
+
+```sh
+find ~/.agents/skills ~/.claude/skills ~/.gemini/config/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete
+```
+
+Add any folder you passed with `--into` to the list. `find` reports folders that don't exist, which is harmless. Links to other checkouts and folders you added yourself stay in place. If a skills folder is itself a link to this checkout's `skills` folder, remove that link instead, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Then delete the checkout if you no longer want it. For skills installed with the skills CLI, use `npx skills remove -g` as described above.
+
 ### Claude apps and cloud sessions
 
 Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load the skills on your claude.ai account, not the folders on your computer. To use these skills there, upload each one with the skills it needs, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
