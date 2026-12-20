@@ -1,0 +1,14 @@
+<!-- From the Codepail brand files: the five-tier reference drawing (not a logo). Fig. 1 on the
+     home page draws its bail, lid and grip in outline; see src/lib/pail.ts. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 102" width="64" height="102" role="img" aria-label="Pail with five tiers (reference drawing)">
+  <title>Pail with five tiers (reference drawing, not a logo)</title>
+  <g id="pail" fill="#6B2B20">
+    <path id="bail-and-lid" fill-rule="evenodd" d="M8 20A16 16 0 0 1 24 4H40A16 16 0 0 1 56 20L55.617 26.125A2 2 0 0 1 53.621 28L10.379 28A2 2 0 0 1 8.383 26.125ZM12 20H52A12 12 0 0 0 40 8H24A12 12 0 0 0 12 20Z"/>
+    <path id="tier-2" d="M8.816 33.062A1 1 0 0 1 9.814 32L54.186 32A1 1 0 0 1 55.184 33.062L54.801 39.187A3 3 0 0 1 51.807 42L12.193 42A3 3 0 0 1 9.199 39.187Z"/>
+    <path id="tier-3" d="M9.691 47.062A1 1 0 0 1 10.689 46L53.311 46A1 1 0 0 1 54.309 47.062L53.926 53.187A3 3 0 0 1 50.932 56L13.068 56A3 3 0 0 1 10.074 53.187Z"/>
+    <path id="tier-4" d="M10.566 61.062A1 1 0 0 1 11.564 60L52.436 60A1 1 0 0 1 53.434 61.062L53.051 67.187A3 3 0 0 1 50.057 70L13.943 70A3 3 0 0 1 10.949 67.187Z"/>
+    <path id="tier-5" d="M11.441 75.062A1 1 0 0 1 12.439 74L51.561 74A1 1 0 0 1 52.559 75.062L52.176 81.187A3 3 0 0 1 49.182 84L14.818 84A3 3 0 0 1 11.824 81.187Z"/>
+    <path id="tier-6" d="M12.316 89.062A1 1 0 0 1 13.314 88L50.686 88A1 1 0 0 1 51.684 89.062L51.352 94.374A6 6 0 0 1 45.363 100L18.637 100A6 6 0 0 1 12.648 94.374Z"/>
+  </g>
+  <rect id="grip" x="24" y="2" width="16" height="8" rx="4" fill="#E05A2B"/>
+</svg>

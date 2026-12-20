@@ -3,9 +3,10 @@
  * Checks the built site without a network: every internal link and fragment, every link to a
  * file in this repository on GitHub (against the checkout, including heading anchors and line
  * numbers, and pinned to the commit the site describes), canonical and social URLs, the sitemap,
- * duplicate ids, and that no file names the repository's old name. Other external links are
- * checked separately in CI, because they need the network and can fail for reasons outside this
- * repository.
+ * duplicate ids, and that no file names the repository's old name. The Markdown copies of the
+ * pages and llms.txt are checked the same way: each page's copy exists, and every link in them
+ * leads somewhere. Other external links are checked separately in CI, because they need the
+ * network and can fail for reasons outside this repository.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
@@ -58,11 +59,13 @@ for (const file of htmlFiles) {
   const ids = new Map();
   const links = [];
   let canonical = null;
+  let markdown = null;
   visit(tree, 'element', (node) => {
     const { id, href, src, content, property, rel } = node.properties;
     if (typeof id === 'string') ids.set(id, (ids.get(id) ?? 0) + 1);
     if (node.tagName === 'a' && typeof node.properties.name === 'string') ids.set(node.properties.name, 1);
     if (node.tagName === 'link' && Array.isArray(rel) && rel.includes('canonical')) canonical = href;
+    if (node.tagName === 'link' && Array.isArray(rel) && rel.includes('alternate') && node.properties.type === 'text/markdown') markdown = href;
     if (typeof href === 'string') links.push({ tag: node.tagName, url: href });
     if (typeof src === 'string') links.push({ tag: node.tagName, url: src });
     // Social cards fetch these URLs, so they must exist too.
@@ -71,7 +74,7 @@ for (const file of htmlFiles) {
       links.push({ tag: 'meta', url: content });
     }
   });
-  pages.set(urlPath(file), { file, ids, links, canonical });
+  pages.set(urlPath(file), { file, ids, links, canonical, markdown });
 }
 
 for (const [page, { canonical }] of pages) {
@@ -87,7 +90,7 @@ for (const [page, { ids }] of pages) {
 }
 
 for (const file of files) {
-  if (/\.(html|xml|txt|js|css|json|svg|webmanifest)$/.test(file) && readFileSync(file, 'utf8').includes(oldRepository)) {
+  if (/\.(html|md|xml|txt|js|css|json|svg|webmanifest)$/.test(file) && readFileSync(file, 'utf8').includes(oldRepository)) {
     fail(`${path.relative(dist, file)}: names the old repository ${oldRepository}`);
   }
 }
@@ -164,7 +167,30 @@ function siteCommit() {
   return expectedCommit;
 }
 
+let recordingCommit;
+/** The commit the recorded runs ran on (src/data/demos.yaml), which pages may link to for what the runs found. */
+function runsCommit() {
+  recordingCommit ??= /^\s*commit:\s*([0-9a-f]{40})\s*$/m.exec(readFileSync(path.join(website, 'src', 'data', 'demos.yaml'), 'utf8'))?.[1] ?? null;
+  return recordingCommit;
+}
+
+/** A link to lines of a file at the recorded runs' commit: the file must exist there and have those lines. */
+function checkRecordingLink(page, url, ref, repoPath, fragment) {
+  let text;
+  try {
+    text = execFileSync('git', ['--no-optional-locks', '-C', repoRoot, 'show', `${ref}:${decodeURIComponent(repoPath)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return fail(`${page}: ${url} points to ${repoPath} at ${ref.slice(0, 7)}, which the history doesn't have there (a shallow clone needs fetch-depth: 0)`);
+  }
+  const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
+  if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
+  const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+  const last = Number(lines[2] ?? lines[1]);
+  if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have at ${ref.slice(0, 7)}`);
+}
+
 function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
+  if (kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
   if (ref !== 'main') {
     const expected = siteCommit();
     if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown. Set CODEPAIL_COMMIT.`);
@@ -222,6 +248,59 @@ for (const [page, { links }] of pages) {
   }
 }
 
+// Every page but the 404 page announces its Markdown copy, and the copy is in the build.
+for (const [page, { markdown }] of pages) {
+  if (page === '/404') {
+    if (markdown !== null) fail(`${page}: announces a Markdown copy, which a page that is not indexed should not have`);
+    continue;
+  }
+  if (markdown === null) fail(`${page}: has no <link rel="alternate" type="text/markdown"> for its Markdown copy`);
+  else if (!staticFiles.has(markdown)) fail(`${page}: its Markdown copy ${markdown} is not in the build`);
+}
+
+/** The page a Markdown copy was made from, by the copy's path: /index.md is /, /skills/ci.md is /skills/ci. */
+const copies = new Map([...pages].filter(([, { markdown }]) => markdown !== null).map(([page, { markdown }]) => [markdown, page]));
+
+/** The links in Markdown text, outside code blocks and code spans. */
+function markdownLinks(text) {
+  const prose = text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/(`+)[\s\S]*?\1/g, '');
+  return [...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
+}
+
+let inCopies = 0;
+const textFiles = files.filter((f) => /\.(md|txt)$/.test(f) && path.basename(f) !== 'robots.txt');
+for (const file of textFiles) {
+  const where = `/${path.relative(dist, file).split(path.sep).join('/')}`;
+  const text = readFileSync(file, 'utf8');
+  if (where.endsWith('.md') && !copies.has(where)) fail(`${where}: no page announces this Markdown copy`);
+  for (const url of markdownLinks(text)) {
+    inCopies++;
+    if (url.startsWith('#')) {
+      // A link within the page the copy was made from.
+      const page = pages.get(copies.get(where) ?? '');
+      if (page === undefined) fail(`${where}: ${url} is a link within a page, in a file that is no page's copy`);
+      else if (!page.ids.has(decodeURIComponent(url.slice(1)))) fail(`${where}: ${url} points to an id that ${copies.get(where)} does not have`);
+      continue;
+    }
+    const resolved = new URL(url, site);
+    if (resolved.origin !== site.origin) {
+      const match = repositoryFileLink.exec(url);
+      if (match) checkRepositoryLink(where, url, match[1], match[2], match[3], match[4]);
+      else if (!/^https?:$/.test(resolved.protocol)) fail(`${where}: ${url} is not a web link`);
+      continue;
+    }
+    if (url !== resolved.href) fail(`${where}: ${url} should be an absolute URL on ${site.origin}, so it works wherever the file is read`);
+    const target = decodeURIComponent(resolved.pathname);
+    if (target.endsWith('.md')) {
+      const page = copies.get(target);
+      if (page === undefined || !staticFiles.has(target)) fail(`${where}: ${url} points to ${target}, which is no page's Markdown copy`);
+      else if (resolved.hash !== '' && !pages.get(page).ids.has(decodeURIComponent(resolved.hash.slice(1)))) fail(`${where}: ${url} points to an id that ${page} does not have`);
+    } else if (!pages.has(target) && !staticFiles.has(target)) {
+      fail(`${where}: ${url} points to ${target}, which the build does not have`);
+    }
+  }
+}
+
 // The sitemap lists every page but the 404 page, and nothing else.
 const sitemapFiles = files.filter((file) => /sitemap-\d+\.xml$/.test(file));
 const listed = new Set(
@@ -239,5 +318,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Links OK: ${pages.size} pages, ${internal} internal links, ${repository} links to repository files. ${external} other external links are checked in CI.`,
+  `Links OK: ${pages.size} pages, ${internal} internal links, ${repository} links to repository files, ${inCopies} links in ${textFiles.length} Markdown and text files. ${external} other external links are checked in CI.`,
 );

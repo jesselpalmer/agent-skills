@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { checkAgainst, loadDemos, numbersIn, plainText } from '../../src/lib/demos.ts';
+import { checkAgainst, factLines, loadDemos, numbersIn, outputLabel, plainText } from '../../src/lib/demos.ts';
 import { RECORDING_FOLDER, recordedSummary, renderInline } from '../../src/lib/markdown.ts';
 
 const { demos, problems, recording } = loadDemos();
@@ -9,8 +9,12 @@ describe('recorded runs', () => {
     expect(problems).toEqual([]);
   });
 
-  test('cover CI diagnosis, coverage gaps and an independent review, in that order', () => {
-    expect(demos.map((demo) => demo.skill)).toEqual(['ci', 'coverage', 'panel']);
+  test('cover coverage gaps, an independent review and CI diagnosis, in the order the design shows them', () => {
+    expect(demos.map((demo) => demo.skill)).toEqual(['coverage', 'panel', 'ci']);
+  });
+
+  test('say who ran each one', () => {
+    for (const demo of demos) expect(demo.setup, demo.id).toMatch(/agent/);
   });
 
   test('list only steps that were recorded, in the order they ran', () => {
@@ -29,6 +33,39 @@ describe('recorded runs', () => {
     expect(recording.model).toMatch(/Claude/);
     expect(recording.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(recording.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
+});
+
+describe('the label over a step\'s output', () => {
+  test('says where the output came from', () => {
+    const base = { n: 1, summary: 'Did a thing.', excerpt: 'out' };
+    expect(outputLabel({ ...base, excerpt_source: 'Replayed after the run from the API responses; the command is unchanged.' })).toBe(
+      'Replayed afterwards from files the run saved',
+    );
+    expect(outputLabel({ ...base, excerpt_source: 'Quoted from notes.md.' })).toBe('Quoted from notes.md.');
+    expect(outputLabel({ ...base, role: 'reviewer', note: 'Full report: reviewer-1-general.md.' })).toBe('reviewer-1-general.md, saved by the run');
+    expect(outputLabel({ ...base, role: 'lead', note: 'Full record: lead-notes.md.' })).toBe('lead-notes.md, saved by the run');
+    expect(outputLabel({ ...base, role: 'lead', summary: 'Read the panel skill (skills/panel/SKILL.md, file tool).' })).toBe('From skills/panel/SKILL.md');
+    expect(outputLabel({ ...base, role: 'lead', command: 'cat skills/panel/SKILL.md', summary: 'Read it (skills/panel/SKILL.md).' })).toBe('From the lead’s log');
+    expect(outputLabel(base)).toBe('Output');
+  });
+
+  test('is one of the known kinds for every recorded excerpt', () => {
+    for (const demo of demos) {
+      for (const step of demo.steps.filter((s) => s.excerpt !== undefined)) {
+        expect(outputLabel(step), `${demo.id} step ${step.n}`).toMatch(/^(Replayed afterwards from files the run saved|[\w.-]+\.md, saved by the run|From skills\/[\w-]+\/SKILL\.md|From the lead’s log)$/);
+      }
+    }
+  });
+});
+
+describe('the lines of a result row', () => {
+  test('include every sentence, list item, place and note, so each is checked', () => {
+    expect(factLines({ label: 'Next', text: 'Nothing changed.', note: 'Ask for tests.' })).toEqual(['Nothing changed.', 'Ask for tests.']);
+    expect(factLines({ label: 'Answer', paragraphs: ['One.', 'Two.'] })).toEqual(['One.', 'Two.']);
+    expect(
+      factLines({ label: 'Gaps', items: ['Plain.', { text: 'Gap.', where: 'install.py:21', note: 'Test it.' }, { text: 'Bare.' }], after: 'More in the report.' }),
+    ).toEqual(['Plain.', 'Gap.', 'install.py:21', 'Test it.', 'Bare.', 'More in the report.']);
   });
 });
 

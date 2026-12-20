@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { reportProblems } from './lib/problems.ts';
 import { repoRoot } from './lib/repo/files.ts';
 import { resolveCommit } from './lib/repo/commit.ts';
 
@@ -24,6 +26,12 @@ export const site = {
     website: null as string | null,
   },
   license: 'MIT',
+  /**
+   * The latest version tag, such as 'v1.0.0', or null before the first release. Set it when you
+   * tag a release: a build in a checkout that has a newer v* tag stops until it matches
+   * (releaseStatus below). Vercel's shallow clones fetch no tags, so only local and CI builds check.
+   */
+  release: null as string | null,
 } as const;
 
 export const repoUrl = `https://github.com/${site.repo.owner}/${site.repo.name}`;
@@ -66,4 +74,37 @@ export function linesUrl(path: string, from: number, to: number = from): string 
 export function pagePath(pathname: string): string {
   const clean = pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/$/, '$1');
   return clean === '' ? '/' : clean;
+}
+
+/**
+ * Where a page's Markdown copy is served, by the page's clean path: /index.md for the home page,
+ * the path plus .md for the others. The build writes the copies (lib/agents/copies.ts).
+ */
+export function markdownPath(pathname: string): string {
+  return pathname === '/' ? '/index.md' : `${pathname.replace(/\/$/, '')}.md`;
+}
+
+/** Version tags in the checkout, oldest first, or none in a clone without tags. */
+function versionTags(): string[] {
+  try {
+    const out = execFileSync('git', ['--no-optional-locks', '-C', repoRoot(), 'tag', '--list', 'v[0-9]*', '--sort=version:refname'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out.split('\n').filter((tag) => tag !== '');
+  } catch {
+    // Not a Git checkout (CODEPAIL_COMMIT names the commit): nothing to compare.
+    return [];
+  }
+}
+
+/** One sentence for the footer: the latest release, or that there is none yet. */
+export function releaseStatus(): string {
+  const latest = versionTags().at(-1);
+  if (latest !== undefined && latest !== site.release) {
+    reportProblems('The website disagrees with the repository', [
+      `The repository's latest version tag is ${latest}, but site.release in website/src/site.ts is ${site.release ?? 'null'}. Set it to '${latest}'.`,
+    ]);
+  }
+  return site.release === null ? 'Pre-release. No tagged version yet, so pin a commit.' : `Latest release ${site.release}.`;
 }

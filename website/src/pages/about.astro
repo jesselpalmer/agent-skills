@@ -1,96 +1,132 @@
 ---
+/**
+ * About: the maker, what the project is and is not, the name and the mark, the license and credits,
+ * and how to take part. Short on purpose. Nothing here describes Jesse Palmer beyond a name, a role
+ * and links; the note in Jesse's own words stays a visible placeholder until Jesse writes it. No
+ * pronoun is used for Jesse, because none has been stated.
+ */
+import Code from '../components/Code.astro';
+import DocHead from '../components/DocHead.astro';
+import Ext from '../components/Ext.astro';
+import Logo from '../components/Logo.astro';
+import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
-import { readmeParagraphHtml } from '../lib/readme-content.ts';
+import { DISCOVERY_PATH } from '../lib/agents/discovery.ts';
+import { readmeSentences } from '../lib/readme-content.ts';
 import { getRepository } from '../lib/repo/index.ts';
-import { numberWord } from '../lib/text.ts';
-import { issuesUrl, repoUrl, site, sourceUrl } from '../site.ts';
+import { readText } from '../lib/repo/files.ts';
+import { capitalize, numberWord } from '../lib/text.ts';
+import { issuesUrl, releaseStatus, site, sourceUrl } from '../site.ts';
 
-const intro = await readmeParagraphHtml('A toolbox of agent skills');
 const repo = getRepository();
+const { author } = site;
+
+// What the project is, in the README's words.
+const helps = /^Codepail's skills help you (.+) software work\.$/.exec(readmeSentences("Codepail's skills help you"))?.[1];
+if (helps === undefined) throw new Error('README.md: the About page reads "Codepail\'s skills help you ... software work." and can\'t find it.');
+readmeSentences('The skills use the open [Agent Skills](https://agentskills.io/specification) format, so any coding agent that reads `SKILL.md` skills can use them');
+readmeSentences('The installer uses only the standard library and links each skill folder into the folders your agents read.');
+readmeSentences('Each one works directly in a chat with your agent.');
+const rows = repo.readme.compatibility;
+const byStatus = (status: string) => rows.filter((row) => row.status === status).length;
+const [checked, partly, unchecked] = [byStatus('verified'), byStatus('partial'), byStatus('unchecked')];
+
+// The name and the mark, in the brand README's words.
+const brand = readText(repo.root, 'brand/README.md');
+const brandSays = (text: string) => {
+  if (!brand.includes(text)) throw new Error(`brand/README.md no longer says: ${text.slice(0, 80)}`);
+  return text;
+};
+const named = brandSays('Codepail is named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs. The mark is a stacked pail, a lid and two tiers under one wire handle with a grip.');
+const written = brandSays('Write the name as Codepail, one word with a capital C. The logo sets it in lowercase.');
+brandSays('Both families are free under the SIL Open Font License 1.1');
+if (!readText(repo.root, 'LICENSE').startsWith('MIT License')) throw new Error('The About page says the project is MIT licensed, and LICENSE no longer starts "MIT License".');
 ---
 
 <Base
-  title="About"
-  description="Codepail is an independent, open-source toolbox of agent skills for software engineers, made and maintained by Jesse Palmer."
+  title={`About ${site.name}`}
+  description={`${site.name} is a toolbox of ${repo.skills.length} open-source agent skills for software engineers, made and maintained by ${author.name}. MIT licensed.`}
+  class="page-about"
   jsonLd={[
     {
       '@context': 'https://schema.org',
       '@type': 'AboutPage',
-      name: 'About Codepail',
+      name: `About ${site.name}`,
       url: `${site.url}/about`,
       mainEntity: {
         '@type': 'Person',
-        name: site.author.name,
-        url: site.author.website ?? site.author.github,
-        sameAs: [site.author.github],
+        name: author.name,
+        url: author.website ?? author.github,
+        sameAs: [author.github],
       },
     },
   ]}
 >
-  <div class="wrap">
-    <header class="page-head">
-      <p class="label label-14">About</p>
-      <h1>Made by {site.author.name}.</h1>
-      <div class="lead markdown" set:html={intro} />
-    </header>
+  <DocHead label="The project and its maker" heading={`About ${site.name}`}>A toolbox of agent skills for software engineers, made and maintained by {author.name}.</DocHead>
 
-    <section class="sect" aria-labelledby="maker">
-      <p class="sect-label label label-14">Maker</p>
-      <div class="prose">
-        <h2 id="maker">{site.author.name}</h2>
-        <p>
-          {site.author.name} created {site.name} and maintains it. It is an independent, open-source project under the
-          MIT license.
-        </p>
-        <ul class="inline-links">
-          <li><a href={site.author.github} rel="me">GitHub</a></li>
-          <li>
-            {
-              site.author.website ? (
-                <a href={site.author.website} rel="me">
-                  Personal site
-                </a>
-              ) : (
-                <span class="placeholder">Personal site: link to come</span>
-              )
-            }
-          </li>
-        </ul>
-        <p><span class="placeholder">A short note from Jesse, in his words: to come</span></p>
-      </div>
-    </section>
+  <Section id="maker" label="Creator and maintainer" heading={author.name}>
+    <div class="flow">
+      <p>{author.name} made {site.name} and maintains it.</p>
+      <p class="colophon-links maker-links"><Ext href={author.github}>Jesse on GitHub</Ext> <span class="sep" aria-hidden="true">·</span> {author.website !== null ? <Ext href={author.website}>Jesse’s personal site</Ext> : <span class="todo">[personal site]</span>}</p>
+      <div class="about-note" id="note"><p class="label">A note from Jesse</p><p><span class="todo">[a short note from Jesse goes here]</span></p></div>
+    </div>
+  </Section>
 
-    <section class="sect" aria-labelledby="name">
-      <p class="sect-label label label-14">Name</p>
-      <div class="prose">
-        <h2 id="name">Why Codepail</h2>
-        <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
-        <p>
-          The mark is a stacked pail, a lid and tiers under one wire handle. In the drawing on the home page each tier is
-          one of the {numberWord(repo.jobs.length)} jobs, holding its skills.
-        </p>
-      </div>
-    </section>
+  <Section id="project" label="Project" heading={`What ${site.name} is`}>
+    <div class="flow">
+      <dl class="sheet">
+        <div>
+          <dt>It is</dt>
+          <dd>
+            <ul class="marks">
+              <li>{repo.skills.length} skills that help you {helps} software work.</li>
+              <li>Plain Markdown in the open <Ext href="https://agentskills.io/specification">Agent Skills</Ext> format, so any coding agent that reads <code>SKILL.md</code> skills can use them.</li>
+              <li>One Python file that links each skill folder into the folders your agents read.</li>
+            </ul>
+          </dd>
+        </div>
+        <div>
+          <dt>It is not</dt>
+          <dd>
+            <ul class="marks">
+              <li>An agent. Each skill works directly in a chat with the coding agent you already use.</li>
+              <li>A program that runs on its own. There is no runtime, no background process and no telemetry.</li>
+              <li>Checked in every agent. {capitalize(numberWord(checked))} {checked === 1 ? 'has' : 'have'} been checked, {numberWord(partly)} partly and {numberWord(unchecked)} not yet. <a href="/start#compatibility">See which agents were checked</a></li>
+              <li>A sandbox. A skill is instructions to your agent. <a href="/trust#control">What does enforce a limit</a></li>
+            </ul>
+          </dd>
+        </div>
+        <div><dt>Status</dt><dd><p>{releaseStatus()}</p></dd></div>
+      </dl>
+    </div>
+  </Section>
 
-    <section class="sect" aria-labelledby="take-part">
-      <p class="sect-label label label-14">Take part</p>
-      <div class="prose">
-        <h2 id="take-part">License and taking part</h2>
-        <p>
-          {site.name} is MIT licensed: use it, change it and share it, with no warranty. The
-          <a href={sourceUrl('LICENSE')}>license</a> is in the repository.
-        </p>
-        <p>
-          Report a bug or ask for a change in the <a href={issuesUrl}>issues</a>. To work on the skills, start with
-          <a href={`${sourceUrl('README.md')}#development-and-feedback`}>Development and feedback</a> in the README, which
-          covers the tests and lint checks.
-        </p>
-        <p>
-          This site is built from the <a href={repoUrl}>repository</a>: each skill page from that skill's files, the
-          install steps and compatibility notes from the README, and the drawing from the skills' lengths. Its own code is
-          in the <a href={sourceUrl('website', 'tree')}><code>website</code></a> folder.
-        </p>
-      </div>
-    </section>
-  </div>
+  <Section id="name" label="Name" heading="The name and the mark">
+    <div class="flow">
+      <div class="logo-plate" role="img" aria-label={`The ${site.name} logo: a stacked pail beside the name, set in lowercase`}><Logo height={64} class="logo about-logo" /></div>
+      <p>{named}</p>
+      <p>{written}</p>
+      <p>The logo, icon, colors and type are in the repository’s <Ext href={sourceUrl('brand', 'tree')}><code>brand</code></Ext> folder.</p>
+    </div>
+  </Section>
+
+  <Section id="credits" label="Credits" heading="License and credits">
+    <div class="flow">
+      <dl class="sheet">
+        <div><dt>License</dt><dd><p>The skills, the installer and this site are MIT licensed. Warranty: none. <Ext href={sourceUrl('LICENSE')}>Read the license</Ext></p></dd></div>
+        <div><dt>Independence</dt><dd><p>{site.name} is an independent open-source project. It is not affiliated with any agent vendor.</p></dd></div>
+        <div><dt>Typefaces</dt><dd><p>Set in <Ext href="https://github.com/Omnibus-Type/Archivo">Archivo</Ext> and <Ext href="https://github.com/JetBrains/JetBrainsMono">JetBrains Mono</Ext>, both under the SIL Open Font License 1.1.</p></dd></div>
+      </dl>
+    </div>
+  </Section>
+
+  <Section id="part" label="Issues and changes" heading="Taking part">
+    <div class="flow">
+      <dl class="sheet">
+        <div><dt>Report</dt><dd><p>Open an <Ext href={issuesUrl}>issue</Ext> for a bug, or to say how the skills ran in an agent that is not yet checked. <a href="/trust#report">What to include in a report</a></p></dd></div>
+        <div><dt>Change</dt><dd><p>Propose a change as a pull request. CI runs the lint checks and the tests on each one. <Ext href={`${sourceUrl('README.md')}#development-and-feedback`}>The commands for tests and linting, in the README</Ext></p></dd></div>
+        <div><dt>This site</dt><dd><p>Built from the repository: each skill’s page from that skill’s files, the install steps and compatibility notes from the README. Its own code is in the <Ext href={sourceUrl('website', 'tree')}><code>website</code></Ext> folder.</p><p>For agents, every page is also served as Markdown at its address plus <code>.md</code>, made from the page itself. <a href="/llms.txt"><code>llms.txt</code></a> lists those copies, and <a href={DISCOVERY_PATH}><Code text={DISCOVERY_PATH} /></a> lists every skill for installers that read the Agent Skills discovery format.</p></dd></div>
+      </dl>
+    </div>
+  </Section>
 </Base>

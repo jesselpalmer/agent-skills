@@ -1,4 +1,4 @@
-# Site-only facts about each skill: how the catalog groups it, what a bare run does, what it can
+# Site-only facts about each skill: how the catalog groups it, what a run does by default, what it can
 # change and when, and what it needs. Everything else on a skill page (name, description, title,
 # tagline, prerequisites, examples from the README, test scenarios) is read from the repository.
 #
@@ -30,19 +30,22 @@ jobs:
   short: Tidy
   label: Clean up and hand off
   question: Leave it better than you found it.
+# How far a skill can reach when it is run by name and nothing limits it. Each definition says
+# what the skill's instructions tell the agent to do, because a skill is instructions, not a
+# sandbox.
 reach:
 - id: reads
-  label: Reads only
-  text: Never changes your project, trackers or remotes, whatever you ask.
+  label: Read-only
+  text: Its instructions rule out changing your project, trackers or remotes, whatever you ask.
 - id: asks
-  label: Reads by default
-  text: Reports first. Writes only the specific things you ask for.
+  label: Read-only unless asked
+  text: 'Reports or proposes first. It writes only what you name, which for some skills can be remote: an issue, a rerun, a tag, a branch deletion.'
 - id: local
   label: Changes local files
-  text: A bare run edits your working copy or creates a branch and worktree. Nothing leaves your machine unless you ask.
+  text: With no limits added it edits your working copy or creates a branch and worktree. It publishes nothing unless you ask.
 - id: publishes
   label: Can push and merge
-  text: A bare run can push branches, open and merge PRs and clean up merged work. Say `local only` or `leave PRs open` to stop earlier.
+  text: Run by name with no limits added, it can push branches, open and merge PRs and clean up merged work. Say `local only` or `leave PRs open` to stop earlier.
 # What a full run of deliver, coordinate, deps or do-the-things goes through, in order. Each
 # stopping point below says how many of these stages a run at that point goes through.
 stages:
@@ -66,6 +69,7 @@ stoppingPoints:
   - phrase: plan only
     source: skills/do-the-things/SKILL.md
   summary: A report, and nothing changes.
+  note: 'The words depend on the skill: a review-only request for deliver, audit only for deps, plan only for do-the-things.'
   evidence:
   - quote: A review-only request ends with a report and permits no implementation or remote writes.
     source: skills/deliver/SKILL.md
@@ -83,8 +87,11 @@ stoppingPoints:
   - phrase: local only
     source: README.md
   summary: Made, tested and reviewed. It stays on your machine.
+  note: The reviewed worktree is kept and nothing is pushed.
   evidence:
   - quote: '**Local only** forbids remote changes.'
+    source: skills/deliver/SKILL.md
+  - quote: Preserve branches and worktrees in these modes.
     source: skills/deliver/SKILL.md
   example:
     prompt: deliver Fix issue 8, local only
@@ -103,6 +110,7 @@ stoppingPoints:
   - phrase: leave open
     source: skills/deliver/SKILL.md
   summary: A reviewed PR is opened and left for you. No merge.
+  note: The PR, branch and worktree are kept.
   evidence:
   - quote: '**Open PR**, **draft PR**, and **leave open** forbid merging. Preserve branches and worktrees in these modes.'
     source: skills/deliver/SKILL.md
@@ -113,8 +121,10 @@ stoppingPoints:
   label: Merge and clean up
   stages: 5
   say: []
-  summary: The full run. It can merge, then cleans up what it created.
+  summary: This is what a run started by name does. It merges when the checks permit, then cleans up what the run created.
   evidence:
+  - quote: An explicit request to run `deliver` requests one reviewed PR through eligible merge and cleanup.
+    source: skills/deliver/SKILL.md
   - quote: Only a full run can merge and then clean up.
     source: skills/deliver/SKILL.md
   - quote: Never bypass repository protections or required approvals.
@@ -130,10 +140,59 @@ greenCi:
   evidence:
   - quote: '**Require green CI** rules out merging without green remote results and disables merge exceptions.'
     source: skills/deliver/SKILL.md
+# When the checks permit a full run to merge, from deliver's "Decide whether checks permit merge".
+mergeRules:
+  rule: A full run requires every applicable check, optional jobs included, to finish and pass.
+  ruleEvidence:
+    quote: Require all applicable checks, including optional jobs, to finish and pass except as specified below.
+    source: skills/deliver/SKILL.md
+  noConsent:
+  - case: No CI configured
+    text: Local verification stands in, and the report says so.
+    evidence:
+      quote: Confirmed absence of configured CI calls for appropriate local verification, subject to the unrelated baseline exception below, and disclosure.
+      source: skills/deliver/SKILL.md
+  - case: Jobs blocked only by billing
+    text: Passing local equivalents stand in for each affected job, with the evidence recorded on the PR.
+    evidence:
+      quote: Require passing local equivalents for every affected job. This exception needs no extra consent under existing merge authority.
+      source: skills/deliver/SKILL.md
+  consent:
+  - case: A known, unrelated failure
+    text: Needs your explicit acceptance of each failure, recorded on the PR.
+    evidence:
+      quote: Before merging, obtain explicit informed acceptance of each failure and record its comparison and acceptance on the PR.
+      source: skills/deliver/SKILL.md
+  - case: Disabled CI
+    text: Needs passing local equivalents and your explicit authority to merge without the remote results.
+    evidence:
+      quote: Require passing local equivalents for each missing check and explicit informed authority to merge without those remote results.
+      source: skills/deliver/SKILL.md
+  strict:
+    effect: It rules out merging without green remote results and switches off every exception.
+    evidence:
+      quote: '**Require green CI** rules out merging without green remote results and disables merge exceptions.'
+      source: skills/deliver/SKILL.md
+  heading: Decide whether checks permit merge
+  source: skills/deliver/SKILL.md
+authority:
+  text: A full run starts only when you run the skill by name. When your agent picks a skill on its own because your request matched its description, the skill grants nothing beyond what you asked for.
+  evidence:
+  - quote: An explicit request to run `deliver` requests one reviewed PR through eligible merge and cleanup. Questions and planning do not authorize execution. Implicit selection grants only the requested actions.
+    source: skills/deliver/SKILL.md
+notASandbox:
+  text: "A skill is instructions to your agent, not a sandbox. What enforces a limit is your repository and your agent's settings: branch protection, required reviews, and the permissions you give the agent."
+  evidence:
+  - quote: Repository permissions, protections, and required approvals still apply.
+    source: README.md
+publishWarning:
+  quote: Full delivery can push branches, open and merge PRs, and clean up merged work.
+  source: README.md
 skills:
   triage:
     reviewed: '7e63d6566104'
     job: decide
+    line: 'Rank ready work, decisions and blockers.'
     reach: reads
     reachEvidence:
       quote: Even a direct invocation is read-only.
@@ -219,6 +278,7 @@ skills:
   reconcile:
     reviewed: '96d4a0b26663'
     job: decide
+    line: 'Check the tracker against what the code actually delivers.'
     reach: asks
     reachEvidence:
       quote: Return a read-only report by default, including for bare `reconcile`.
@@ -306,6 +366,7 @@ skills:
   backlog:
     reviewed: 'ba959b22c900'
     job: decide
+    line: 'Draft issues and organize a launch tracker.'
     reach: asks
     reachEvidence:
       quote: Start with a proposal in chat, even for bare `backlog`.
@@ -378,6 +439,7 @@ skills:
   design:
     reviewed: '56cde41337d2'
     job: decide
+    line: 'Develop a proposal and have it reviewed before building.'
     reach: asks
     reachEvidence:
       quote: Return a proposal in chat by default.
@@ -474,6 +536,7 @@ skills:
   ready:
     reviewed: '4ef222085157'
     job: decide
+    line: 'Go or no-go for a milestone, with blockers and unknowns.'
     reach: reads
     reachEvidence:
       quote: Stay read-only.
@@ -552,6 +615,7 @@ skills:
   start-task:
     reviewed: 'ab710024cb83'
     job: build
+    line: 'Set up an isolated branch and worktree for a task.'
     reach: local
     reachEvidence:
       quote: For a new task in a shared checkout, choose a fresh path and branch.
@@ -622,6 +686,7 @@ skills:
   deliver:
     reviewed: '4d87503e2693'
     job: build
+    line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
     reachEvidence:
       quote: An explicit request to run `deliver` requests one reviewed PR through eligible merge and cleanup.
@@ -732,6 +797,9 @@ skills:
       source: tests/workflows.md
     - prompt: deliver Just watch CI and report
       source: tests/workflows.md
+      stopsEarly:
+        quote: For observation alone, such as “just watch CI and report”, do only this and return.
+        source: skills/deliver/SKILL.md
     output: 'A report at every stopping point: the test results and proof, with the actual UI captures embedded or linked, then the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link and cleanup. It also gives the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action.'
     outputEvidence:
     - quote: Show the user the test results and proof, embedding or linking the actual UI captures in the report.
@@ -750,6 +818,7 @@ skills:
   coordinate:
     reviewed: '780b9f1c058e'
     job: build
+    line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
     reachEvidence:
       quote: Directly invoking `coordinate` to implement a goal requests delivery through eligible merges and cleanup.
@@ -886,6 +955,7 @@ skills:
   do-the-things:
     reviewed: '67bc00f780bb'
     job: build
+    line: 'Check the backlog, pick the work, deliver it, hand off.'
     reach: publishes
     reachEvidence:
       quote: A direct run, including bare `do-the-things`, requests delivery through eligible merges and cleanup of that run's merged work.
@@ -902,7 +972,7 @@ skills:
     - You want a bounded push toward a goal, with an item limit or a time limit.
     canModify:
     - what: 'Everything coordinate and deliver can change for the selected items: branches, worktrees, commits, pull requests, merges and cleanup of this run''s merged work'
-      when: A direct run, including a bare one, within the narrowest instructions you give, such as plan only, local only, leave PRs open or a limit.
+      when: A direct run, including one with no limits added, within the narrowest instructions you give, such as plan only, local only, leave PRs open or a limit.
       evidence:
         quote: Its scheduling, per-item delivery, independent review, verification, and stopping rules apply unchanged.
         source: skills/do-the-things/SKILL.md
@@ -1003,6 +1073,7 @@ skills:
   panel:
     reviewed: 'c06c2b2b8adf'
     job: check
+    line: 'Independent, read-only reviews from several angles.'
     reach: reads
     reachEvidence:
       quote: Do not edit the target, run mutating commands against it, post comments, approve a PR on the host, merge, or deploy.
@@ -1102,6 +1173,7 @@ skills:
   coverage:
     reviewed: 'f4aadaeb765c'
     job: check
+    line: 'Find what the tests miss and add focused tests.'
     reach: local
     reachEvidence:
       quote: For bare `coverage`, find and close the most consequential gaps in a coherent local change.
@@ -1118,7 +1190,7 @@ skills:
     - You have been asked to raise coverage and want the gaps ranked by regression risk first.
     canModify:
     - what: Test files and the fixtures they need, on a dedicated task branch and worktree
-      when: A bare run or any request to add tests. Questions, plans and audits leave the checkout unedited.
+      when: A run with no limits added, or any request to add tests. Questions, plans and audits leave the checkout unedited.
       evidence:
         quote: Keep changes focused on tests and necessary fixtures.
         source: skills/coverage/SKILL.md
@@ -1215,6 +1287,7 @@ skills:
   ci:
     reviewed: 'be79e41bb519'
     job: check
+    line: 'Trace failing, missing or stuck checks to a cause.'
     reach: asks
     reachEvidence:
       quote: Bare `ci` reports the current evidence and next action.
@@ -1339,6 +1412,7 @@ skills:
   deps:
     reviewed: 'ad4bb4dad50b'
     job: ship
+    line: 'Audit dependencies, or fix, review and merge updates.'
     reach: publishes
     reachEvidence:
       quote: A bare deps run uses the coordinate skill to review fixes, publish and merge eligible PRs, and clean up.
@@ -1367,7 +1441,7 @@ skills:
         quote: Open or reuse reviewed PRs and stop before merge.
         source: skills/deps/SKILL.md
     - what: Merges of eligible PRs, and cleanup of this run's merged resources
-      when: A bare deps or an explicit full run. Leave PRs open stops before merge.
+      when: A deps run with no limits added, or an explicit full run. Leave PRs open stops before merge.
       evidence:
         quote: Fix verified problems, publish reviewed changes, merge eligible PRs, and clean up this run's merged resources.
         source: skills/deps/SKILL.md
@@ -1474,6 +1548,7 @@ skills:
   release:
     reviewed: '6c72184683a2'
     job: ship
+    line: 'Plan a release, draft notes, publish what you authorize.'
     reach: asks
     reachEvidence:
       quote: A bare invocation plans in chat.
@@ -1585,6 +1660,7 @@ skills:
   wrap:
     reviewed: '1e2ba0aaa597'
     job: tidy
+    line: 'Summarize the session and where to resume.'
     reach: asks
     reachEvidence:
       quote: Return a **read-only handoff in this chat** by default.
@@ -1671,6 +1747,7 @@ skills:
   prune:
     reviewed: '81bfeb19b367'
     job: tidy
+    line: 'Show which merged branches and worktrees can go.'
     reach: asks
     reachEvidence:
       quote: Bare `prune`, previews, and questions about actual cleanup candidates get a **read-only inventory**.
@@ -1791,6 +1868,7 @@ skills:
   retro:
     reviewed: '136f75bfe540'
     job: tidy
+    line: 'Find reusable improvements to the skills from this chat.'
     reach: reads
     reachEvidence:
       quote: Both modes are **read-only** and work without Git or other installed skills.

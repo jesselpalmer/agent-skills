@@ -104,3 +104,41 @@ export function installerCommand(...args: string[]): string {
 }
 
 const INSTALLER = 'python3 install.py';
+
+/**
+ * What installing needs, in a few words, from the first sentence of the README's Install section
+ * ("On macOS or Linux, use Python 3.9 or later."), with Git, which the clone needs.
+ */
+export function requirementsLine(): string {
+  const install = readmeSection(source().readme, 'Install', { subsections: false });
+  const match = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(install);
+  if (match?.[1] === undefined || match[2] === undefined) {
+    throw new Error('README.md\'s Install section should start "On <systems>, use Python <version> or later." The site shows it as what installing needs.');
+  }
+  return `${match[1]}, Git, ${match[2]}`;
+}
+
+/**
+ * Sentences of the README, word for word, from the one that starts with `start`: one by default,
+ * or `count` of them. The page can quote a sentence from the middle of a paragraph and the build
+ * stops if the README no longer says it.
+ */
+export function readmeSentences(start: string, count = 1, readme = source().readme): string {
+  const paragraphs = readme.replace(/\r\n/g, '\n').replace(/^```[\s\S]*?^```/gm, '').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim());
+  const found = paragraphs.flatMap((p) => {
+    const at = p.indexOf(start);
+    return at === 0 || (at > 0 && /[.!?:]\s$/.test(p.slice(0, at))) ? [p.slice(at)] : [];
+  });
+  if (found.length !== 1) {
+    throw new Error(`README.md should have one sentence that starts "${start}", which the website quotes. It has ${found.length}.`);
+  }
+  const sentences = (found[0] ?? '').split(/(?<=[.!?])\s+(?=[A-Z`*[(])/);
+  if (sentences.length < count) throw new Error(`README.md: the website quotes ${count} sentences from "${start}", but the paragraph ends sooner.`);
+  return sentences.slice(0, count).join(' ');
+}
+
+/** README sentences (see readmeSentences) as inline HTML. */
+export function readmeSentencesHtml(start: string, count = 1): Promise<string> {
+  const { names } = source();
+  return renderInline(readmeSentences(start, count), 'README.md', names, { anchors: readmeAnchors });
+}

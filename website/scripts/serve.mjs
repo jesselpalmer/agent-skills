@@ -38,6 +38,8 @@ const types = {
   '.json': 'application/json',
   '.xml': 'application/xml',
   '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.gz': 'application/gzip',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -45,15 +47,20 @@ const types = {
   '.woff2': 'font/woff2',
 };
 
-/** vercel.json source patterns, limited to the forms this site uses. */
+/**
+ * vercel.json source patterns, limited to the forms this site uses: a literal path, optionally
+ * ending in (.*) or :name*, and (.*) followed by escaped extensions, such as /(.*)\\.md.
+ */
 function pattern(source) {
-  if (!/^\/[\w/.-]*(\(\.\*\)|:\w+\*)?$/.test(source)) {
+  if (!/^\/[\w/.-]*(\(\.\*\)(\\\.\w+)*|:\w+\*)?$/.test(source)) {
     throw new Error(`scripts/serve.mjs does not understand the vercel.json source "${source}". Extend pattern().`);
   }
   const escaped = source
-    .replace(/\(\.\*\)$|:\w+\*$/, '\u0000')
+    .replace(/\(\.\*\)|:\w+\*$/, '\u0000')
+    .replace(/\\\./g, '\u0001')
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace('\u0000', '(.*)');
+    .replace('\u0000', '(.*)')
+    .replace(/\u0001/g, '\\.');
   return new RegExp(`^${escaped}$`);
 }
 
@@ -116,6 +123,8 @@ const server = createServer((request, response) => {
     return response.end('Bad request');
   }
   const send = (status, headers, file) => {
+    // The type comes from the file's extension, unless a vercel.json rule sets one, as on Vercel.
+    if (file !== undefined) response.setHeader('Content-Type', types[path.extname(file)] ?? 'application/octet-stream');
     for (const rule of config.headers) {
       if (matchesHost(rule) && rule.regex.test(pathname)) {
         for (const { key, value } of rule.headers) response.setHeader(key, value);
@@ -123,9 +132,7 @@ const server = createServer((request, response) => {
     }
     for (const [key, value] of Object.entries(headers)) response.setHeader(key, value);
     response.statusCode = status;
-    if (file === undefined) return response.end();
-    response.setHeader('Content-Type', types[path.extname(file)] ?? 'application/octet-stream');
-    if (request.method === 'HEAD') return response.end();
+    if (file === undefined || request.method === 'HEAD') return response.end();
     createReadStream(file)
       .on('error', (error) => {
         console.error(`Could not read ${file}: ${error.message}`);

@@ -1,0 +1,49 @@
+---
+/**
+ * One step of a run's full log: a row with its number and what the agent wrote, which opens (a
+ * native details element) to the command as logged, the rest of a long entry, the output under a
+ * label that says where it came from, and any note. A step with none of those is a plain row.
+ */
+import Md from './Md.astro';
+import { outputLabel, splitEntry, type DemoStep } from '../lib/demos.ts';
+import { RECORDING_FOLDER } from '../lib/markdown.ts';
+import { softBreaks } from '../lib/text.ts';
+
+interface Props {
+  step: DemoStep;
+  /** The recording's folder, such as panel, so links inside the text resolve. */
+  folder: string;
+  /** Whether the home page lists this step. */
+  home: boolean;
+  /** Files of the recording shown on the page, by name, with the id of each one's disclosure. */
+  files: ReadonlyMap<string, string>;
+}
+
+const { step, folder, home, files } = Astro.props;
+const file = `${RECORDING_FOLDER}${folder}/steps.json`;
+const { head, rest } = splitEntry(step.summary);
+const id = `step-${step.n}`;
+const shell = (command: string) => `<span class="ps" aria-hidden="true">$ </span>${softBreaks(command)}`;
+const where = step.excerpt === undefined ? undefined : outputLabel(step);
+// A file the note names is linked when the page shows that file.
+const note = step.note === undefined ? undefined : [...files].reduce((text, [name, target]) => text.split(name).join(`<a href="#${target}">${name}</a>`), step.note.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+const opens = step.command !== undefined || rest.length > 0 || step.excerpt !== undefined || note !== undefined;
+---
+
+{
+  opens ? (
+    <li>
+      <details class="rp-step" id={id}>
+        <summary><span class="rp-n" data-md="skip">{step.n}</span><span class="rp-say">{step.role === 'reviewer' ? <span class="rp-who"><span class="label">Reviewer</span> <b>{step.perspective}</b> {step.verdict !== undefined && <span class="step-verdict">Verdict: {step.verdict}</span>}</span> : step.role !== undefined && <span class="rp-who"><span class="label">{step.role === 'lead' ? 'Lead' : step.role}</span></span>}{home ? <><span class="rp-before-home"><Md text={head} file={file} /></span> <span class="rp-home label">On the home page</span></> : <Md text={head} file={file} />}</span><span class="tog" aria-hidden="true"></span></summary>
+        <div class="rp-body">
+          {step.command !== undefined && <div class="rp-part"><span class="label">Command</span><pre class="step-cmd" data-name={`Command of step ${step.n}`}><code set:html={shell(step.command)} /></pre></div>}
+          {rest.length > 0 && <div class="rp-part rp-rest"><span class="label">The rest of this entry</span>{rest.map((piece, i) => piece.kind === 'text' ? <p><Md text={piece.text} file={file} /></p> : <pre class="step-cmd" data-name={`Step ${step.n}, further command ${rest.slice(0, i + 1).filter((p) => p.kind === 'sh').length}`}><code set:html={shell(piece.text)} /></pre>)}</div>}
+          {step.excerpt !== undefined && <div class="rp-part"><span class="label">{where}</span><pre class="step-cmd" data-name={`Step ${step.n}: ${where}`}><code>{step.excerpt}</code></pre></div>}
+          {note !== undefined && <p class="rp-note quiet" set:html={note} />}
+        </div>
+      </details>
+    </li>
+  ) : (
+    <li id={id}><div class="rp-row"><span class="rp-n" data-md="skip">{step.n}</span><span class="rp-say">{home ? <><span class="rp-before-home"><Md text={head} file={file} /></span> <span class="rp-home label">On the home page</span></> : <Md text={head} file={file} />}</span></div></li>
+  )
+}

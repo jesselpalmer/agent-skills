@@ -1,87 +1,61 @@
 import { describe, expect, test } from 'vitest';
-import { pailDrawing, type PailJob } from '../../src/lib/pail.ts';
+import { FIG_WIDTH, figLid, figTier, markShape, type FigJob, type ReachLevel } from '../../src/lib/pail.ts';
 import { loadRepository } from '../../src/lib/repo/index.ts';
+import { REACH_LEVELS } from '../../src/lib/reach.ts';
 
 const repo = loadRepository();
-const jobs: PailJob[] = repo.jobs.map((job) => ({ number: job.number, skills: job.skills }));
-const drawing = pailDrawing(jobs);
-
-/** The y of a tier's top edge, read back from its outline. */
-const tierTop = (path: string) => Number(/^M[\d.]+ ([\d.]+)/.exec(path)?.[1]);
+const jobs: FigJob[] = repo.jobs.map((job) => ({
+  skills: job.skills.map((skill) => ({ name: skill.name, level: REACH_LEVELS[skill.catalog.reach] })),
+}));
+const tiers = jobs.map((job, i) => figTier(i, jobs.length, job));
 
 describe('Fig. 1, the pail drawn from the skills', () => {
-  test('has one tier per job and one bar per skill, in order', () => {
-    expect(drawing.tiers.map((tier) => tier.number)).toEqual(repo.jobs.map((job) => job.number));
-    expect(drawing.tiers.flatMap((tier) => tier.bars.map((bar) => bar.skill))).toEqual(
-      repo.jobs.flatMap((job) => job.skills.map((skill) => skill.name)),
-    );
+  test('has one tier per job and one mark per skill, in order, each drawn at its reach', () => {
+    expect(tiers).toHaveLength(repo.jobs.length);
+    expect(tiers.flatMap((tier) => tier.marks.map((mark) => mark.name))).toEqual(repo.jobs.flatMap((job) => job.skills.map((skill) => skill.name)));
+    const level = new Map(repo.skills.map((skill) => [skill.name, REACH_LEVELS[skill.catalog.reach]]));
+    for (const mark of tiers.flatMap((tier) => tier.marks)) expect(mark.level, mark.name).toBe(level.get(mark.name));
   });
 
-  test('draws each bar to the length of its SKILL.md', () => {
-    const bars = drawing.tiers.flatMap((tier) => tier.bars);
-    const words = new Map(repo.skills.map((skill) => [skill.name, skill.words]));
-    const longest = Math.max(...bars.map((bar) => bar.height));
-    for (const bar of bars) {
-      const expected = Math.max(3, (longest * (words.get(bar.skill) ?? 0)) / Math.max(...words.values()));
-      expect(bar.height, bar.skill).toBeCloseTo(expected, 1);
-    }
-  });
-
-  test('keeps every bar inside its tier, standing on the same floor', () => {
-    for (const tier of drawing.tiers) {
-      const top = tierTop(tier.path);
-      const floors = new Set(tier.bars.map((bar) => Math.round(bar.y + bar.height)));
-      expect(floors.size, `tier ${tier.number}`).toBe(1);
-      for (const bar of tier.bars) {
-        expect(bar.y, bar.skill).toBeGreaterThan(tier.rim.y + tier.rim.height);
-        expect(bar.x, bar.skill).toBeGreaterThan(tier.rim.x);
-        expect(bar.x + bar.width, bar.skill).toBeLessThan(tier.rim.x + tier.rim.width);
+  test('keeps every mark inside its tier, on its centre line, without touching another', () => {
+    for (const [i, tier] of tiers.entries()) {
+      const { top, bottom, bottomHalfWidth } = tier.bounds;
+      for (const [j, mark] of tier.marks.entries()) {
+        const where = `tier ${i + 1}, ${mark.name}`;
+        expect(mark.y, where).toBeCloseTo((top + bottom) / 2, 5);
+        // The tier is narrowest at its bottom edge, so a mark inside that width is inside the tier.
+        expect(mark.x - mark.size / 2, where).toBeGreaterThan(FIG_WIDTH / 2 - bottomHalfWidth);
+        expect(mark.x + mark.size / 2, where).toBeLessThan(FIG_WIDTH / 2 + bottomHalfWidth);
+        const next = tier.marks[j + 1];
+        if (next !== undefined) expect(next.x - mark.x, where).toBeGreaterThan(mark.size);
       }
-      expect(top).toBeGreaterThan(0);
+      expect(tier.edge, `tier ${i + 1}`).toBeGreaterThan(0);
+      expect(tier.edge, `tier ${i + 1}`).toBeLessThan(0.5);
     }
   });
 
-  test('places the key rows top to bottom inside the drawing, and the pail inside its frame', () => {
-    const middles = drawing.tiers.map((tier) => tier.middle);
-    expect(middles).toEqual([...middles].sort((a, b) => a - b));
-    expect(Math.min(...middles)).toBeGreaterThan(0);
-    expect(Math.max(...middles)).toBeLessThan(100);
-    const last = drawing.tiers.at(-1);
-    expect(last && tierTop(last.path) + 96).toBeLessThanOrEqual(drawing.height);
-    for (const tier of drawing.tiers) expect(tier.balloon.cx + tier.balloon.r).toBeLessThanOrEqual(drawing.width);
+  test('narrows each tier below the one above it, as the pail does', () => {
+    const halfWidths = tiers.map((tier) => tier.bounds.topHalfWidth);
+    expect(halfWidths).toEqual([...halfWidths].sort((a, b) => b - a));
+    expect(new Set(halfWidths).size).toBe(halfWidths.length);
   });
 
-  test('assembles with the first tier under the lid and each tier sitting on the one above', () => {
-    const assembled = drawing.tiers.map((tier) => tierTop(tier.path) + tier.stacked);
-    expect(assembled[0]).toBe(drawing.lidRim.y + drawing.lidRim.height);
-    expect(assembled.slice(1).map((top, i) => top - (assembled[i] ?? 0))).toEqual(assembled.slice(1).map(() => 96));
-    for (const tier of drawing.tiers) expect(tier.stacked).toBeLessThanOrEqual(0);
+  test('draws the four marks as an empty circle, a quarter, half and full', () => {
+    const fills = ([0, 1, 2, 3] as ReachLevel[]).map((level) => markShape(level, 8, 8, 16));
+    expect(fills.map((svg) => (svg.match(/class="mark-fill"/g) ?? []).length)).toEqual([0, 1, 1, 1]);
+    for (const svg of fills) expect(svg).toMatch(/^<circle class="mark-bg"[^>]*\/>.*<circle class="mark-ring"[^>]*\/>$/);
+    expect(fills[3]).toContain('<circle class="mark-fill" cx="8" cy="8" r="5.8"/>');
   });
 
-  test('grows with the skills: a new job adds a tier, a new skill a bar', () => {
-    const more = pailDrawing([...jobs, { number: jobs.length + 1, skills: [{ name: 'new', words: 900 }] }]);
-    expect(more.tiers).toHaveLength(jobs.length + 1);
-    expect(more.height).toBeGreaterThan(drawing.height);
-    expect(more.tiers.at(-1)?.bars.map((bar) => bar.skill)).toEqual(['new']);
+  test("draws the lid from the brand drawing's own paths, with the grip as the only solid shape", () => {
+    const lid = figLid();
+    expect(lid.body).toMatch(/^<g transform="translate\(-12 0\) scale\(3\)"><path class="line" fill-rule="evenodd" d="M8 20A16 16 /);
+    expect(lid.body).toContain('<rect class="grip" x="24" y="2" width="16" height="8" rx="4"/>');
+    expect(lid.viewBox).toBe(`0 4 ${FIG_WIDTH} 82`);
   });
 
-  test('narrows every bar when a tier gets crowded, keeping the bars inside the tier', () => {
-    const crowded = Array.from({ length: 8 }, (_, i) => ({ name: `skill-${i}`, words: 500 }));
-    const narrow = pailDrawing([...jobs.slice(0, -1), { number: jobs.length, skills: crowded }]);
-    const widths = new Set(narrow.tiers.flatMap((tier) => tier.bars.map((bar) => bar.width)));
-    expect(widths.size).toBe(1);
-    expect([...widths][0]).toBeLessThan(drawing.tiers[0]?.bars[0]?.width ?? 0);
-    const last = narrow.tiers.at(-1);
-    for (const bar of last?.bars ?? []) {
-      expect(bar.x).toBeGreaterThan(last?.rim.x ?? Infinity);
-      expect(bar.x + bar.width).toBeLessThan((last?.rim.x ?? 0) + (last?.rim.width ?? 0));
-    }
-  });
-
-  test('refuses a tier too crowded to draw, rather than drawing slivers', () => {
-    const crowded = Array.from({ length: 11 }, (_, i) => ({ name: `skill-${i}`, words: 500 }));
-    expect(() => pailDrawing([...jobs.slice(0, -1), { number: jobs.length, skills: crowded }])).toThrow(
-      `Fig. 1: tier ${jobs.length} has 11 skills, too many to draw. Widen the tiers in src/lib/pail.ts.`,
-    );
+  test('stops the build when a tier holds too many skills for its marks to read', () => {
+    const crowded: FigJob = { skills: Array.from({ length: 12 }, (_, i) => ({ name: `s${i}`, level: 0 as const })) };
+    expect(() => figTier(0, 1, crowded)).toThrow(/tier 1 has 12 skills, too many for its marks to read/);
   });
 });

@@ -17,8 +17,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The runs, in order, in one home folder: the install starts from what the dry run left, which is nothing, and the rerun finds the links the install made. */
+/**
+ * The runs, in order, in one home folder: the dry runs find nothing installed, the install starts
+ * from what they left, which is nothing, and the rerun finds the links the install made.
+ */
 export const runs = [
+  { name: 'dry-run-all', args: ['--dry-run'] },
   { name: 'dry-run-ci', args: ['--dry-run', 'ci'] },
   { name: 'install-ci', args: ['ci'] },
   { name: 'rerun-ci', args: ['ci'] },

@@ -1,0 +1,30 @@
+---
+/**
+ * A page section: a full-width rule, its label in the margin column, an H2, an optional lead, the
+ * body in the text column, and wide blocks across the page.
+ */
+interface Props {
+  id: string;
+  label: string;
+  heading?: string | undefined;
+  lead?: string | undefined;
+  class?: string | undefined;
+}
+
+const { id, label, heading, lead, class: className } = Astro.props;
+const hasLead = lead !== undefined || Astro.slots.has('lead');
+---
+
+<section class:list={['sec', className]} id={id} aria-labelledby={`${id}-h`}>
+  <div class="wrap">
+    <div class="sec-grid">
+      <p class="sec-label label" data-md="skip">{label}</p>
+      <div class="sec-body">
+        <h2 id={`${id}-h`}><slot name="heading">{heading}</slot></h2>
+        {hasLead && <p class="lead"><slot name="lead">{lead}</slot></p>}
+        <slot />
+      </div>
+    </div>
+    {Astro.slots.has('wide') && <div class="sec-wide"><slot name="wide" /></div>}
+  </div>
+</section>

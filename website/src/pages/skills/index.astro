@@ -1,29 +1,32 @@
 ---
-import PailFigure from '../../components/PailFigure.astro';
+/**
+ * The parts list on its own page: Fig. 1, keyed to the list, and every skill grouped by job with
+ * its reach. The home page shows the same list; this page is where the site's navigation leads.
+ */
+import Fig1 from '../../components/Fig1.astro';
 import PartsList from '../../components/PartsList.astro';
 import Base from '../../layouts/Base.astro';
 import { getRepository } from '../../lib/repo/index.ts';
 import { numberWord } from '../../lib/text.ts';
+import { site } from '../../site.ts';
 
 const repo = getRepository();
 ---
 
-<Base
-  title="Skills"
-  description={`All ${repo.skills.length} Codepail skills, grouped by the job they do, with how far a bare run can reach, what each can change, and how to try and install it.`}
->
-  <div class="wrap page-head skills-head">
-    <div>
-      <p class="label label-14">Skills</p>
-      <h1>{repo.skills.length} skills, {numberWord(repo.jobs.length)} jobs.</h1>
-      <p class="lead">
-        Each is a Markdown file your agent reads. The mark beside it says how far a bare run can reach, meaning a run
-        where you add no limits. Open a row for its datasheet, or go to its page for everything about it.
-      </p>
+<Base title="Skills" description={`All ${repo.skills.length} ${site.name} skills, grouped by the job they do, with how far each can reach when you add no limits, a prompt to try, and the command that installs just that one.`}>
+  <section class="cover" aria-labelledby="skills-h">
+    <div class="wrap">
+      <div class="cover-grid">
+        <div class="cover-text">
+          <p class="label cover-label" data-md="skip">Parts list</p>
+          <h1 id="skills-h">{repo.skills.length} skills, {numberWord(repo.jobs.length)} jobs.</h1>
+          <p class="lead">Each is a Markdown file your agent reads. The mark beside each skill says how far it can reach when you add no limits. Open a row for a prompt to try and the command that installs just that skill, or go to its page for everything about it.</p>
+        </div>
+        <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
+      </div>
     </div>
-    <PailFigure linkTo="row" />
-  </div>
-  <div class="wrap sect sect-plain">
-    <PartsList groupHeading="h2" />
-  </div>
+  </section>
+  <section class="sec" aria-labelledby="skills-h">
+    <div class="wrap"><PartsList prefix="skills" groupHeading="h2" /></div>
+  </section>
 </Base>

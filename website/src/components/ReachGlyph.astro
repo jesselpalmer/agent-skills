@@ -1,23 +1,23 @@
 ---
 /**
- * How far a bare run of a skill can reach, as a 14px circle: empty, a quarter, half or full. It is
- * decoration: the words always stand beside it (see Reach.astro), so it is hidden from assistive
- * technology.
+ * A reach mark: a circle that is empty, a quarter, half or full, by how far a skill can reach
+ * when you add no limits. It is decoration: the words always stand beside it or are read out in
+ * its place (Reach.astro), so it is hidden from assistive technology.
  */
 import type { ReachId } from '../lib/repo/index.ts';
+import { REACH_LEVELS } from '../lib/reach.ts';
 
 interface Props {
   level: ReachId;
 }
 
-// Every level has a shape, so a new level can't fall back to the empty circle unnoticed.
-const shapes = { reads: 'empty', asks: 'quarter', local: 'half', publishes: 'full' } as const satisfies Record<ReachId, 'empty' | 'quarter' | 'half' | 'full'>;
-const { level } = Astro.props;
-const shape = shapes[level];
+const fills = [
+  '',
+  '<path d="M8 8V2.2A5.8 5.8 0 0 1 13.8 8z"/>',
+  '<path d="M8 2.2a5.8 5.8 0 0 1 0 11.6z"/>',
+  '<circle cx="8" cy="8" r="5.8"/>',
+] as const;
+const fill = fills[REACH_LEVELS[Astro.props.level]];
 ---
 
-<svg class="reach-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false">
-  {shape === 'full' ? <circle cx="7" cy="7" r="6.25" fill="currentColor" /> : <circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" />}
-  {shape === 'quarter' && <path d="M7 7V0.75A6.25 6.25 0 0 1 13.25 7Z" fill="currentColor" />}
-  {shape === 'half' && <path d="M7 0.75A6.25 6.25 0 0 1 7 13.25Z" fill="currentColor" />}
-</svg>
+<svg class="reach-glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" set:html={`${fill}<circle class="ring" cx="8" cy="8" r="6.25"/>`} />

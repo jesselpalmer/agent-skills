@@ -9,7 +9,7 @@ import { parseReadme, type Readme, type ReadmeSkillRow } from './readme.ts';
 import { invokedSkill, parseScenarios, type Scenario } from './scenarios.ts';
 import { repositoryVersion } from './version.ts';
 
-export type { Catalog, CatalogSkill, Evidence, Phrase, ReachId, RelationKind, StoppingPoint } from './catalog.ts';
+export type { Catalog, CatalogSkill, Evidence, MergeRules, Phrase, ReachId, RelationKind, StoppingPoint } from './catalog.ts';
 export type { InstallerFacts } from './installer.ts';
 export type { CompatibilityRow, InvocationRow, Readme, ReadmeSkillRow } from './readme.ts';
 export type { Scenario } from './scenarios.ts';
@@ -112,6 +112,10 @@ export interface Repository {
   readonly stages: Catalog['stages'];
   readonly stoppingPoints: Catalog['stoppingPoints'];
   readonly greenCi: Catalog['greenCi'];
+  readonly mergeRules: Catalog['mergeRules'];
+  readonly authority: Catalog['authority'];
+  readonly notASandbox: Catalog['notASandbox'];
+  readonly publishWarning: Catalog['publishWarning'];
   readonly installer: InstallerFacts;
   readonly readme: Readme;
   readonly requirements: Requirements;
@@ -335,6 +339,10 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
     stages: catalog.stages,
     stoppingPoints: catalog.stoppingPoints,
     greenCi: catalog.greenCi,
+    mergeRules: catalog.mergeRules,
+    authority: catalog.authority,
+    notASandbox: catalog.notASandbox,
+    publishWarning: catalog.publishWarning,
     installer,
     readme,
     requirements,
