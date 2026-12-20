@@ -60,7 +60,8 @@ def stop_all():
         for process in LIVE:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            # macOS can answer EPERM for a group whose only member has exited.
+            except (ProcessLookupError, PermissionError):
                 pass
 
 
@@ -266,17 +267,19 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
             # holds the output open.
             start_new_session=True,
         )
-        with LIVE_LOCK:
-            if STOPPING.is_set():
-                process.kill()
-            LIVE.add(process)
         timed_out = threading.Event()
 
         def kill():
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            # macOS can answer EPERM for a group whose only member has exited.
+            except (ProcessLookupError, PermissionError):
                 pass
+
+        with LIVE_LOCK:
+            if STOPPING.is_set():
+                kill()
+            LIVE.add(process)
 
         def stop():
             # Kill the group even when claude itself has exited: something it started may
@@ -307,6 +310,9 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
                     break
         finally:
             timer.cancel()
+            # A timer that has already fired must finish before the process is reaped.
+            if timer.is_alive():
+                timer.join()
             kill()
             with LIVE_LOCK:
                 LIVE.discard(process)
@@ -334,6 +340,9 @@ def main_guard(main):
     """Run a runner's main, reporting a crash as unfinished runs rather than a failed eval."""
     try:
         return main()
+    except KeyboardInterrupt:
+        print("Interrupted. Stopped every run in progress.", file=sys.stderr)
+        return 130
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         return EXIT_UNFINISHED
