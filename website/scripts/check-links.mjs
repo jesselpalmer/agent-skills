@@ -8,6 +8,9 @@
  * leads somewhere. Other external links are checked separately in CI, because they need the
  * network and can fail for reasons outside this repository.
  *
+ * Every link to a file in the repository must point into website/ or one of the inputs in
+ * src/lib/repo/inputs.ts, since a change anywhere else would not build the site again.
+ *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
  */
@@ -20,6 +23,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
+import { REPOSITORY_INPUTS } from '../src/lib/repo/inputs.ts';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -150,20 +154,30 @@ function anchorsOf(repoPath) {
   return githubAnchors.get(repoPath);
 }
 
-/** git in the repository being checked, with its messages in English so they can be read. */
+/**
+ * Runs git in the repository being checked. LC_ALL=C keeps git's messages in English, since
+ * missingCommit and the messages below read them.
+ */
 const git = (args) =>
   execFileSync('git', ['--no-optional-locks', '-C', repoRoot, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } });
 
+/** The first line git wrote to stderr when it failed, or the error's own message if git wrote nothing, such as when git is not installed. */
+const gitSaid = (error) => String(error?.stderr ?? '').trim().split('\n')[0] || String(error?.message ?? error);
+
 let expectedCommit;
-/** The commit the build pins links to, found the same way as src/lib/repo/commit.ts finds it. */
+let unknownCommit = '';
+/**
+ * The commit the build pins links to, found the same way as src/lib/repo/commit.ts finds it, or
+ * null when git can't say (unknownCommit then holds why).
+ */
 function siteCommit() {
   if (expectedCommit === undefined) {
     const fromEnv = [process.env.CODEPAIL_COMMIT, process.env.VERCEL_GIT_COMMIT_SHA].map((v) => v?.trim()).find(Boolean);
     try {
-      expectedCommit =
-        fromEnv ?? git(['rev-parse', 'HEAD']).trim();
-    } catch {
+      expectedCommit = fromEnv ?? git(['rev-parse', 'HEAD']).trim();
+    } catch (error) {
       expectedCommit = null;
+      unknownCommit = gitSaid(error);
     }
   }
   return expectedCommit;
@@ -177,25 +191,36 @@ let recordingCommit;
 function runsCommit() {
   if (recordingCommit === undefined) {
     const file = path.join(repoRoot, 'website', 'src', 'data', 'demos.yaml');
-    const commit = existsSync(file) ? parseYaml(readFileSync(file, 'utf8'))?.recording?.commit : undefined;
-    recordingCommit = typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
-    if (recordingCommit === null) fail('website/src/data/demos.yaml: recording.commit should be the full hash of the commit the runs ran on');
+    if (!existsSync(file)) {
+      recordingCommit = null;
+      fail(`${file} is missing. Its recording.commit names the commit the recorded runs ran on, which pages link to.`);
+    } else {
+      const commit = parseYaml(readFileSync(file, 'utf8'))?.recording?.commit;
+      recordingCommit = typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
+      if (recordingCommit === null) fail('website/src/data/demos.yaml: recording.commit should be the full hash of the commit the runs ran on');
+    }
   }
   return recordingCommit;
 }
 
-/** The first line git wrote to stderr when a command failed, or '' if it wrote nothing. */
-const gitSaid = (error) => String(error?.stderr ?? '').trim().split('\n')[0] ?? '';
-
 const commits = new Map();
-/** Why the repository can't show a commit, such as a shallow clone that lacks it, or null when it has it. */
+/**
+ * Why the repository can't show a commit, or null when it has it. A commit git has never heard of
+ * is most likely one a shallow clone left out; any other failure is git's own message.
+ */
 function missingCommit(ref) {
   if (!commits.has(ref)) {
     try {
       git(['cat-file', '-e', `${ref}^{commit}`]);
       commits.set(ref, null);
     } catch (error) {
-      commits.set(ref, gitSaid(error));
+      const said = gitSaid(error);
+      commits.set(
+        ref,
+        /Not a valid object name/.test(said)
+          ? `which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: ${said}`
+          : `which git could not look up. git: ${said}`,
+      );
     }
   }
   return commits.get(ref);
@@ -204,12 +229,12 @@ function missingCommit(ref) {
 /** A link to lines of a file at the recorded runs' commit: the file must exist there and have those lines. */
 function checkRecordingLink(page, url, ref, repoPath, fragment) {
   const missing = missingCommit(ref);
-  if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, which this clone doesn't have (a shallow clone needs fetch-depth: 0)${missing ? `. git: ${missing}` : ''}`);
+  if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, ${missing}`);
   let text;
   try {
     text = git(['show', `${ref}:${decodeURIComponent(repoPath)}`]);
   } catch (error) {
-    return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error) || String(error)}`);
+    return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error)}`);
   }
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
@@ -218,12 +243,26 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have at ${ref.slice(0, 7)}`);
 }
 
+/**
+ * Whether the site is built from a path in the repository: website/ or one of the inputs in
+ * src/lib/repo/inputs.ts. The empty path is the repository itself.
+ */
+function builtFrom(repoPath) {
+  if (repoPath === '') return true;
+  const normal = path.posix.normalize(repoPath).replace(/\/$/, '');
+  const inside = (folder) => normal === folder || normal.startsWith(`${folder}/`);
+  return inside('website') || REPOSITORY_INPUTS.some(inside);
+}
+
 function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
   if (ref !== 'main') {
     const expected = siteCommit();
     if (ref !== expected && kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
-    if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown. Set CODEPAIL_COMMIT.`);
+    if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown (git: ${unknownCommit}). Set CODEPAIL_COMMIT.`);
     else if (ref !== expected) fail(`${page}: ${url} is pinned to ${ref.slice(0, 7)}, not ${expected.slice(0, 7)}, the commit the site describes`);
+  }
+  if (!builtFrom(decodeURIComponent(repoPath))) {
+    return fail(`${page}: ${url} points to ${repoPath}, which is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again`);
   }
   const target = path.join(repoRoot, decodeURIComponent(repoPath));
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);

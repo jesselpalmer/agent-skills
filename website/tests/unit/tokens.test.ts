@@ -4,8 +4,8 @@ import { describe, expect, test } from 'vitest';
 /**
  * Below the token block of site.css (the first :root rule and the @supports block that holds the
  * dark values), every color is a role token: --bg, --surface, --ink and so on. A role has a light
- * and a dark value; a brand color has one. A rule written with var(--oxide) passes in light and is
- * 1.7:1 on the dark page. axe catches that only in visible text; this also catches borders, fills
+ * and a dark value, unless SAME_IN_BOTH lists it; a brand color has one. A rule written with
+ * var(--oxide) passes in light and is 1.7:1 on the dark page. axe catches that only in visible text; this also catches borders, fills
  * and hover states. Ported from the design prototype's check_tokens.py.
  */
 
@@ -42,8 +42,8 @@ const WORD = new RegExp(String.raw`(?<![\w-])(?:${NAMED.join('|')})(?![\w-])`, '
 /** Quoted strings, such as font names and content, which hold words rather than colors. */
 const STRING = /(["'])(?:\\.|(?!\1)[^\\])*\1/g;
 /**
- * Roles that keep one value in both themes on purpose: the grip, the band and its text, which stay
- * oxide and enamel, and the boxes inside a panel (gray-3 reads on both surfaces).
+ * Roles that keep one value in both themes on purpose: the grip (signal), the band and its text
+ * (oxide and enamel), and the boxes inside a panel (gray-3 reads on both surfaces).
  */
 const SAME_IN_BOTH = new Set(['--mark', '--band', '--on-band', '--rule-3']);
 // Print may use plain black and white.
@@ -111,9 +111,10 @@ function colorsOutsideTokens(css: string): string[] {
 }
 
 /**
- * One message for each role token whose light value is a brand color and which has no dark value
- * in the token block, unless it is one of SAME_IN_BOTH, and for any rule above the block that is
- * not :root, which the dark theme could not reach.
+ * One message for each role token whose light value is a color (a brand color or a raw one) and
+ * which has no dark value in the token block, unless it is one of SAME_IN_BOTH, and for any rule
+ * above the block that is not :root: the color check reads only what is below the block, so such
+ * a rule could use any color unseen. Brand tokens, such as --oxide, are colors and need no pair.
  */
 function rolesWithoutDarkValue(css: string): string[] {
   const text = stripComments(css);
@@ -124,13 +125,14 @@ function rolesWithoutDarkValue(css: string): string[] {
     .map((m) => (m[1] ?? '').trim())
     .filter((selector) => selector !== ':root')
     .map((selector) => `${selector} is above the token block, where only :root rules belong`);
-  const light = /:root\s*\{([^}]*)\}/.exec(above)?.[1] ?? '';
+  // Every :root above the block, those inside @media included, sets light values.
+  const light = [...above.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '').join(';');
   const dark = /:root\s*\{([^}]*)\}/.exec(text.slice(start))?.[1] ?? '';
   const paired = new Set([...dark.matchAll(/(--[\w-]+)\s*:\s*light-dark\(/g)].map((m) => m[1]));
-  for (const [, name = '', value = ''] of light.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    if (BRAND.test(value) && !paired.has(name) && !SAME_IN_BOTH.has(name)) {
-      problems.push(`${name} is ${value.trim()} in light and has no dark value: give it light-dark() in the token block`);
-    }
+  const isColor = (value: string) => BRAND.test(value) || HEX.test(value) || FUNC.test(value) || WORD.test(value.replace(STRING, ''));
+  for (const [, name = '', value = ''] of light.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
+    if (BRAND.test(name) || !isColor(value) || paired.has(name) || SAME_IN_BOTH.has(name)) continue;
+    problems.push(`${name} is ${value.trim()} in light and has no dark value: give it light-dark() in the token block`);
   }
   return problems;
 }
@@ -183,6 +185,12 @@ describe('site.css colors', () => {
       '.x is above the token block, where only :root rules belong',
       '--hover is var(--oxide) in light and has no dark value: give it light-dark() in the token block',
     ]);
+  });
+
+  test('the check reads raw colors, every :root above the block, and a last value with no semicolon', () => {
+    const css =
+      ':root { --oxide: #6B2B20; --bg: var(--paper); --raw: #6B2B20; --font: "Tan Sans", serif; --word: crimson }\n@media (min-width: 9px) { :root { --wide: var(--oxide) } }\n@supports (color: light-dark(#000, #fff)) { :root { --bg: light-dark(var(--paper), var(--iron)); } }\n';
+    expect(rolesWithoutDarkValue(css).map((p) => p.replace(/ in light.*$/, ''))).toEqual(['--raw is #6B2B20', '--word is crimson', '--wide is var(--oxide)']);
   });
 
   test('without its token block the stylesheet is refused', () => {

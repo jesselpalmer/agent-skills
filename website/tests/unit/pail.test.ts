@@ -17,7 +17,7 @@ describe('Fig. 1, the pail drawn from the skills', () => {
     for (const mark of tiers.flatMap((tier) => tier.marks)) expect(mark.level, mark.name).toBe(level.get(mark.name));
   });
 
-  test('keeps every mark inside its tier, on its centre line, without touching another', () => {
+  test('keeps every mark inside its tier, on its center line, without touching another', () => {
     for (const [i, tier] of tiers.entries()) {
       const { top, bottom, bottomHalfWidth } = tier.bounds;
       for (const [j, mark] of tier.marks.entries()) {

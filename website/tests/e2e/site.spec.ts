@@ -43,8 +43,8 @@ for (const path of pages) {
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(canonical).toBe(new URL(path, 'https://codepail.dev').href);
     // The HTML page is the one search engines index; only its Markdown copy is kept out.
-    expect(response?.headers()['x-robots-tag'] ?? '').not.toMatch(/noindex/);
-    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    expect(response?.headers()['x-robots-tag'] ?? '').not.toMatch(/noindex|none/);
+    await expect(page.locator('meta[name="robots"][content*="noindex"], meta[name="robots"][content*="none"]')).toHaveCount(0);
     expect(problems).toEqual([]);
   });
 
@@ -80,7 +80,7 @@ for (const path of pages) {
 
 // Readers who ask their system for more contrast get stronger values in both themes (site.css).
 // A pair swapped there would fail only for them.
-for (const path of ['/', '/skills', '/start', '/runs/ci']) {
+for (const path of ['/', '/skills', '/skills/ci', '/start', '/trust', '/runs/ci']) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`${path} passes axe in the ${colorScheme} theme with more contrast`, async ({ page }) => {
       await page.emulateMedia({ colorScheme, contrast: 'more' });
@@ -121,31 +121,61 @@ test('a stopping point marks the stops a run passes, also in forced colors', asy
   // Stops 1 and 2 are passed, stop 3 is chosen, stop 4 is not reached: three looks.
   expect(fill[0]).toBe(fill[1]);
   expect(new Set([fill[1], fill[2], fill[3]]).size).toBe(3);
+  // The stops keep their own colors (forced-color-adjust: none), so the focus ring needs a system
+  // color: a reader moving between stops with the keyboard sees it in CanvasText.
+  await stops.locator('input[value="leave-open"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const ring = await page.evaluate(() => {
+    const input = document.activeElement as HTMLInputElement;
+    const probe = document.body.appendChild(document.createElement('span'));
+    probe.style.cssText = 'forced-color-adjust: none; color: CanvasText';
+    const canvasText = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(input);
+    return { stop: input.value, visible: input.matches(':focus-visible'), line: style.outlineStyle, color: style.outlineColor, canvasText };
+  });
+  expect(ring.stop).not.toBe('leave-open');
+  expect(ring.visible).toBe(true);
+  expect(ring.line).toBe('solid');
+  expect(ring.color).toBe(ring.canvasText);
 });
 
 test.describe('blocks that scroll sideways', () => {
   for (const width of [1280, 320]) {
-    test(`are tab stops with a name at ${width}px, and blocks that fit are not`, async ({ page }) => {
+    test(`are tab stops with a name at ${width}px, and blocks that fit are not, also once opened`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of ['/', '/start', '/runs/ci']) {
-        await page.goto(path);
-        await page.evaluate(async () => {
+      const settle = () =>
+        page.evaluate(async () => {
           await document.fonts.ready;
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         });
-        const wrong = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLElement>('pre[data-name]')]
-            .filter((pre) => pre.checkVisibility())
-            .flatMap((pre) => {
-              const scrolls = pre.scrollWidth > pre.clientWidth + 1;
-              const named = pre.getAttribute('tabindex') === '0' && pre.getAttribute('role') === 'region' && pre.getAttribute('aria-label') === pre.dataset['name'];
-              const plain = !pre.hasAttribute('tabindex') && !pre.hasAttribute('role') && !pre.hasAttribute('aria-label');
-              if (scrolls ? named : plain) return [];
-              return [`${scrolls ? 'scrolls but is not a named tab stop' : 'fits but is a tab stop'}: ${pre.dataset['name']}`];
-            }),
-        );
-        expect(wrong, path).toEqual([]);
+      /** Each visible block that is marked wrongly, and how many visible blocks scroll. */
+      const look = () =>
+        page.evaluate(() => {
+          const shown = [...document.querySelectorAll<HTMLElement>('pre[data-name]')].filter((pre) => pre.checkVisibility());
+          const wrong = shown.flatMap((pre) => {
+            const scrolls = pre.scrollWidth > pre.clientWidth + 1;
+            const named = pre.getAttribute('tabindex') === '0' && pre.getAttribute('role') === 'region' && pre.getAttribute('aria-label') === pre.dataset['name'];
+            const plain = !pre.hasAttribute('tabindex') && !pre.hasAttribute('role') && !pre.hasAttribute('aria-label');
+            if (scrolls ? named : plain) return [];
+            return [`${scrolls ? 'scrolls but is not a named tab stop' : 'fits but is a tab stop'}: ${pre.dataset['name']}`];
+          });
+          return { wrong, scrolling: shown.filter((pre) => pre.scrollWidth > pre.clientWidth + 1).length };
+        });
+      let scrolling = 0;
+      for (const path of ['/', '/start', '/runs/ci']) {
+        await page.goto(path);
+        await settle();
+        expect((await look()).wrong, path).toEqual([]);
+        // Blocks inside a closed disclosure are measured when it opens.
+        await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+        await settle();
+        const opened = await look();
+        expect(opened.wrong, `${path}, every disclosure open`).toEqual([]);
+        scrolling += opened.scrolling;
       }
+      // Otherwise this test would pass without a block to check.
+      expect(scrolling).toBeGreaterThan(0);
     });
   }
 });
@@ -154,7 +184,8 @@ test('agents find the site\'s files: llms.txt, llms-full.txt and the skills inde
   const llms = await request.get('/llms.txt');
   expect(llms.headers()['content-type']).toBe('text/plain; charset=utf-8');
   expect(llms.headers()['access-control-allow-origin']).toBe('*');
-  expect(await llms.text()).toMatch(/^# Codepail\n\n> /);
+  const llmsText = await llms.text();
+  expect(llmsText).toMatch(/^# Codepail\n\n> /);
   const full = await request.get('/llms-full.txt');
   expect(full.status()).toBe(200);
   expect(full.headers()['x-robots-tag']).toBe('noindex');
@@ -163,6 +194,10 @@ test('agents find the site\'s files: llms.txt, llms-full.txt and the skills inde
   const sources = [...fullText.matchAll(/^Source: (\S+)$/gm)].map((m) => m[1]);
   expect(sources[0]).toBe('https://codepail.dev/');
   expect([...fullText.matchAll(/^# .+\n\nSource: \S+$/gm)]).toHaveLength(sources.length);
+  // They are the pages whose copies llms.txt lists outside its Optional section, in its order.
+  const listed = [...(llmsText.split(/^## Optional$/m)[0] ?? '').matchAll(/^- \[[^\]]*\]\((https:\/\/codepail\.dev\/[^)]*)\.md\)/gm)].map((m) => (m[1] ?? '').replace(/\/index$/, '/'));
+  expect(listed.length).toBeGreaterThan(1);
+  expect(sources).toEqual(listed);
   expect(fullText).not.toMatch(/^title: "/m);
   const index = await request.get('/.well-known/agent-skills/index.json');
   expect(index.headers()['content-type']).toMatch(/^application\/json/);
@@ -534,24 +569,43 @@ test.describe('when the scripts fail to load', () => {
     await expect(page.locator('.menu-btn')).toBeHidden();
   });
 
-  test('the home page goes back to its layout without scripts when a step of the script fails', async ({ page }) => {
-    // The reach filter is set up after the tabs have hidden every run but the first.
-    await page.addInitScript(() => {
-      const original = Document.prototype.querySelectorAll;
-      Document.prototype.querySelectorAll = function (this: Document, selector: string) {
-        if (selector === '.parts-wrap') throw new Error('A step of the script fails, for this test.');
-        return original.call(this, selector);
-      } as typeof original;
+  // The reach filter is set up after the tabs have hidden every run but the first, and the blocks
+  // that scroll are marked last of all.
+  for (const [step, failing] of [['the reach filter', '.parts-wrap'], ['marking blocks that scroll', 'pre[data-name]']] as const) {
+    test(`the home page goes back to its layout without scripts when a step of the script fails: ${step}`, async ({ page }) => {
+      await page.addInitScript((selectorThatFails) => {
+        const original = Document.prototype.querySelectorAll;
+        Document.prototype.querySelectorAll = function (this: Document, selector: string) {
+          if (selector === selectorThatFails) throw new Error('A step of the script fails, for this test.');
+          return original.call(this, selector);
+        } as typeof original;
+      }, failing);
+      const problems = collectProblems(page);
+      await page.goto('/');
+      await expect(page.locator('html')).not.toHaveClass(/(^|\s)js(\s|$)/);
+      await expect(page.locator('html')).not.toHaveAttribute('data-enhanced');
+      const runs = page.locator('section.run');
+      expect(await runs.count()).toBeGreaterThan(1);
+      for (const run of await runs.all()) await expect(run).toBeVisible();
+      await expect(page.locator('.tabs')).toBeHidden();
+      expect(problems.join('\n')).toContain('The page could not be enhanced');
+      // Each run is a section under its own heading again, not a tab panel named by a hidden tab.
+      await expect(page.locator('[role="tabpanel"]')).toHaveCount(0);
+      for (const run of await runs.all()) await expect(run).toHaveAttribute('aria-labelledby', `${await run.getAttribute('id')}-h`);
     });
-    const problems = collectProblems(page);
+  }
+
+  test('a form of prompt saved on an earlier visit gives way to the switch on the page', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('codepail-syntax', 'dollar'));
+    await page.route(/\/_astro\/.*\.js$/, (route) => route.abort());
     await page.goto('/');
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)js(\s|$)/);
-    await expect(page.locator('html')).not.toHaveAttribute('data-enhanced');
-    const runs = page.locator('section.run');
-    expect(await runs.count()).toBeGreaterThan(1);
-    for (const run of await runs.all()) await expect(run).toBeVisible();
-    await expect(page.locator('.tabs')).toBeHidden();
-    expect(problems.join('\n')).toContain('The page could not be enhanced');
+    // The head script restored the saved choice, which only the site's script shows.
+    await expect(page.locator('html')).toHaveAttribute('data-syn', 'dollar');
+    await expect(page.locator('#cover-first')).toHaveText(/^\/prune\b/, { useInnerText: true });
+    await page.locator('.proc .syn-in[value="name"]').check();
+    await expect(page.locator('#cover-first')).toHaveText(/^Use the prune skill: /, { useInnerText: true });
+    await expect(page.locator('.prompt .syn-dollar').filter({ visible: true })).toHaveCount(0);
   });
 
   // Script-only controls stay invisible until a script wires them, so a blocked or failed script
@@ -563,6 +617,44 @@ test.describe('when the scripts fail to load', () => {
       await expect(page.locator('button.copy').first()).toBeAttached();
       await expect(page.getByRole('button')).toHaveCount(0);
       for (const control of await page.locator('button.copy, .tabs, .menu-btn').all()) await expect(control).toBeHidden();
+    });
+  }
+});
+
+/** Each pair of links whose tap areas overlap, with every disclosure open and the fonts in. */
+async function tapOverlaps(page: Page): Promise<string[]> {
+  await page.evaluate(async () => {
+    document.querySelectorAll('details').forEach((details) => (details.open = true));
+    await document.fonts.ready;
+  });
+  return page.evaluate(() => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('a[href]')]
+      .filter((link) => !link.classList.contains('skip') && link.checkVisibility({ visibilityProperty: true }))
+      .flatMap((link) => [...link.getClientRects()].map((rect) => ({ link, rect })));
+    const found = new Set<string>();
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) {
+        if (a.link === b.link) continue;
+        const width = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const height = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+        const name = (link: HTMLElement) => (link.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+        if (width > 1 && height > 1) found.add(`"${name(a.link)}" and "${name(b.link)}" overlap by ${Math.round(height)}px`);
+      }
+    });
+    return [...found];
+  });
+}
+
+// A coarse pointer grows tap areas at any width (.solo in site.css), where the page is laid out
+// for a wide screen.
+test.describe('a touch screen as wide as a tablet', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+
+  for (const path of pages) {
+    test(`${path} gives every link a tap area of its own at 1024px`, async ({ page }) => {
+      await page.goto(path);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      expect(await tapOverlaps(page)).toEqual([]);
     });
   }
 });
@@ -598,24 +690,7 @@ test.describe('small screens', () => {
   for (const path of pages) {
     test(`${path} gives every link a tap area of its own at 320px`, async ({ page }) => {
       await page.goto(path);
-      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
-      const overlaps = await page.evaluate(() => {
-        const boxes = [...document.querySelectorAll<HTMLElement>('a[href]')]
-          .filter((link) => !link.classList.contains('skip') && link.checkVisibility({ visibilityProperty: true }))
-          .flatMap((link) => [...link.getClientRects()].map((rect) => ({ link, rect })));
-        const found = new Set<string>();
-        boxes.forEach((a, i) => {
-          for (const b of boxes.slice(i + 1)) {
-            if (a.link === b.link) continue;
-            const width = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
-            const height = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
-            const name = (link: HTMLElement) => (link.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
-            if (width > 1 && height > 1) found.add(`"${name(a.link)}" and "${name(b.link)}" overlap by ${Math.round(height)}px`);
-          }
-        });
-        return [...found];
-      });
-      expect(overlaps).toEqual([]);
+      expect(await tapOverlaps(page)).toEqual([]);
     });
   }
 

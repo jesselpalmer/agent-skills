@@ -473,9 +473,12 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     if (!readme.includes(normalize(`\`${entry.prompt}\``))) {
       problems.push(`${where}: the prompt is not in src/data/demos/README.md as written there`);
     }
-    for (const { quote } of entry.caveats) {
+    entry.caveats.forEach(({ title, text, quote }, i) => {
       if (!readme.includes(normalize(quote))) problems.push(`${where}: caveat quote not found in src/data/demos/README.md: "${quote}"`);
-    }
+      // The caveat says it in the site's words, with no figure the notes don't give.
+      problems.push(...checkAgainst(title, readme, `${where} caveats[${i}].title`));
+      problems.push(...checkAgainst(text, readme, `${where} caveats[${i}].text`));
+    });
     const report = readFileSync(path.join(dir, 'report.md'), 'utf8');
     const { headline, summary, facts } = entry.result;
     problems.push(...checkAgainst(headline, report, `${where} result.headline`));
@@ -489,7 +492,8 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     problems.push(...checkAgainst(entry.where, report, `${where} where`));
     const marked = logSpans(rawReadme, entry.folder, steps.length);
     problems.push(...marked.problems);
-    // A caveat that names entries is marked in the log. If none is, the note was not found.
+    // Each range of entries a caveat names must be a marked span. If one is not, the README's note
+    // on this run is missing or names other entries.
     for (const { quote } of entry.caveats) {
       for (const [, from, to] of quote.matchAll(/\bentries (\d+) to (\d+)\b/gi)) {
         if (!marked.spans.some((span) => span.from === Number(from) && span.to === Number(to))) {

@@ -81,10 +81,16 @@ export function examplePrompts(skill: Skill): string[] {
   return [...new Set([skill.readme.example, ...skill.catalog.examples.map((example) => example.prompt)])];
 }
 
-/** A phrase's source: a file and its link, or a described kind of request, which has no file. */
+/**
+ * A phrase's source: the skill's own SKILL.md, the README or a test scenario in tests/, each with
+ * the short tag shown beside the phrase and its link, or a described kind of request, which has
+ * no file.
+ */
 export type PhraseSource =
-  | { readonly kind: 'described'; readonly tag: 'described'; readonly url: null }
-  | { readonly kind: 'file'; readonly tag: string; readonly url: string };
+  | { readonly kind: 'skill'; readonly tag: 'SKILL.md'; readonly url: string }
+  | { readonly kind: 'readme'; readonly tag: 'README'; readonly url: string }
+  | { readonly kind: 'test'; readonly tag: string; readonly url: string }
+  | { readonly kind: 'described'; readonly tag: 'described'; readonly url: null };
 
 /**
  * Where a phrase's wording comes from, as the short tag beside it: a file ("SKILL.md" for the
@@ -94,8 +100,10 @@ export type PhraseSource =
 export function phraseSource(skill: Skill, modifier: Skill['catalog']['modifiers'][number]): PhraseSource {
   if (modifier.sayIsVerbatim === false) return { kind: 'described', tag: 'described', url: null };
   const file = modifier.sayIn ?? modifier.evidence.source;
-  const tag = file === skill.path ? 'SKILL.md' : file === 'README.md' ? 'README' : file;
-  return { kind: 'file', tag, url: sourceUrl(file) };
+  if (file === skill.path) return { kind: 'skill', tag: 'SKILL.md', url: sourceUrl(file) };
+  if (file === 'README.md') return { kind: 'readme', tag: 'README', url: sourceUrl(file) };
+  if (file.startsWith('tests/')) return { kind: 'test', tag: file, url: sourceUrl(file) };
+  throw new Error(`${skill.name}: the phrase "${modifier.say}" is quoted from ${file}. The site can name only the skill's own SKILL.md, the README or a file in tests/ as a phrase's source.`);
 }
 
 /** Tests in the repository's Python suite: each `def test_` in tests/*.py, which is what unittest runs. */

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -75,19 +75,38 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-function run(changes: Record<string, string | null> = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), 'codepail-links-'));
-  folders.push(root);
-  const files: Record<string, string | null> = { ...cleanFiles(), ...changes };
+/** Writes files under a folder, made with their folders; null leaves a file out. */
+function write(root: string, files: Record<string, string | null>) {
   for (const [file, text] of Object.entries(files)) {
     if (text === null) continue;
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), text);
   }
-  const result = spawnSync(process.execPath, [script, path.join(root, 'dist'), path.join(root, 'repo')], {
-    encoding: 'utf8',
-  });
+}
+
+/** A throwaway folder with the clean site and repository, changed as given. */
+function fixture(changes: Record<string, string | null> = {}): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'codepail-links-'));
+  folders.push(root);
+  write(root, { ...cleanFiles(), ...changes });
+  return root;
+}
+
+/**
+ * Runs check-links on a fixture. The commit the site describes comes from `commit`, as
+ * CODEPAIL_COMMIT; without it the script asks git, as a local build does.
+ */
+function check(root: string, commit?: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
+  delete env['CODEPAIL_COMMIT'];
+  delete env['VERCEL_GIT_COMMIT_SHA'];
+  if (commit !== undefined) env['CODEPAIL_COMMIT'] = commit;
+  const result = spawnSync(process.execPath, [script, path.join(root, 'dist'), path.join(root, 'repo')], { encoding: 'utf8', env });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+function run(changes: Record<string, string | null> = {}) {
+  return check(fixture(changes));
 }
 
 function problems(changes: Record<string, string | null>): string {
@@ -116,8 +135,25 @@ describe('check-links', () => {
     const commit = 'a'.repeat(40);
     const linked = { 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/${commit}/install.py#L1">At the recording</a>`) };
     expect(problems({ ...linked, 'repo/website/src/data/demos.yaml': 'recording:\n  commit: abc\n' })).toContain('website/src/data/demos.yaml: recording.commit should be the full hash');
-    // The fixture is no git repository, so it has no commit at all.
-    expect(problems({ ...linked, 'repo/website/src/data/demos.yaml': `recording:\n  commit: ${commit}\n` })).toContain("points to commit aaaaaaa, which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: fatal: not a git repository");
+    expect(problems(linked)).toContain('website/src/data/demos.yaml is missing. Its recording.commit names the commit the recorded runs ran on');
+    // The fixture is no git repository, so git can't look up any commit, and says why.
+    expect(problems({ ...linked, 'repo/website/src/data/demos.yaml': `recording:\n  commit: ${commit}\n` })).toContain('points to commit aaaaaaa, which git could not look up. git: fatal: not a git repository');
+  });
+
+  test('says why the commit the site describes is unknown when git has no answer', () => {
+    const pinned = { 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/${'c'.repeat(40)}/README.md">Pinned</a>`) };
+    expect(problems(pinned)).toContain("is pinned to a commit, and the repository's commit is unknown (git: fatal: not a git repository");
+  });
+
+  test('reports a repository link to a file the site is not built from, which would not rebuild it when it changed', () => {
+    const output = problems({
+      'repo/AGENTS.md': '# Agents\n',
+      'repo/website/package.json': '{}\n',
+      'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/main/AGENTS.md">Agents</a><a href="${repo}/blob/main/website/package.json">Site</a>`),
+    });
+    expect(output).toContain(`${repo}/blob/main/AGENTS.md points to AGENTS.md, which is outside website/ and the inputs in src/lib/repo/inputs.ts`);
+    expect(output).not.toContain('package.json, which is outside');
+    expect(output).toContain('1 link problem:');
   });
 
   test('stops when there is no build', () => {
@@ -174,7 +210,7 @@ describe('check-links', () => {
 
   test('reports repository links to missing files, the wrong kind of link and missing headings', () => {
     const links = [
-      `${repo}/blob/main/CHANGELOG.md`,
+      `${repo}/blob/main/skills/ci/CHANGELOG.md`,
       `${repo}/blob/main/skills`,
       `${repo}/tree/main/README.md`,
       `${repo}/blob/main/README.md#uninstall`,
@@ -183,7 +219,7 @@ describe('check-links', () => {
     const output = problems({
       'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2>${links.map((l) => `<a href="${l}">x</a>`).join('')}`),
     });
-    expect(output).toContain('points to CHANGELOG.md, which is not in the repository');
+    expect(output).toContain('points to skills/ci/CHANGELOG.md, which is not in the repository');
     expect(output).toContain(`${repo}/blob/main/skills uses /blob/ for a folder`);
     expect(output).toContain(`${repo}/tree/main/README.md uses /tree/ for a file`);
     expect(output).toContain('links to #uninstall, which README.md has no heading for');
@@ -203,6 +239,63 @@ describe('check-links', () => {
     const output = problems({ 'dist/app.js': `fetch("https://github.com/${old}")`, 'dist/skills.md': `# Skills\n\nSee ${old}.\n` });
     expect(output).toContain(`app.js: names the old repository ${old}`);
     expect(output).toContain(`skills.md: names the old repository ${old}`);
+  });
+});
+
+describe("check-links on links to the recorded runs' commit, in a repository with history", () => {
+  /**
+   * The fixture's repository with two commits: the one the runs ran on, whose install.py has three
+   * lines, then the site's, where install.py has one. Returns the fixture and both commits.
+   */
+  function history(): { root: string; recorded: string; head: string } {
+    const root = fixture();
+    const folder = path.join(root, 'repo');
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-C', folder, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, LC_ALL: 'C' },
+      }).trim();
+    git('init', '-q');
+    write(folder, { 'install.py': 'one\ntwo\nthree\n' });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'the runs ran here');
+    const recorded = git('rev-parse', 'HEAD');
+    write(folder, { 'install.py': 'one\n', 'website/src/data/demos.yaml': `recording:\n  commit: ${recorded}\n` });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'the site describes this');
+    return { root, recorded, head: git('rev-parse', 'HEAD') };
+  }
+
+  /** Checks the fixture with one page of links to files at a commit, as the site describes `head`. */
+  function linking(root: string, head: string, links: string[]) {
+    write(root, { 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2>${links.map((link) => `<a href="${link}">x</a>`).join('')}`) });
+    return check(root, head);
+  }
+
+  test("passes lines that the file has at that commit, though it no longer has them", () => {
+    const { root, recorded, head } = history();
+    const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/install.py#L2-L3`, `${repo}/blob/${head}/install.py#L1`]);
+    expect(status, output).toBe(0);
+  });
+
+  test("reports lines it doesn't have there, a file it doesn't have, and a link without lines", () => {
+    const { root, recorded, head } = history();
+    const short = recorded.slice(0, 7);
+    const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/install.py#L3-L4`, `${repo}/blob/${recorded}/missing.py#L1`, `${repo}/blob/${recorded}/install.py`]);
+    expect(status).toBe(1);
+    expect(output).toContain(`install.py#L3-L4 links to lines 3-4, which install.py does not have at ${short}`);
+    expect(output).toContain(`points to missing.py, which commit ${short} doesn't have. git: fatal:`);
+    expect(output).toContain("links to the recorded runs' commit without line numbers");
+  });
+
+  test('reports a recording commit the clone does not have, as a shallow clone would', () => {
+    const { root, head } = history();
+    const absent = 'b'.repeat(40);
+    write(root, { 'repo/website/src/data/demos.yaml': `recording:\n  commit: ${absent}\n` });
+    const { status, output } = linking(root, head, [`${repo}/blob/${absent}/install.py#L1`]);
+    expect(status).toBe(1);
+    expect(output).toContain("points to commit bbbbbbb, which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: fatal: Not a valid object name");
   });
 });
 
@@ -228,7 +321,7 @@ describe('check-links on the Markdown copies', () => {
         '[gone](https://codepail.dev/gone.md)',
         '[no id](https://codepail.dev/skills.md#nope)',
         '[relative](/skills.md)',
-        `[missing file](${repo}/blob/main/missing.md)`,
+        `[missing file](${repo}/blob/main/skills/missing.md)`,
         '[script](javascript:alert(1))',
       ].join('\n'),
       'dist/llms.txt': '# Codepail\n\n- [Gone](https://codepail.dev/runs/gone.md)\n- [Page](https://codepail.dev/nowhere)\n',
@@ -236,7 +329,7 @@ describe('check-links on the Markdown copies', () => {
     expect(output).toContain('/index.md: https://codepail.dev/gone.md points to /gone.md, which is no page\'s Markdown copy');
     expect(output).toContain('/index.md: https://codepail.dev/skills.md#nope points to an id that /skills does not have');
     expect(output).toContain('/index.md: /skills.md should be an absolute URL');
-    expect(output).toContain('/index.md: https://github.com/jesselpalmer/codepail/blob/main/missing.md points to missing.md, which is not in the repository');
+    expect(output).toContain('/index.md: https://github.com/jesselpalmer/codepail/blob/main/skills/missing.md points to skills/missing.md, which is not in the repository');
     expect(output).toContain('/index.md: javascript:alert(1) is not a web link');
     expect(output).toContain('/llms.txt: https://codepail.dev/runs/gone.md points to /runs/gone.md');
     expect(output).toContain('/llms.txt: https://codepail.dev/nowhere points to /nowhere, which the build does not have');

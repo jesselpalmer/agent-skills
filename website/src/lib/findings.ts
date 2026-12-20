@@ -72,21 +72,33 @@ export function boldLeads(section: string): string[] {
 }
 
 /**
- * Stops the build unless every line of a section that looks like an item was read as one, so an
- * item in another shape can't go missing. The patterns are looser than the readers' on purpose.
+ * The lines of a section in the shape the site reads, as matches of `reader`. Stops the build when
+ * a line looks like one (`candidate`, looser than the reader on purpose) but is in another shape,
+ * naming the lines, so an item can't go missing.
  */
-function sameCount(section: string, candidate: RegExp, found: readonly unknown[], what: string): void {
-  const lines = section.split('\n').filter((line) => candidate.test(line));
-  if (lines.length !== found.length) {
-    const count = lines.length === 1 ? '1 line that looks' : `${lines.length} lines that look`;
-    throw new Error(`The report has ${count} like ${what}, but only ${found.length} in the shape the site reads: ${lines.join(' / ').slice(0, 200)}`);
+function readLines(section: string, reader: RegExp, candidate: RegExp, what: string): RegExpExecArray[] {
+  const read: RegExpExecArray[] = [];
+  const other: string[] = [];
+  for (const line of section.split('\n')) {
+    const match = reader.exec(line);
+    if (match !== null) read.push(match);
+    else if (candidate.test(line)) other.push(line);
   }
+  if (other.length > 0) {
+    const count = other.length === 1 ? '1 line that looks' : `${other.length} lines that look`;
+    throw new Error(`The report has ${count} like ${what}, but not in the shape the site reads: ${other.join(' / ').slice(0, 200)}`);
+  }
+  return read;
 }
 
 /** A numbered list item as CommonMark allows it: up to three spaces in, then 1. or 1) */
 const ITEM = /^ {0,3}\d{1,9}[.)]\s/;
 /** A table row that starts with a number. */
 const ROW = /^\s*\|\s*\d+\s*\|/;
+/** The shapes the site reads: a panel finding, a gap the coverage answer names, and a row of smaller gaps. */
+const FINDING = /^(\d+)\. \*\*(.+?)\*\*\s+(.*)$/;
+const NAMED_GAP = /^(\d+)\. \*\*(.+?)\*\*\s*$/;
+const GAP_ROW = /^\| (\d+) \| (.+?) \| (.+?) \|/;
 
 function numbered(found: readonly { number: number }[], what: string): void {
   found.forEach((item, i) => {
@@ -101,14 +113,13 @@ function numbered(found: readonly { number: number }[], what: string): void {
  */
 export function panelFindings(report: string, notes: Readonly<Record<number, string>> = {}): PanelFindings {
   const section = reportSection(report, 'Findings');
-  const findings = [...section.matchAll(/^(\d+)\. \*\*(.+?)\*\*\s+(.*)$/gm)].map((m): Finding => {
+  const findings = readLines(section, FINDING, ITEM, 'panel findings').map((m): Finding => {
     const number = Number(m[1]);
     const rest = m[3] ?? '';
     const note = notes[number];
     if (note !== undefined && !rest.includes(note)) throw new Error(`Finding ${number} of the panel report no longer says: ${note}`);
     return { number, title: m[2] ?? '', ref: firstRef(rest), ...(note !== undefined ? { note } : {}) };
   });
-  sameCount(section, ITEM, findings, 'panel findings');
   numbered(findings, 'panel findings');
   const unknown = Object.keys(notes).filter((key) => !findings.some((finding) => String(finding.number) === key));
   if (unknown.length > 0) throw new Error(`A note is kept for panel finding ${unknown.join(', ')}, which the report does not have.`);
@@ -126,26 +137,24 @@ export function panelFindings(report: string, notes: Readonly<Record<number, str
 export function coverageGaps(report: string): CoverageGaps {
   const answer = reportSection(report, 'Answer');
   const ranked = reportSection(report, 'Confirmed gaps, ranked');
-  const top = [...answer.matchAll(/^(\d+)\. \*\*(.+?)\*\*\s*$/gm)].map((m): Finding => {
+  const top = readLines(answer, NAMED_GAP, ITEM, 'gaps the answer names').map((m): Finding => {
     const number = Number(m[1]);
     const body = new RegExp(String.raw`^### ${number}\. .*\n([\s\S]*?)(?=^### |(?![\s\S]))`, 'm').exec(ranked)?.[1];
     const code = body === undefined ? undefined : /^- \*\*Code:\*\*(.*)$/m.exec(body)?.[1];
     if (code === undefined) throw new Error(`The coverage report has no Code line for gap ${number}.`);
     return { number, title: m[2] ?? '', ref: firstRef(code) };
   });
-  const rows = [...ranked.matchAll(/^\| (\d+) \| (.+?) \| (.+?) \|/gm)].map((m): Finding => ({
+  const rows = readLines(ranked, GAP_ROW, ROW, 'rows of smaller gaps').map((m): Finding => ({
     number: Number(m[1]),
     title: firstSentence(m[2] ?? ''),
     ref: firstRef(m[3] ?? ''),
   }));
-  sameCount(answer, ITEM, top, 'gaps the answer names');
-  sameCount(ranked, ROW, rows, 'rows of smaller gaps');
   const gaps = [...top, ...rows];
   numbered(gaps, 'coverage gaps');
   const said = /Each of the (\w+) was confirmed three ways\. (.+)$/m.exec(answer);
   const confirmed = said?.[2];
   if (said === null || confirmed === undefined) throw new Error('The coverage report no longer says how each gap was confirmed ("Each of the nine was confirmed three ways. ...").');
-  if (said[1] !== numberWord(gaps.length)) throw new Error(`The coverage report says each of the ${said[1]} gaps was confirmed, but the site read ${gaps.length}.`);
+  if (said[1] !== numberWord(gaps.length) && said[1] !== String(gaps.length)) throw new Error(`The coverage report says each of the ${said[1]} gaps was confirmed, but the site read ${gaps.length}.`);
   const unverified = boldLeads(reportSection(report, 'Not verified'));
   if (unverified.length === 0) throw new Error('The coverage report lists nothing as not verified.');
   return { gaps, confirmed, unverified };

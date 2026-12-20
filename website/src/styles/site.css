@@ -444,14 +444,16 @@ dd > .block + .quiet { margin-top: 8px; }
 .prompt b { font-weight: 700; color: var(--accent); }
 
 /* The agent switch. With the script, the saved choice is on <html> before
-   the first paint. Without it, the switch on the page works by :has(). */
+   the first paint. Without it, the switch on the page works by :has(), and
+   a choice the head script restored from an earlier visit is left out,
+   since the switch on the page starts at /name. */
 .syn-dollar, .syn-name { display: none; }
-html[data-syn="dollar"] .syn-slash, html[data-syn="name"] .syn-slash,
+html.js[data-syn="dollar"] .syn-slash, html.js[data-syn="name"] .syn-slash,
 html:not(.js) body:has(.syn-in[value="dollar"]:checked) .syn-slash,
 html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-slash { display: none; }
-html[data-syn="dollar"] .syn-dollar,
+html.js[data-syn="dollar"] .syn-dollar,
 html:not(.js) body:has(.syn-in[value="dollar"]:checked) .syn-dollar,
-html[data-syn="name"] .syn-name,
+html.js[data-syn="name"] .syn-name,
 html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inline; }
 
 /* a segmented control made of native radios */
@@ -620,7 +622,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
    by hand, so text zoom or one more job cannot make anything overlap. */
 .fig1 { --fig-w: 132px; --fig-gap: 12px; --fig-no: 40px; }
 .fig1-rows { list-style: none; position: relative; display: grid; row-gap: var(--fig-gap); }
-/* the centre line of the drawing: long dash, short dash */
+/* the center line of the drawing: long dash, short dash */
 .fig1-rows::before {
   content: "";
   position: absolute; top: -8px; bottom: -12px;
@@ -1070,6 +1072,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   /* the stops are drawn by hand (forced-color-adjust: none), so every state
      needs a system color here, the stops a run has passed included */
   .stop input { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+  .stop input:focus-visible { outline-color: CanvasText; }
   .selector:has(input[value="local-only"]:checked) .stop-1 input,
   .selector:has(input[value="leave-open"]:checked) :is(.stop-1, .stop-2) input,
   .selector:has(input[value="full-delivery"]:checked) :is(.stop-1, .stop-2, .stop-3) input { background: CanvasText; }
@@ -1232,8 +1235,9 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   white-space: pre;
   tab-size: 2;
 }
-/* a link alone in a table cell: its hit area grows into the cell's padding */
-.md-table a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+/* a link alone in a table cell: its hit area grows into the cell's padding
+   and no further, so links in neighboring rows don't share any of it */
+.md-table a { display: inline-block; padding-block: 8px; margin-block: -8px; }
 /* the line about a link sits under it, so a long one wraps evenly */
 .rp-next .quiet { display: block; max-width: 44em; }
 /* A recorded table is laid out as rows of named cells until there is room for

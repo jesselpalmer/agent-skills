@@ -1,10 +1,9 @@
 name: Website
 
-# The site at website/ is generated from the repository files listed in
-# website/src/lib/repo/inputs.ts (the skills, tests, README.md, CONTRIBUTING.md, install.py,
-# LICENSE, the brand files and the workflows it quotes), so a change to any of them can change a
-# page. website/tests/unit/inputs.test.ts checks that both lists below name every one. The unit
-# tests run install.py (with the runner's python3) to check the output the site shows.
+# The site at website/ is generated from the repository files and folders listed in
+# website/src/lib/repo/inputs.ts (see that file for what each is), so a change to any of them can
+# change a page. website/tests/unit/inputs.test.ts checks that both lists below name every one.
+# The unit tests run install.py (with the runner's python3) to check the output the site shows.
 on:
   push:
     branches: [main]
@@ -37,7 +36,7 @@ on:
 permissions:
   contents: read
 
-# The weekly link check and a push to main share a ref, so the event keeps them from cancelling
+# The weekly link check and a push to main share a ref, so the event keeps them from canceling
 # each other.
 concurrency:
   group: website-${{ github.event_name }}-${{ github.ref }}

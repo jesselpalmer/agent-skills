@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /**
- * A throwaway copy of the files the site is built from: the repository's skills, tests, README and
- * installer, plus the website's own data, laid out as <root>/ and <root>/website/. Tests edit the
- * copy to show that each consistency check fails when its source changes.
+ * A throwaway copy of the repository files the consistency checks read (skills/, tests/,
+ * README.md, install.py and LICENSE) plus the website's own data, laid out as <root>/ and
+ * <root>/website/. Tests edit the copy to show that each consistency check fails when its source
+ * changes.
  */
 export interface Fixture {
   root: string;

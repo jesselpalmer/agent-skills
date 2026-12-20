@@ -57,23 +57,21 @@ const stops = repo.stoppingPoints.filter((point) => point.stages < full);
 const stopWords = stops.map((point) => ({ point, phrase: stopPhrase(point) }));
 const sayList = [...stopWords.map((s) => s.phrase), repo.greenCi.phrase];
 const allSources = repo.skills.flatMap((skill) => skill.catalog.modifiers.map((modifier) => phraseSource(skill, modifier)));
-const bySource = {
-  skill: allSources.filter((source) => source.tag === 'SKILL.md').length,
-  readme: allSources.filter((source) => source.tag === 'README').length,
-  tests: allSources.filter((source) => source.kind === 'file' && source.tag.startsWith('tests/')).length,
-  described: allSources.filter((source) => source.kind === 'described').length,
-};
-if (bySource.skill + bySource.readme + bySource.tests + bySource.described !== allSources.length) {
-  throw new Error('A phrase in skills.yaml comes from a file other than its skill, the README or tests/, and the Trust page has no words for it.');
-}
+const bySource = { skill: 0, readme: 0, test: 0, described: 0 };
+for (const source of allSources) bySource[source.kind]++;
 const publisherPhrases = publishers.reduce((sum, skill) => sum + skill.catalog.modifiers.length, 0);
-const sourceNote = (skill: Skill, modifier: Skill['catalog']['modifiers'][number]) => {
+const sourceNote = (skill: Skill, modifier: Skill['catalog']['modifiers'][number]): string => {
   const source = phraseSource(skill, modifier);
-  if (source.kind === 'described') return 'A kind of request, not fixed words';
-  const { tag } = source;
-  if (tag === 'SKILL.md') return `From ${skill.name}/SKILL.md`;
-  if (tag === 'README') return 'From the README';
-  return `From ${tag}, a test scenario`;
+  switch (source.kind) {
+    case 'described':
+      return 'A kind of request, not fixed words';
+    case 'skill':
+      return `From ${skill.name}/SKILL.md`;
+    case 'readme':
+      return 'From the README';
+    case 'test':
+      return `From ${source.tag}, a test scenario`;
+  }
 };
 
 // How you keep control.
@@ -222,7 +220,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       </ul>
       {stops.filter((point) => point.say.length > 1 && point.note !== undefined).map((point) => <p class="quiet">{point.note}</p>)}
       <p>Your agent reads these words as part of the request. They are not flags that a program parses, and nothing enforces them. <a href="#control">What does enforce a limit</a></p>
-      <p>The {numberWord(publishers.length)} also take other limits, such as an item count or a time limit. This site lists {allSources.length} phrases across the {repo.skills.length} skills, each with the file its wording is quoted from: {bySource.skill} from the skill’s own <code>SKILL.md</code>, {bySource.readme} from the README and {bySource.tests} from the test scenario files in <code>tests/</code>. The other {numberWord(bySource.described)} {bySource.described === 1 ? 'is a kind of request' : 'are kinds of request'} that this site describes in its own words.</p>
+      <p>The {numberWord(publishers.length)} also take other limits, such as an item count or a time limit. This site lists {allSources.length} phrases across the {repo.skills.length} skills, each with the file its wording is quoted from: {bySource.skill} from the skill’s own <code>SKILL.md</code>, {bySource.readme} from the README and {bySource.test} from the test scenario files in <code>tests/</code>. The other {numberWord(bySource.described)} {bySource.described === 1 ? 'is a kind of request' : 'are kinds of request'} that this site describes in its own words.</p>
       <Disclosure id="phrases">
         <Fragment slot="summary"><span class="label">List</span> See the {publisherPhrases} phrases for these {numberWord(publishers.length)} skills, and where each is written down</Fragment>
         <div class="pubs">

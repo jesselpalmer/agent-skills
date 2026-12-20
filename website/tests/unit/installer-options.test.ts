@@ -39,6 +39,23 @@ describe("the installer's options", () => {
     expect(installerOptions('parser.add_argument("--w", help="100%% local.", metavar="W")\n')).toEqual([{ flag: '--w', metavar: 'W', help: '100% local.' }]);
   });
 
+  test('read \" and \\ in help text, and refuse any other escape, which only Python could read', () => {
+    expect(installerOptions('parser.add_argument("--q", help="Say \\"hi\\" or \\\\.")\n')).toEqual([{ flag: '--q', metavar: null, help: 'Say "hi" or \\.' }]);
+    expect(() => installerOptions('parser.add_argument("--n", help="Two\\nlines.")\n')).toThrow(/could not read the help text of --n \(help="Two\\nlines\."\)\. Keep it a plain string/);
+  });
+
+  test('end a call at its line even with a comment after it, so the next call is read on its own', () => {
+    const source = ['parser.add_argument("--a", help="First.")  # the first', 'parser.add_argument("--b", help="Second.")', ''].join('\n');
+    expect(installerOptions(source)).toEqual([
+      { flag: '--a', metavar: null, help: 'First.' },
+      { flag: '--b', metavar: null, help: 'Second.' },
+    ]);
+  });
+
+  test('refuse an option with no help text, since the site shows it beside the flag', () => {
+    expect(() => installerOptions('parser.add_argument("--s", action="store_true")\n')).toThrow(/--s has no help text/);
+  });
+
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {
     expect(() => installerOptions('parser.add_argument("-q", help="Quiet.")\n')).toThrow(/-q has no long flag/);
   });

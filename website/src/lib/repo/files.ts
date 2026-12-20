@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { REPOSITORY_INPUTS } from './inputs.ts';
 
 /**
  * The repository the site describes. Astro, Vitest and Playwright all run from website/, so the
@@ -18,22 +19,36 @@ export function repoRoot(): string {
   return root;
 }
 
+/**
+ * A path in the repository the site may read: one in website/ or in an input that inputs.ts
+ * lists. Any other path throws, because a change to it would not build the site again: add it to
+ * inputs.ts first. Every reader below goes through this.
+ */
+function builtFrom(root: string, relative: string): string {
+  const normal = path.posix.normalize(relative.split(path.sep).join('/')).replace(/\/$/, '');
+  const inside = (folder: string) => normal === folder || normal.startsWith(`${folder}/`);
+  if (!inside('website') && !REPOSITORY_INPUTS.some(inside)) {
+    throw new Error(`${relative} is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again. Add it to inputs.ts if the site needs it.`);
+  }
+  return path.join(root, relative);
+}
+
 export function readText(root: string, relative: string): string {
-  return readFileSync(path.join(root, relative), 'utf8');
+  return readFileSync(builtFrom(root, relative), 'utf8');
 }
 
 /** A file's bytes, unchanged, for files the site serves as they are. */
 export function readBytes(root: string, relative: string): Buffer {
-  return readFileSync(path.join(root, relative));
+  return readFileSync(builtFrom(root, relative));
 }
 
 export function exists(root: string, relative: string): boolean {
-  return existsSync(path.join(root, relative));
+  return existsSync(builtFrom(root, relative));
 }
 
 /** Folder names directly inside a folder, sorted. */
 export function listFolders(root: string, relative: string): string[] {
-  return readdirSync(path.join(root, relative), { withFileTypes: true })
+  return readdirSync(builtFrom(root, relative), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
@@ -54,7 +69,7 @@ export function isLeftover(name: string): boolean {
  * the whole skill folder, so what such a link holds depends on the machine.
  */
 export function listFiles(root: string, relative: string): string[] {
-  const base = path.join(root, relative);
+  const base = builtFrom(root, relative);
   const found: string[] = [];
   const walk = (folder: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
