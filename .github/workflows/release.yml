@@ -25,6 +25,7 @@ jobs:
     # Only main publishes, even when the workflow is started by hand.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -103,7 +104,10 @@ jobs:
 
           # skills-latest is a rolling tag, so it is force-moved on purpose.
           git tag -f "$TAG"
-          git push -f origin "refs/tags/$TAG"
+          if ! git push -f origin "refs/tags/$TAG"; then
+            echo "::error::The ZIPs are updated, but the tag still names the old commit. Re-run this workflow."
+            exit 1
+          fi
 
           readme="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}#claude-apps-and-cloud-sessions"
           notes="One ZIP per skill, built from ${GITHUB_SHA::7}. Upload a skill together with the skills it needs, as listed under **Also installs** in the [README]($readme), and upload them all again after an update."

@@ -71,13 +71,13 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load the skills on your claude.ai account, not the folders on your computer. To use these skills there, upload each one with the skills it needs, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
 
-1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/agent-skills/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. Whenever `skills/` changes on `main`, a workflow rebuilds every ZIP from that one commit, so ZIPs you download together match.
+1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/agent-skills/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. Whenever `skills/` changes on `main`, a workflow rebuilds every ZIP from that one commit. The release notes name the commit.
 
    To zip a checkout yourself instead, run the loop below from the `agent-skills` checkout, replacing `deliver panel prune` with the skills you chose. The folder name must match the skill's name. Some Linux systems need the `zip` package installed first.
 
    ```sh
    cd skills
-   for s in deliver panel prune; do rm -f ~/"$s".zip; zip -r ~/"$s".zip "$s" -x '*.DS_Store' '*/__pycache__/*' '*.pyc'; done
+   for s in deliver panel prune; do rm -f ~/"$s".zip; zip -r ~/"$s".zip "$s" -x '*.DS_Store' '*/__pycache__/*' '*.pyc' '*/.git/*'; done
    ```
 
 2. On claude.ai, click **Plugins** in the sidebar, then **Add** > **Upload plugin**, and upload one ZIP. Repeat for each ZIP, then check that each skill is turned on in [your skills list](https://claude.ai/customize/skills/yours). If your sidebar still shows **Customize**, go to **Customize** > **Skills**, click **+**, then **Create skill** > **Upload a skill**.
