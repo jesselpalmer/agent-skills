@@ -76,17 +76,17 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 ### Install with the skills CLI
 
-If you have Node.js 22.20 or later and use the [skills CLI](https://github.com/vercel-labs/skills), you can install without cloning:
+If you have Node.js (22.20 or later for skills 1.11.0) and use the [skills CLI](https://github.com/vercel-labs/skills), you can install without cloning:
 
 ```sh
 npx skills add jesselpalmer/codepail -g --skill '*'
 ```
 
-By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. Leave out `-g` to install into the current project instead. Update the copies with `npx skills update -g`, because they don't change when this repository does.
+By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
 
 The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
 
-Use one install method per skills folder, and in Claude Code, don't combine either one with [the plugin](#install-as-a-claude-code-plugin). The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its entries into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, remove the skills with `npx skills remove -g` first. The skills CLI sends anonymous usage data unless you set `DISABLE_TELEMETRY=1`.
+Use one install method per skills folder, and in Claude Code, don't combine either one with [the plugin](#install-as-a-claude-code-plugin). The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its entries into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, first remove the skills by name with `npx skills remove -g`, as above. The skills CLI sends anonymous usage data; to turn that off, put `DISABLE_TELEMETRY=1` before `npx`.
 
 ### Install as a Claude Code plugin
 
@@ -103,13 +103,13 @@ Use either the plugin or skills in `~/.claude/skills`, not both. With both, Clau
 
 ### Uninstall
 
-The installer only adds links, and the skills folders it had to create, so removing the links uninstalls the skills, and your checkout stays as it is. Preview the links first with `python3 install.py --dry-run`, adding any `--agent` or `--into` options you installed with. It prints `Already linked` for each link in place. Then, from the checkout, remove only the links that point into it:
+The installer only adds links, and the skills folders it had to create, so removing the links uninstalls the skills, and your checkout stays as it is. From the checkout's top folder, this command removes only the links that point into it. Run it first without `-delete` to preview what it will remove:
 
 ```sh
-find ~/.agents/skills ~/.claude/skills ~/.gemini/config/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete
+find -H ~/.agents/skills ~/.claude/skills ~/.gemini/config/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete
 ```
 
-Add any folder you passed with `--into` to the list. `find` reports folders that don't exist, which is harmless. Links to other checkouts and folders you added yourself stay in place. If a skills folder is itself a link to this checkout's `skills` folder, remove that link instead, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Empty skills folders the installer created are harmless; remove them if you like. Then delete the checkout if you no longer want it. For skills installed with the skills CLI, use `npx skills remove -g` as described above.
+Add any folder you passed with `--into` to the list. `find` reports folders that don't exist, which is harmless. Links to other checkouts and folders you added yourself stay in place. If a skills folder is itself a link to this checkout's `skills` folder, remove that link instead, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Empty skills folders the installer created are harmless; remove them if you like. Then delete the checkout if you no longer want it. For skills installed with the skills CLI, remove them by name with `npx skills remove -g`, as described above.
 
 ### Claude apps and cloud sessions
 
@@ -164,7 +164,7 @@ Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/
 
 Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, can stop for approval at the Git commands a skill runs, even in read-only skills like `prune`. Claude Code runs plain read-only Git commands in your working folders without asking, but asks about other forms, such as a `cd` into another folder before Git. To skip the prompts, allow each read-only form you see in that agent's permission settings, such as `git --no-optional-locks status`. Avoid a rule that allows all of `git`, which would also allow deleting branches. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
 
-The `codepail` plugin was checked separately on 2026-12-20: Claude Code 2.1.336, loading it with `--plugin-dir`, listed all 17 skills as `codepail:<skill>` and ran `/codepail:prune` headless, which returned the read-only inventory.
+The `codepail` plugin was checked separately on 2026-12-20: Claude Code 2.1.336, loading it with `--plugin-dir`, listed all 17 skills as `codepail:<skill>` and ran `/codepail:prune` headless, which returned the read-only inventory. Installing and removing it from the marketplace was checked the same day with Claude Code 2.1.353 and Codex CLI 0.179.0, without running a skill.
 
 To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/codepail/issues).
 
@@ -278,7 +278,7 @@ uv run ruff format .
 
 CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15. Commit `uv.lock` whenever you change `pyproject.toml`. To have `git blame` skip formatting-only commits, run `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
-`.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version or a skills folder, that the icon matches the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. The logo, icons, colors and type are in [`brand/`](brand/README.md).
+`.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. The logo, icons, colors and type are in [`brand/`](brand/README.md).
 
 Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, skills and test cases resolve. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
