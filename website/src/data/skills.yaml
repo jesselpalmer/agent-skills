@@ -1546,7 +1546,7 @@ skills:
     - skill: panel
       basis: prerequisite
   release:
-    reviewed: '6c72184683a2'
+    reviewed: '2cada85b7ab7'
     job: ship
     line: 'Plan a release, draft notes, publish what you authorize.'
     reach: asks
