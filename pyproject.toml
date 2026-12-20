@@ -1,7 +1,7 @@
 [project]
-name = "agent-skills"
+name = "codepail"
 version = "0.0.0"
-description = "Agent skills for Claude Code, Codex, Gemini CLI and other coding agents."
+description = "Codepail: a toolbox of agent skills for software engineers, usable in Claude Code, Codex, Gemini CLI and other coding agents."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"

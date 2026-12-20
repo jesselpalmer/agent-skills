@@ -1,0 +1,14 @@
+{
+  "name": "codepail",
+  "owner": {
+    "name": "Jesse Palmer",
+    "url": "https://github.com/jesselpalmer"
+  },
+  "description": "Codepail, a toolbox of agent skills for software engineers.",
+  "plugins": [
+    {
+      "name": "codepail",
+      "source": "./"
+    }
+  ]
+}
