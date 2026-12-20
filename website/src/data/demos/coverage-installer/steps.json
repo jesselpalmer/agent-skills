@@ -1,0 +1,489 @@
+[
+  {
+    "n": 1,
+    "summary": "Read tool: `/home/claude/codepail/skills/coverage/SKILL.md` (whole file). Established the instructions: audits are read-only, checks run in a disposable copy, and steps 1 to 4 under \"Find failures the suite would miss\" apply."
+  },
+  {
+    "n": 2,
+    "summary": "HEAD is `73644a036d93d6b925a093911a7bc59787d0fe13`. The listing shows `.git` last changed at 08:31 and existing `__pycache__` folders from 08:34.",
+    "command": "git -C /home/claude/codepail rev-parse HEAD; echo \"exit=$?\"; ls -la /home/claude/codepail; ls -la /home/claude/work/demo-runs/ 2>&1 | head -50"
+  },
+  {
+    "n": 3,
+    "summary": "I am root. `main` equals `origin/main`, there are no local changes, and only `__pycache__/` and `tests/__pycache__/` are ignored.",
+    "command": "whoami; id -u; git --no-optional-locks -C /home/claude/codepail status --short --branch --ignored; echo \"status-exit=$?\"; git --no-optional-locks -C /home/claude/codepail log --oneline -n 12; echo; git --no-optional-locks -C /home/claude/codepail branch -a -vv; echo; git --no-optional-locks -C /home/claude/codepail remote -v"
+  },
+  {
+    "n": 4,
+    "summary": "Read tool: `/home/claude/codepail/install.py` (whole file, 413 lines). Established what the installer does and which comments document past regressions."
+  },
+  {
+    "n": 5,
+    "summary": "Tracked files outside `skills/` are the installer, three test modules, scenario documents, README, `pyproject.toml`, `uv.lock` and two workflows. No coverage settings file is tracked.",
+    "command": "cd /home/claude/codepail && git --no-optional-locks ls-files | grep -v '^skills/' ; echo ---; git --no-optional-locks ls-files | grep -c '^skills/'; echo ---; wc -l install.py tests/*.py tests/*/* 2>/dev/null; echo ---; ls -la tests tests/* .github .github/*; echo ---; cat .gitignore; echo ---; cat .git-blame-ignore-revs"
+  },
+  {
+    "n": 6,
+    "summary": "Read tool: `/home/claude/codepail/pyproject.toml`. No coverage settings or coverage dependency. The `test` group holds only PyYAML."
+  },
+  {
+    "n": 7,
+    "summary": "Read tool: `/home/claude/codepail/.github/workflows/ci.yml` and `/home/claude/codepail/.github/workflows/release.yml`. CI runs `python -m unittest discover -s tests -v` on Ubuntu and macOS with Python 3.9 and 3.15 and `REQUIRE_PYYAML=1`. The release workflow does not run the installer."
+  },
+  {
+    "n": 8,
+    "summary": "Located the README's test command (line 223) and the installer's documented behaviour (lines 41 to 64).",
+    "command": "cd /home/claude/codepail && grep -n -i -E 'unittest|pytest|coverage|install\\.py|uv run|uv sync|--dry-run|--into|--agent|--no-detect|ruff|test' README.md | cut -c1-260"
+  },
+  {
+    "n": 9,
+    "summary": "Read tool: `/home/claude/codepail/README.md`, lines 36 to 105 and 193 to 242. Established the installer's stated contract (lines 60, 62, 64) and the test instructions."
+  },
+  {
+    "n": 10,
+    "summary": "Read tool: `/home/claude/codepail/tests/test_install.py` (whole file, in three parts). Established what each installer test sets up and asserts."
+  },
+  {
+    "n": 11,
+    "summary": "Read tool: `/home/claude/codepail/tests/test_skills.py` and `/home/claude/codepail/tests/test_prune.py`. Neither imports nor runs `install.py`. `test_prune.py` runs `git` and `skills/prune/scripts/delete_local.py` in temporary repositories."
+  },
+  {
+    "n": 12,
+    "summary": "The helper that `test_prune.py` executes is 77 lines and only starts `git`. ~~~~sh cd /home/claude/codepail && grep -n -i 'install' tests/test_skills.py tests/test_prune.py; echo \"grep-exit=$?\"; ls -la /home/claude/codepail/__pycache__; ls -la ~/.ccr/ 2>/dev/null | head; echo; env | grep -i -E '^(HOME|TMPDIR|PYTHON|UV_|PIP_|HTTPS?_PROXY|NO_PROXY|REQUIRE_PYYAML|GIT_|SSL_CERT|REQUESTS_CA)' | sed -E 's#(://)[^@/]*@#\\1<redacted>@#'; echo; which python3 uv git; python3 --version; uv --version; git --version ~~~~ Confirmed the other two test modules do not reference the installer. Python 3.13.18, uv 0.11.32, git 2.43.0. `git` on `PATH` is a wrapper supplied by the harness.",
+    "command": "cd /home/claude/codepail && wc -l skills/prune/scripts/delete_local.py && grep -n -E '^(import|from) |subprocess|os\\.(system|remove|unlink|rmdir|environ)|shutil|open\\(|urllib|socket|http|requests' skills/prune/scripts/delete_local.py"
+  },
+  {
+    "n": 13,
+    "summary": "Read tool: `/home/claude/codepail/skills/prune/scripts/delete_local.py`. Inspected before execution: it deletes a branch in the current repository through `git`, with no network or home-folder access."
+  },
+  {
+    "n": 14,
+    "summary": "`/tmp/coverage-demo` did not exist. A private mount namespace is available. Four CPUs.",
+    "command": "ls -la /tmp/coverage-demo 2>&1 | head -20; echo \"---\"; du -sh /home/claude/codepail/.git /home/claude/codepail/skills /home/claude/codepail/tests 2>/dev/null; echo \"---\"; which unshare bwrap proot chroot 2>&1; echo \"---\"; unshare -m true; echo \"unshare-exit=$?\"; echo \"---\"; df -h /tmp | tail -1; nproc"
+  },
+  {
+    "n": 15,
+    "summary": "Inside the namespace `/root` is empty and the checkout is read-only: the probe failed with `Read-only file system` and no file exists afterwards. A mistake of mine: the `touch` followed a `;`, not `&&`, so it would also have run if a mount had failed. It wrote nothing.",
+    "command": "mkdir -p /tmp/coverage-demo/home /tmp/coverage-demo/tmp /tmp/coverage-demo/fake-root /tmp/coverage-demo/bin && unshare -m sh -c 'mount --bind /tmp/coverage-demo/fake-root /root && mount --bind /home/claude /home/claude && mount -o remount,bind,ro /home/claude && echo \"inside: root-home entries=$(ls -A /root | wc -l)\"; touch /home/claude/codepail/.write-probe 2>&1; echo \"write-probe-exit=$?\"; /usr/bin/git --version; /usr/local/bin/python3 -c \"import pwd,os;print(pwd.getpwuid(os.getuid()).pw_dir)\"'; echo \"outside: root-home entries=$(ls -A /root | wc -l)\"; ls /home/claude/codepail/.write-probe 2>&1"
+  },
+  {
+    "n": 16,
+    "summary": "Write tool: `/tmp/coverage-demo/bin/sandbox.sh` (appendix). A wrapper that runs a command as root in that namespace with a clean environment and stops if a mount fails."
+  },
+  {
+    "n": 17,
+    "summary": "Made the disposable copy and removed its bytecode caches. It is identical to the checkout, clean, and at the same commit.",
+    "command": "chmod +x /tmp/coverage-demo/bin/sandbox.sh && cp -R /home/claude/codepail /tmp/coverage-demo/copy && find /tmp/coverage-demo/copy -name __pycache__ -type d -prune -exec rm -rf {} + && diff -r --exclude=__pycache__ /home/claude/codepail /tmp/coverage-demo/copy; echo \"diff-exit=$?\"; git --no-optional-locks -C /tmp/coverage-demo/copy status --short --ignored; echo \"copy-status-exit=$?\"; git -C /tmp/coverage-demo/copy rev-parse HEAD; sha256sum /home/claude/codepail/install.py /tmp/coverage-demo/copy/install.py"
+  },
+  {
+    "n": 18,
+    "summary": "Baseline as root: 82 tests, OK, 6 skipped (2 need a case-insensitive disk, 2 skip for root, 2 in `test_prune.py` skip with `Git lacks configured hooks`), 8.2 seconds. Nothing was left in the sandbox home folders.",
+    "command": "cd /tmp/coverage-demo && ( time /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo/copy python3 -m unittest discover -s tests -v ) > /tmp/coverage-demo/baseline.log 2>&1; echo \"exit=$?\"; tail -n 12 /tmp/coverage-demo/baseline.log; echo \"--- non-ok lines:\"; grep -n -E ' \\.\\.\\. ' /tmp/coverage-demo/baseline.log | grep -v -E '\\.\\.\\. ok$' ; echo \"--- counts:\"; grep -c -E '\\.\\.\\. ok$' /tmp/coverage-demo/baseline.log; grep -c -E '\\.\\.\\. skipped' /tmp/coverage-demo/baseline.log; echo \"--- leftovers:\"; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root /tmp/coverage-demo/tmp | head"
+  },
+  {
+    "n": 19,
+    "summary": "The PyYAML check ran in the baseline. No coverage tool is installed. A `nobody` user and `setpriv` are available for an unprivileged run.",
+    "command": "grep -n 'test_frontmatter_matches_a_yaml_parser' /tmp/coverage-demo/baseline.log; python3 -c \"import yaml; print('yaml', yaml.__version__, yaml.__file__)\"; python3 -c \"import coverage; print('coverage', coverage.__version__, coverage.__file__)\"; echo \"coverage-import-exit=$?\"; python3 -m pip --version 2>&1 | head -2; which coverage coverage3 pytest 2>&1; uname -r; id nobody; which setpriv runuser su 2>&1"
+  },
+  {
+    "n": 20,
+    "summary": "Attempt 1 of 2 to obtain a coverage tool succeeded: coverage.py 7.18.0 in a throwaway environment outside the checkout.",
+    "command": "cd /tmp/coverage-demo && export UV_CACHE_DIR=/tmp/coverage-demo/uv-cache && uv venv --python /usr/local/bin/python3 /tmp/coverage-demo/venv 2>&1 | tail -5; echo \"venv-exit=$?\"; uv pip install --python /tmp/coverage-demo/venv/bin/python coverage 2>&1 | tail -15; echo \"install-exit=${PIPESTATUS[0]}\"; /tmp/coverage-demo/venv/bin/python -c \"import coverage; print('coverage', coverage.__version__)\"; echo \"import-exit=$?\""
+  },
+  {
+    "n": 21,
+    "summary": "Both interpreters are `/usr/local/bin/python3.13`. Inside the sandbox PyYAML 6.0.1 comes from `/usr/lib/python3/dist-packages`. The throwaway environment lacks PyYAML and ships coverage's `a1_coverage.pth`.",
+    "command": "readlink -f /usr/local/bin/python3; readlink -f /tmp/coverage-demo/venv/bin/python; /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo python3 -c \"import yaml, sys; print('yaml in sandbox:', yaml.__version__, yaml.__file__); print(sys.prefix)\"; /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo /tmp/coverage-demo/venv/bin/python -c \"import coverage, sys; print('coverage in sandbox:', coverage.__version__, coverage.__file__)\"; /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo /tmp/coverage-demo/venv/bin/python -c \"import yaml\" 2>&1 | tail -1; ls /tmp/coverage-demo/venv/lib/python3.13/site-packages/"
+  },
+  {
+    "n": 22,
+    "summary": "Setting `COVERAGE_PROCESS_START` starts measurement in every Python process of that environment, so the installer subprocesses the tests start can be measured.",
+    "command": "cat /tmp/coverage-demo/venv/lib/python3.13/site-packages/a1_coverage.pth; echo; echo ---; grep -n -A28 '^def process_startup' /tmp/coverage-demo/venv/lib/python3.13/site-packages/coverage/control.py | head -80"
+  },
+  {
+    "n": 23,
+    "summary": "Write tool: `/tmp/coverage-demo/coveragerc` (appendix). Line and branch measurement of `install.py` only, with the copies under each test's temporary home mapped back onto one file."
+  },
+  {
+    "n": 24,
+    "summary": "Added the project's optional test dependency so the measured run selects the same tests. I typed the version before seeing the lock file's output. It matched the pin, 6.0.3.",
+    "command": "grep -n -A2 '^name = \"pyyaml\"' /home/claude/codepail/uv.lock | head -5; cd /tmp/coverage-demo && UV_CACHE_DIR=/tmp/coverage-demo/uv-cache uv pip install --python /tmp/coverage-demo/venv/bin/python 'pyyaml==6.0.3' 2>&1 | tail -4; echo \"install-exit=${PIPESTATUS[0]}\""
+  },
+  {
+    "n": 25,
+    "summary": "The measured run matches the baseline: 82 tests, OK, 6 skipped. Dead end: `ls` without `-A` counted 0 data files because their names start with a dot.",
+    "command": "mkdir -p /tmp/coverage-demo/covdata && cd /tmp/coverage-demo && /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo/copy env COVERAGE_PROCESS_START=/tmp/coverage-demo/coveragerc /tmp/coverage-demo/venv/bin/python -m unittest discover -s tests -v > /tmp/coverage-demo/cov-root.log 2>&1; echo \"exit=$?\"; tail -n 4 /tmp/coverage-demo/cov-root.log; grep -E ' \\.\\.\\. ' /tmp/coverage-demo/cov-root.log | grep -v -E '\\.\\.\\. ok$'; ls /tmp/coverage-demo/covdata | wc -l; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root /tmp/coverage-demo/tmp"
+  },
+  {
+    "n": 26,
+    "summary": "166 data files combined. `install.py`: 229 statements, 0 missed, 100 branches, 0 partial, 100%.",
+    "command": "ls -A /tmp/coverage-demo/covdata | wc -l; ls -A /tmp/coverage-demo/covdata | head -3; cd /tmp/coverage-demo && cp -R covdata covdata-root-raw && /tmp/coverage-demo/venv/bin/python -m coverage combine --rcfile=/tmp/coverage-demo/coveragerc 2>&1 | tail -3; ls -A /tmp/coverage-demo/covdata; /tmp/coverage-demo/venv/bin/python -m coverage report --rcfile=/tmp/coverage-demo/coveragerc 2>&1"
+  },
+  {
+    "n": 27,
+    "summary": "Write tool: `/tmp/coverage-demo/bin/sandbox-user.sh` (appendix). The same wrapper, but the command runs as `nobody`."
+  },
+  {
+    "n": 28,
+    "summary": "Baseline as an unprivileged user: 82 tests, OK, 4 skipped. The two permission tests that skip for root ran and passed.",
+    "command": "chmod +x /tmp/coverage-demo/bin/sandbox-user.sh && chmod 1777 /tmp/coverage-demo/tmp && /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo sh -c 'id; python3 -c \"import os,pwd; print(pwd.getpwuid(os.getuid()).pw_dir)\"; touch /tmp/coverage-demo/copy/probe 2>&1; ls -A /root | wc -l' ; cd /tmp/coverage-demo && ( time /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo/copy python3 -m unittest discover -s tests -v ) > /tmp/coverage-demo/baseline-user.log 2>&1; echo \"exit=$?\"; tail -n 8 /tmp/coverage-demo/baseline-user.log; grep -E ' \\.\\.\\. ' /tmp/coverage-demo/baseline-user.log | grep -v -E '\\.\\.\\. ok$'; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root /tmp/coverage-demo/tmp; ls /tmp/coverage-demo/copy/probe 2>&1"
+  },
+  {
+    "n": 29,
+    "summary": "Dead end: a case-insensitive tmpfs cannot be mounted here (`wrong fs type, bad option`).",
+    "command": "mkdir -p /tmp/coverage-demo/ci && which chattr lsattr; unshare -m /bin/sh -c 'set -eu; mount -t tmpfs -o casefold tmpfs /tmp/coverage-demo/ci; mkdir /tmp/coverage-demo/ci/t; chattr +F /tmp/coverage-demo/ci/t; lsattr -d /tmp/coverage-demo/ci/t; mkdir /tmp/coverage-demo/ci/t/Abc; ls -d /tmp/coverage-demo/ci/t/ABC && echo CASE-INSENSITIVE; mkdir /tmp/coverage-demo/ci/t/Abc/sub; touch /tmp/coverage-demo/ci/t/Abc/sub/File; ls /tmp/coverage-demo/ci/t/abc/SUB/file && echo INHERITED; ln -s /tmp/coverage-demo/ci/t/Abc /tmp/coverage-demo/ci/t/link && ls /tmp/coverage-demo/ci/t/LINK/ && echo SYMLINKS-OK'; echo \"probe-exit=$?\"; ls -A /tmp/coverage-demo/ci"
+  },
+  {
+    "n": 30,
+    "summary": "The kernel is built without `CONFIG_UNICODE`, so the two tests that need a case-insensitive disk cannot run here. I stopped trying.",
+    "command": "grep -c . /proc/filesystems; grep -E 'ext4|vfat|exfat|hfs|apfs|ntfs|tmpfs' /proc/filesystems; ls /dev/loop* 2>&1 | head -3; ls /sys/fs/ext4/features/ 2>/dev/null | tr '\\n' ' '; echo; zcat /proc/config.gz 2>/dev/null | grep -E 'CONFIG_UNICODE|CONFIG_TMPFS' | head"
+  },
+  {
+    "n": 31,
+    "summary": "`install.py` is plain ASCII (no lines printed; the echoed status is `head`'s, not `grep`'s). No test runs `--help`. `tests/test_install.py` alone as an unprivileged user: 63 tests, OK, 2 skipped, 7.0 seconds.",
+    "command": "cd /tmp/coverage-demo && LC_ALL=C grep -n -P '[^\\x00-\\x7F]' copy/install.py | head -5; echo \"non-ascii-grep-exit=$?\"; grep -n -i -E 'help|usage' copy/tests/test_install.py | head -20; ( time /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo/copy python3 -m unittest discover -s tests -p 'test_install.py' ) 2>&1 | tail -8"
+  },
+  {
+    "n": 32,
+    "summary": "Write tool: `/tmp/coverage-demo/bin/mutate.py` (appendix shows its final form). Generates single-change variants of `install.py` and runs the installer tests against each, as `nobody` in the sandbox, in four worker copies."
+  },
+  {
+    "n": 33,
+    "summary": "637 variants generated.",
+    "command": "cd /tmp/coverage-demo && python3 -B bin/mutate.py list > mutation-list.txt 2>&1; echo \"exit=$?\"; tail -1 mutation-list.txt; awk '{print $3}' mutation-list.txt | sort | uniq -c | sort -rn; echo; sed -n '1,40p' mutation-list.txt | cut -c1-200"
+  },
+  {
+    "n": 34,
+    "summary": "Reviewed a sample before running anything. The variants that change the home-folder lookup (`install.py:132-137`) can at worst point at `/nonexistent` for `nobody`, which that user cannot write to.",
+    "command": "cd /tmp/coverage-demo && grep -v -E '^g0(0[3-9]|1[0-9]) ' mutation-list.txt | sed -n '95,330p' | cut -c1-230"
+  },
+  {
+    "n": 35,
+    "summary": "Edit tool: `/tmp/coverage-demo/bin/mutate.py`, so a worker stops the whole run if the unchanged copy fails. Write tool: `/tmp/coverage-demo/manual.json` (appendix), nine hand-written variants."
+  },
+  {
+    "n": 36,
+    "summary": "Started in the background: Ran all 646 variants against `tests/test_install.py` with fail-fast. Finished in 696 seconds (entries 38 to 42).",
+    "command": "cd /tmp/coverage-demo && python3 -B bin/mutate.py list --manual manual.json | tail -12 | cut -c1-220 && python3 -B bin/mutate.py run --manual manual.json > /tmp/coverage-demo/mutation-run.log 2>&1; echo \"driver-exit=$?\" >> /tmp/coverage-demo/mutation-run.log"
+  },
+  {
+    "n": 37,
+    "summary": "The coverage figure includes the test process (1 data file) and 156 installer subprocesses (153 + 2 + 1 by copy location).",
+    "command": "cd /tmp/coverage-demo && /tmp/coverage-demo/venv/bin/python - <<'EOF'\nimport collections, glob, re\nfrom coverage import CoverageData\nkinds = collections.Counter()\nfor name in glob.glob(\"/tmp/coverage-demo/covdata-root-raw/.coverage.*\"):\n    data = CoverageData(basename=name)\n    data.read()\n    for measured in data.measured_files():\n        kinds[re.sub(r\"/tmp[A-Za-z0-9_]+/\", \"/<temp home>/\", measured)] += 1\nfor path, count in sorted(kinds.items()):\n    print(count, path)\nprint(\"data files:\", len(glob.glob(\"/tmp/coverage-demo/covdata-root-raw/.coverage.*\")))\nEOF"
+  },
+  {
+    "n": 38,
+    "summary": "Progress: 342 done, 324 caught, 18 passed.",
+    "command": "sleep 240; cd /tmp/coverage-demo && cat mutation-run.log | cut -c1-200 | tail -5; wc -l < mutation/results.jsonl; python3 -B - <<'EOF'\nimport json, collections\nrows = [json.loads(l) for l in open(\"/tmp/coverage-demo/mutation/results.jsonl\")]\nprint(collections.Counter(r[\"status\"] for r in rows))\nprint(\"polluted:\", sum(r[\"polluted\"] for r in rows))\nprint(\"avg seconds:\", round(sum(r[\"seconds\"] for r in rows)/len(rows), 1))\nEOF"
+  },
+  {
+    "n": 39,
+    "summary": "Progress: 499 done.",
+    "command": "sleep 200; cd /tmp/coverage-demo && cat mutation-run.log | cut -c1-300 | tail -5; wc -l < mutation/results.jsonl"
+  },
+  {
+    "n": 40,
+    "summary": "Progress: 578 done.",
+    "command": "sleep 150; cd /tmp/coverage-demo && cat mutation-run.log | cut -c1-300 | tail -5; wc -l < mutation/results.jsonl"
+  },
+  {
+    "n": 41,
+    "summary": "Finished: `Ran 646 variants in 696s`.",
+    "command": "sleep 170; cd /tmp/coverage-demo && cat mutation-run.log | cut -c1-300 | tail -5; wc -l < mutation/results.jsonl"
+  },
+  {
+    "n": 42,
+    "summary": "646 variants: 577 failed a test, 69 passed, none timed out, none wrote into a worker copy. Listed the 69.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nimport json, collections\nrows = [json.loads(l) for l in open(\"/tmp/coverage-demo/mutation/results.jsonl\")]\nprint(len(rows), collections.Counter(r[\"status\"] for r in rows))\nprint(\"polluted:\", [r[\"id\"] for r in rows if r[\"polluted\"]])\nprint(\"timeouts:\", [r[\"id\"] for r in rows if r[\"status\"] == \"timeout\"])\nby = collections.Counter((r[\"op\"], r[\"status\"]) for r in rows)\nfor (op, status), n in sorted(by.items()):\n    print(f\"  {op:18} {status:9} {n}\")\nprint()\nrows.sort(key=lambda r: (r[\"line\"], r[\"id\"]))\nfor r in rows:\n    if r[\"status\"] == \"survived\":\n        print(f'{r[\"id\"]} L{r[\"line\"]} {r[\"op\"]}: {r[\"old\"][:110]!r} -> {r[\"new\"][:110]!r} | {r[\"note\"][:80]}')\nEOF"
+  },
+  {
+    "n": 43,
+    "summary": "Let the runner write to a second results folder and listed the 577 caught variants, to rerun them.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nimport re\nfrom pathlib import Path\npath = Path(\"/tmp/coverage-demo/bin/mutate.py\")\ntext = path.read_text()\nold_out = 'OUT = BASE / \"mutation\"\\nWORKERS = BASE / \"workers\"\\n'\nnew_out = 'OUT = Path(os.environ.get(\"MUTATE_OUT\", BASE / \"mutation\"))\\nWORKERS = Path(os.environ.get(\"MUTATE_WORKERS\", BASE / \"workers\"))\\n'\nassert text.count(old_out) == 1\npath.write_text(text.replace(old_out, new_out))\nEOF\npython3 -B - <<'EOF' > /tmp/coverage-demo/killed-ids.txt\nimport json\nrows = [json.loads(l) for l in open(\"/tmp/coverage-demo/mutation/results.jsonl\")]\nprint(\" \".join(r[\"id\"] for r in rows if r[\"status\"] == \"killed\"))\nEOF\nwc -w < /tmp/coverage-demo/killed-ids.txt; grep -n 'MUTATE_' /tmp/coverage-demo/bin/mutate.py"
+  },
+  {
+    "n": 44,
+    "summary": "Started in the background: Second run of the 577 caught variants, to check the result is stable. Finished in 282 seconds (entry 52).",
+    "command": "cd /tmp/coverage-demo && MUTATE_OUT=/tmp/coverage-demo/mutation-rerun MUTATE_WORKERS=/tmp/coverage-demo/workers-rerun python3 -B bin/mutate.py run --manual manual.json $(cat /tmp/coverage-demo/killed-ids.txt) > /tmp/coverage-demo/mutation-rerun.log 2>&1; echo \"driver-exit=$?\" >> /tmp/coverage-demo/mutation-rerun.log"
+  },
+  {
+    "n": 45,
+    "summary": "Write tool: `/tmp/coverage-demo/bin/demo.sh` (appendix). Runs the unchanged installer and one variant side by side in new temporary homes."
+  },
+  {
+    "n": 46,
+    "summary": "Built one unchanged checkout and one per selected variant, and printed each variant's one-line change.",
+    "command": "cd /tmp/coverage-demo && mkdir -p demo/checkouts && for v in orig g001 g461 m01 m06 g329 g245 m07 g200 g130 m09 m03 m04; do rm -rf demo/checkouts/$v && mkdir demo/checkouts/$v && cp -R copy/skills copy/README.md copy/install.py demo/checkouts/$v/ && if [ \"$v\" != orig ]; then cp mutation/src/$v.py demo/checkouts/$v/install.py; fi; done; for v in g001 g461 m01 m06 g329 g245 m07 g200 g130 m09 m03 m04; do echo \"##### $v\"; diff -U0 demo/checkouts/orig/install.py demo/checkouts/$v/install.py | tail -n +3; done; cat mutation-rerun.log | tail -2; wc -l < mutation-rerun/results.jsonl"
+  },
+  {
+    "n": 47,
+    "summary": "Seen side by side: through a symlinked path `g001` refuses with `Expected a regular file in this checkout at …` while the original links. With a read-only `~/.claude/skills`, `g461` makes one link and then fails while the original refuses with `Nothing changed.` With `--agent all`, `m01` skips `~/.claude/skills` and exits 0.",
+    "command": "cd /tmp/coverage-demo && chmod +x bin/demo.sh && for s in symlinked-path readonly-folder agent-all; do /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo bash bin/demo.sh $s 2>&1 | sed -e 's#/tmp/coverage-demo/demo/checkouts/#<checkouts>/#g'; done"
+  },
+  {
+    "n": 48,
+    "summary": "Seen side by side: `m06` accepts a folder nested through a symlink, and stops midway with two links for `~/shared/panel/extra`. `g329` installs a skill whose `SKILL.md` is a symlink and reports a missing one as `[Errno 2]`. `g245` puts `--into ~/x/../other/skills` under the symlink's target. `m07` accepts a version line that is only in the body.",
+    "command": "cd /tmp/coverage-demo && for s in nested-via-link skill-md-link dot-dot-into version-in-body; do /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo bash bin/demo.sh $s 2>&1 | sed -e 's#/tmp/coverage-demo/demo/checkouts/#<checkouts>/#g'; done"
+  },
+  {
+    "n": 49,
+    "summary": "Seen side by side: `g200` treats a mode-300 `~/.claude` as detected. `g130` fails under an ASCII locale with `Cannot read … as UTF-8`. `m09` makes `--help` end in a `ValueError` traceback with exit status 1. `m03` and `m04` print the link as its own source.",
+    "command": "cd /tmp/coverage-demo && for s in unreadable-only locale help preview; do /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo bash bin/demo.sh $s 2>&1 | sed -e 's#/tmp/coverage-demo/demo/checkouts/#<checkouts>/#g'; done; tail -2 mutation-rerun.log; wc -l < mutation-rerun/results.jsonl"
+  },
+  {
+    "n": 50,
+    "summary": "Dead end: I thought the rerun had stalled. It had not: 324 done, all caught again. ~~~~sh cd /tmp/coverage-demo && ls -l --time-style=full-iso mutation-rerun.log mutation-rerun/results.jsonl | awk '{print $6, $7, $9}'; ls -lt --time-style=full-iso mutation-rerun/diffs | tail -1 | awk '{print $6, $7, $9}'; date; wc -l < mutation-rerun/results.jsonl ~~~~ The rerun had started at 09:07:43 and was on pace. I had misjudged the elapsed time.",
+    "command": "cd /tmp/coverage-demo && tail -3 mutation-rerun.log; wc -l < mutation-rerun/results.jsonl; python3 -B - <<'EOF'\nimport json, collections\nrows = [json.loads(l) for l in open(\"/tmp/coverage-demo/mutation-rerun/results.jsonl\")]\nprint(collections.Counter(r[\"status\"] for r in rows))\nprint(\"avg seconds:\", round(sum(r[\"seconds\"] for r in rows)/len(rows), 1), \"max:\", max(r[\"seconds\"] for r in rows))\nprint([ (r[\"id\"], r[\"seconds\"]) for r in rows if r[\"seconds\"] > 15][:20])\nprint(\"survived now:\", [r[\"id\"] for r in rows if r[\"status\"] != \"killed\"])\nEOF\nps aux | grep -c '[u]nittest discover'; uptime"
+  },
+  {
+    "n": 51,
+    "summary": "Write tool: `/tmp/coverage-demo/bin/confirm.py` (appendix). Runs the project's whole test command against chosen variants, once as `nobody` and once as root, each in a fresh copy. Rerun progress: 572 of 577.",
+    "command": "sleep 100; cd /tmp/coverage-demo && tail -2 mutation-rerun.log; wc -l < mutation-rerun/results.jsonl"
+  },
+  {
+    "n": 52,
+    "summary": "All 577 were caught again. 14 reported a different first failure line.",
+    "command": "sleep 20; cd /tmp/coverage-demo && tail -2 mutation-rerun.log; python3 -B - <<'EOF'\nimport json, collections\nfirst = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation/results.jsonl\"))}\nagain = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation-rerun/results.jsonl\"))}\nprint(len(again), collections.Counter(r[\"status\"] for r in again.values()))\nprint(\"changed verdict:\", [i for i, r in again.items() if r[\"status\"] != first[i][\"status\"]])\nprint(\"different first failing test:\", sum(1 for i, r in again.items() if r[\"first\"] != first[i][\"first\"]))\nprint(\"polluted:\", [i for i, r in again.items() if r[\"polluted\"]])\nEOF"
+  },
+  {
+    "n": 53,
+    "summary": "Those 14 differ only in temporary folder names. All 69 passing variants also pass the whole documented command: 69 times `82 tests, OK (skipped=4)` as user and 69 times `82 tests, OK (skipped=6)` as root.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nimport json, re\nfirst = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation/results.jsonl\"))}\nagain = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation-rerun/results.jsonl\"))}\nnorm = lambda s: re.sub(r\"tmp[A-Za-z0-9_]{8}\", \"tmpX\", s)\nleft = [i for i, r in again.items() if norm(r[\"first\"]) != norm(first[i][\"first\"])]\nprint(\"still different after ignoring temp folder names:\", left)\nfor i in left[:5]:\n    print(i, \"|\", first[i][\"first\"][:150], \"|\", again[i][\"first\"][:150])\nEOF\npython3 -B bin/confirm.py > /tmp/coverage-demo/confirm.log 2>&1; echo \"confirm-exit=$?\"; wc -l < /tmp/coverage-demo/confirm.log; awk '{print $2, $3, $4, $5, $6, $7}' /tmp/coverage-demo/confirm.log | sort | uniq -c"
+  },
+  {
+    "n": 54,
+    "summary": "Pinned the line numbers cited in the report.",
+    "command": "cd /tmp/coverage-demo/copy && grep -n -E 'SKILLS = |header = file|workflow-version: \"\\(|os\\.R_OK \\| os\\.X_OK|os\\.path\\.abspath\\(Path\\(value\\)|other_real in real\\.parents|files = \\[source|realpath\\(file\\) != str\\(file\\)|current = workflow_version|nearest = next|os\\.W_OK \\| os\\.X_OK|say\\(\"Would link\"|say\\(\"Linked\"|now != planned|requested = list|\"--into\",|parser = argparse|args = parser\\.parse_args|Resolve \\.\\. by name' install.py; echo ---; grep -n -E 'self\\.home = Path|\"install\\.py\"\\), \\*args|def assertLine|def test_invalid_or_missing_dependency|def test_unreadable_or_unversioned|def test_skill_file_that_cannot|def test_deliver_preflights|def test_undetected_agents|\"--agent\", \"all\"|def test_invalid_extra_folders|is inside \\{self\\.dest\\}|\"--into\", \"/\"|def test_dot_dot_in_an_extra|def test_folder_that_would_pass|def test_unreadable_settings_folder|def test_permission_checks_do_not|def test_unwritable_agent_folder|def test_dot_dot_in_the_home|def test_preview_covers|skipIf|assertIn\\(\"deliver/SKILL.md\"|claude\\.chmod\\(0o555\\)|mode & os\\.X_OK' tests/test_install.py"
+  },
+  {
+    "n": 55,
+    "summary": "Four caught variants (`g457`, `g459`, `g474`, `g617`) fail only a test that skips for root. Each fails the whole suite as user and passes it as root. Side effect: this run replaced `confirm/results.json` from entry 53. `confirm.log` and the per-variant logs remain. ~~~~sh cd /tmp/coverage-demo && for v in g457 g459 g474 g617; do echo \"##### $v\"; tail -n +3 mutation/diffs/$v.diff; done ~~~~ They change `install.py:318` (twice), `:320` and `:399`.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF' > /tmp/coverage-demo/root-only-ids.txt\nimport json\nrows = [json.loads(l) for l in open(\"/tmp/coverage-demo/mutation/results.jsonl\")]\nnames = (\"test_unreadable_settings_folder_is_skipped_with_a_note\", \"test_unwritable_agent_folder_writes_nothing\")\nprint(\" \".join(r[\"id\"] for r in rows if r[\"status\"] == \"killed\" and any(n in r[\"first\"] for n in names)))\nEOF\ncat /tmp/coverage-demo/root-only-ids.txt; python3 -B bin/confirm.py $(cat /tmp/coverage-demo/root-only-ids.txt) > /tmp/coverage-demo/confirm-root-only.log 2>&1; echo \"exit=$?\"; cut -c1-260 /tmp/coverage-demo/confirm-root-only.log"
+  },
+  {
+    "n": 56,
+    "summary": "The checkout is clean at the same commit and identical to the copy, and the sandbox home folders are empty. Unexpected: `.git` and `.git/index` in the real checkout are newer than 08:35. ~~~~sh stat -c '%y %n' /home/claude/codepail/.git/index /home/claude/codepail/.git /home/claude/codepail/.git/HEAD /home/claude/codepail/.git/ORIG_HEAD /home/claude/codepail/.git/FETCH_HEAD 2>&1; ls -la --time-style=full-iso /home/claude/codepail/.git | awk '{print $6, $7, $9}' | sort | tail -6; stat -c '%y %n' /tmp/coverage-demo/copy/.git/index /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo/baseline.log; cat /root/.claude/rm-guard/3b000505e103d34c915bc294f7c238b0/git 2>/dev/null | head -40 ~~~~ The index was rewritten once, at 08:36:03, before the copy was made at 08:39. The `git` on `PATH` is a harness wrapper that runs read commands on a copy of the index. ~~~~sh sed -n '40,140p' /root/.claude/rm-guard/3b000505e103d34c915bc294f7c238b0/git ~~~~ ~~~~sh sed -n '140,260p' /root/.claude/rm-guard/3b000505e103d34c915bc294f7c238b0/git ~~~~ The wrapper saves its index copy back when a read command refreshed it. ~~~~sh rm -rf /tmp/coverage-demo/git-probe && cp -R /tmp/coverage-demo/copy /tmp/coverage-demo/git-probe && sleep 2 && stat -c 'before %y' /tmp/coverage-demo/git-probe/.git/index && git --no-optional-locks -C /tmp/coverage-demo/git-probe status --short --branch --ignored && stat -c 'after --no-optional-locks status via wrapper %y' /tmp/coverage-demo/git-probe/.git/index && git --no-optional-locks -C /tmp/coverage-demo/git-probe log --oneline -n 1 && git --no-optional-locks -C /tmp/coverage-demo/git-probe ls-files >/dev/null && stat -c 'after log and ls-files via wrapper %y' /tmp/coverage-demo/git-probe/.git/index; rm -rf /tmp/coverage-demo/git-probe2 && cp -R /tmp/coverage-demo/copy /tmp/coverage-demo/git-probe2 && sleep 2 && stat -c 'probe2 before %y' /tmp/coverage-demo/git-probe2/.git/index && /usr/bin/git --no-optional-locks -C /tmp/coverage-demo/git-probe2 status --short --branch --ignored && stat -c 'probe2 after --no-optional-locks status with /usr/bin/git %y' /tmp/coverage-demo/git-probe2/.git/index ~~~~ On a fresh copy, the git commands I ran in the checkout (`status`, `log`, `ls-files`, all with `--no-optional-locks`) leave the index untouched. ~~~~sh rm -rf /tmp/coverage-demo/git-probe3 && cp -R /tmp/coverage-demo/copy /tmp/coverage-demo/git-probe3 && sleep 2 && stat -c 'probe3 before %y' /tmp/coverage-demo/git-probe3/.git/index /tmp/coverage-demo/git-probe3/.git && git -C /tmp/coverage-demo/git-probe3 status --short --branch && stat -c 'probe3 after a plain status via wrapper %y' /tmp/coverage-demo/git-probe3/.git/index /tmp/coverage-demo/git-probe3/.git; cmp /tmp/coverage-demo/copy/.git/index /tmp/coverage-demo/git-probe3/.git/index; echo \"cmp-exit=$?\"; git --no-optional-locks -C /tmp/coverage-demo/git-probe3 ls-files -s | sha256sum; git --no-optional-locks -C /home/claude/codepail ls-files -s | sha256sum; git --no-optional-locks -C /home/claude/codepail ls-tree -r HEAD | awk '{print $1, $3 \" 0\\t\" $4}' | sha256sum; git --no-optional-locks -C /home/claude/codepail ls-files -s | head -2; git --no-optional-locks -C /home/claude/codepail ls-tree -r HEAD | head -2 ~~~~ A plain `git status` does rewrite the index, with the same 12 ms gap between `index` and `.git` seen in the real checkout. I ran no plain `git status` there, so I cannot say what did. The real index's entries hash the same as `HEAD`'s tree, so only cached file times can differ.",
+    "command": "date; git --no-optional-locks -C /home/claude/codepail status --short --branch --ignored; git -C /home/claude/codepail rev-parse HEAD; echo \"--- files in the checkout changed after 08:35 today:\"; find /home/claude/codepail -newermt '2026-12-20 08:35:00' | head; echo \"--- compare checkout with the untouched copy:\"; diff -r --exclude=__pycache__ /home/claude/codepail /tmp/coverage-demo/copy; echo \"diff-exit=$?\"; sha256sum /home/claude/codepail/install.py; echo \"--- real home:\"; ls -d /root/.agents /root/.claude/skills /root/.gemini 2>&1; echo \"--- sandbox home folders:\"; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root; echo \"--- output folder:\"; ls -la /home/claude/work/demo-runs/coverage-install/"
+  },
+  {
+    "n": 57,
+    "summary": "Generated: 637, of which 575 caught and 62 passed. Hand-written: 9, of which 2 caught (`m02`, `m05`) and 7 passed. Leaving `antigravity` out of `--agent all` (`m02`) is caught by `test_undetected_agents_are_skipped_unless_requested`.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nimport json\nrows = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation/results.jsonl\"))}\nfor i in (\"m02\", \"m05\", \"g473\", \"g474\", \"g457\", \"g459\", \"g617\", \"g001\", \"g179\", \"g180\", \"g244\", \"g246\"):\n    r = rows[i]\n    print(i, f'L{r[\"line\"]}', r[\"op\"], r[\"status\"], \"|\", r[\"old\"][:70].replace(\"\\n\", \" \"), \"->\", r[\"new\"][:70], \"|\", r[\"first\"][:150])\ngen = [r for r in rows.values() if r[\"op\"] != \"manual\"]\nman = [r for r in rows.values() if r[\"op\"] == \"manual\"]\nprint(\"generated:\", len(gen), \"killed\", sum(r[\"status\"] == \"killed\" for r in gen), \"survived\", sum(r[\"status\"] == \"survived\" for r in gen))\nprint(\"hand-written:\", len(man), \"killed\", sum(r[\"status\"] == \"killed\" for r in man), \"survived\", sum(r[\"status\"] == \"survived\" for r in man))\nEOF"
+  },
+  {
+    "n": 58,
+    "summary": "Dead end: `grep` here is ugrep, which rejected the pattern as too complex.",
+    "command": "grep -rn -o -E '.{0,90}install\\.py.{0,90}' /tmp/coverage-demo/copy/skills /tmp/coverage-demo/copy/tests/*.md | sed -e 's#/tmp/coverage-demo/copy/##' | cut -c1-260"
+  },
+  {
+    "n": 59,
+    "summary": "Callers: the skills tell people to run `python3 install.py <skill>` from a matching checkout, a form the tests already cover for every skill name. This printed one line from each matching `SKILL.md` in the copy.",
+    "command": "/usr/bin/grep -rn 'install\\.py' /tmp/coverage-demo/copy/skills /tmp/coverage-demo/copy/tests/*.md | sed -e 's#/tmp/coverage-demo/copy/##' | awk '{ i = index($0, \"install.py\"); s = i > 110 ? i - 110 : 1; print substr($0, 1, index($0, \":\") ) \" …\" substr($0, s, 230) }' | cut -c1-300"
+  },
+  {
+    "n": 60,
+    "summary": "Re-read the quoted lines to confirm numbers and wording.",
+    "command": "sed -n '88,93p;183,187p;226,236p;262,268p;316,321p;327,335p;341,351p;395,404p' /tmp/coverage-demo/copy/install.py; echo ---; sed -n '496,502p;667,671p;711,714p' /tmp/coverage-demo/copy/tests/test_install.py; echo ---; /usr/bin/grep -n 'works from any directory\\|Use `--agent all`\\|It also checks every folder\\|If it cannot read an agent' /tmp/coverage-demo/copy/README.md | cut -c1-60; /usr/bin/grep -n 'unittest discover' /tmp/coverage-demo/copy/README.md /tmp/coverage-demo/copy/.github/workflows/ci.yml | cut -c1-120"
+  },
+  {
+    "n": 61,
+    "summary": "Write tool: `/home/claude/work/demo-runs/coverage-install/report.md`, first draft."
+  },
+  {
+    "n": 62,
+    "summary": "Corrected eleven statements in the draft so each matches what was checked.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nfrom pathlib import Path\npath = Path(\"/home/claude/work/demo-runs/coverage-install/report.md\")\ntext = path.read_text()\nedits = [\n    (\"they catch most small regressions. Nine regressions still pass all 82 tests. The three that matter most:\",\n     \"they catch most small regressions. Nine regressions still pass all 82 tests, and three more changes pass where I found no stated requirement. The three that matter most:\"),\n    (\"Each finding was confirmed two ways.\", \"Each of the nine was confirmed two ways.\"),\n    (\"  - 2 in `test_prune.py` need a newer Git. They do not touch the installer.\",\n     \"  - 2 in `test_prune.py` skip with `Git lacks configured hooks` (Git 2.43.0 here). They do not touch the installer.\"),\n    (\"A symlink to the checkout appears only as an `--into` value (`:526`, `:596`).\",\n     \"A symlink to the checkout appears only as a destination folder (`:526`, `:596`), never as the script's path.\"),\n    (\"With `~/.claude/skills` present and read-only, the unchanged installer stops with\",\n     \"With `~/.claude/skills` present and read-only, and the installer run as an unprivileged user, the unchanged installer stops with\"),\n    (\"The missing-`SKILL.md` test looks only for the path in the output (`:226`), which the later read at `install.py:266` also prints.\",\n     \"Tests of a missing `SKILL.md` look only for the path in the output (`:226`, `:288`, `:312`), which the later read at `install.py:266` also prints.\"),\n    (\"A `workflow-version` line outside the header is accepted, so a skill with no version in its header installs.\",\n     \"A `workflow-version` line outside the header is accepted, so a skill with no version in its header passes the version check.\"),\n    (\"- **Progress lines.** `Would link` and `Linked` can name the wrong source (`install.py:325`, `:353`), and only the first `(same as …)` note may print (`install.py:397`). `assertLine` checks only the start of a line (`:176-178`). Five changes pass.\",\n     \"- **Progress lines.** `Would link` and `Linked` can name the wrong source (`install.py:325`, `:353`). I ran both. A change that prints only the first `(same as …)` note (`install.py:397`) also passes. I read that one but did not run it by hand. `assertLine` checks only the start of a line (`:176-178`). Five changes to these lines pass.\"),\n    (\"- **Message wording.** Ten pieces of error text can change unnoticed.\",\n     \"- **Message wording.** Ten pieces of message text can change unnoticed. I did not run these by hand.\"),\n    (\"- **Running the suite as root.** Four of the 577 caught changes are caught only by the two tests that skip for root, so they pass when the suite runs as root. They are at\",\n     \"- **Running the suite as root.** Four of the 577 caught changes are caught only by the two tests that skip for root, so they pass when the suite runs as root. I checked those four and did not rerun all 577 as root. They are at\"),\n    (\"| Locale | `g130` |\\n\",\n     \"| Locale | `g130` |\\n| Message wording | `g116`, `g250`, `g255`, `g320`, `g385`, `g478`, `g498`, `g500`, `g525`, `g604` |\\n\"),\n]\nfor old, new in edits:\n    assert text.count(old) == 1, old\n    text = text.replace(old, new)\npath.write_text(text)\nprint(\"edits applied:\", len(edits))\nEOF\nwc -l /home/claude/work/demo-runs/coverage-install/report.md"
+  },
+  {
+    "n": 63,
+    "summary": "Read tool: `/home/claude/work/demo-runs/coverage-install/report.md` (proofread)."
+  },
+  {
+    "n": 64,
+    "summary": "Six more corrections, among them replacing \"two attempts\" with what actually happened in entries 29 and 30.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nfrom pathlib import Path\npath = Path(\"/home/claude/work/demo-runs/coverage-install/report.md\")\ntext = path.read_text()\nedits = [\n    (\"and three more changes pass where I found no stated requirement.\",\n     \"and three more kinds of change pass where I found no stated requirement.\"),\n    (\"- **Where I looked:** `install.py`, the README's Install and Development sections, `.github/workflows/ci.yml`, and `tests/test_install.py`, the only test file that imports or runs the installer.\",\n     \"- **Where I looked:** `install.py`, the README's Install and Development sections, `pyproject.toml`, `.github/workflows/ci.yml`, and `tests/test_install.py`, the only test file that imports or runs the installer.\"),\n    (\"82 tests, no failures. As an unprivileged user 4 are skipped, as root 6:\",\n     \"82 tests, no failures, on Linux with Python 3.13.18. As an unprivileged user 4 are skipped, as root 6:\"),\n    (\"That counts the test process and 156 installer subprocesses. Measured as root on Linux with Python 3.13.18.\",\n     \"That counts the test process and 156 installer subprocesses. Measured as root.\"),\n    (\"With `~/.claude/skills` linked to `~/shared`, `--into ~/shared/sub` links into both.\",\n     \"With `~/.claude/skills` a symlink to `~/shared`, `--into ~/shared/sub` links into both.\"),\n    (\"I could not mount a case-insensitive filesystem here (two attempts, and the kernel lacks support).\",\n     \"I could not mount a case-insensitive filesystem here: a casefold tmpfs mount failed, and the kernel is built without `CONFIG_UNICODE`.\"),\n]\nfor old, new in edits:\n    assert text.count(old) == 1, old\n    text = text.replace(old, new)\npath.write_text(text)\nprint(\"edits applied:\", len(edits))\nEOF\n/usr/bin/grep -c '' /home/claude/work/demo-runs/coverage-install/report.md"
+  },
+  {
+    "n": 65,
+    "summary": "Final state at 09:31: checkout clean at the same commit and identical to the copy, index time still 08:36:03, no installer folders in the real home, no test process left running, 172 MB under `/tmp/coverage-demo`.",
+    "command": "date; git --no-optional-locks -C /home/claude/codepail status --short --branch --ignored; git -C /home/claude/codepail rev-parse HEAD; find /home/claude/codepail -newermt '2026-12-20 08:35:00'; stat -c '%y %n' /home/claude/codepail/.git/index; diff -r --exclude=__pycache__ /home/claude/codepail /tmp/coverage-demo/copy; echo \"diff-exit=$?\"; ls -d /root/.agents /root/.gemini 2>&1; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root; ps aux | /usr/bin/grep -c '[u]nittest discover'; du -sh /tmp/coverage-demo; ls -la /home/claude/work/demo-runs/coverage-install/"
+  },
+  {
+    "n": 66,
+    "summary": "`/root/.claude/skills` was last changed at 08:24, before this run. It holds two folders that are not from this project, and no link under `/root` points at the checkout or the copy.",
+    "command": "stat -c '%y %n' /root/.claude /root/.claude/skills; ls -la --time-style=full-iso /root/.claude/skills | head -20; find /root -maxdepth 3 -lname '*codepail*' 2>/dev/null | head; find /root -maxdepth 4 -lname '*coverage-demo*' 2>/dev/null | head; echo \"find-done\""
+  },
+  {
+    "n": 67,
+    "summary": "Write tool: this file, without the appendix."
+  },
+  {
+    "n": 68,
+    "summary": "Looked for a saved transcript of this session, to compare the commands in this log with it. One project folder, and no transcript at that depth.",
+    "command": "ls -la /home/claude/work/demo-runs/coverage-install/; ls -d /root/.claude/projects/*/ 2>&1 | head -20; find /root/.claude/projects -maxdepth 3 -name '*.jsonl' -newermt '2026-12-20 08:00:00' -printf '%TT %s %p\\n' 2>/dev/null | sort | tail -20"
+  },
+  {
+    "n": 69,
+    "summary": "Dead end: no transcript of this run is kept there. The folder holds only two tool-output files from 08:24, before this run, which I did not open.",
+    "command": "find /root/.claude/projects -newermt '2026-12-20 08:00:00' -type f -printf '%TT %s %p\\n' 2>/dev/null | sort | tail -20; echo \"---\"; find /root/.claude/projects -maxdepth 4 | head -30"
+  },
+  {
+    "n": 70,
+    "summary": "The saved logs agree with the numbers above and in the report: 82 tests with 6 and 4 skipped, 646 and 577 variants in 696 and 282 seconds, 69 and 69 whole-suite passes, 229 statements and 100 branches, and the copy made at 08:39:13, after the index rewrite.",
+    "command": "cd /tmp/coverage-demo && for f in baseline.log baseline-user.log cov-root.log; do echo \"== $f\"; /usr/bin/grep -E '^(Ran |OK|FAILED|real)' $f; /usr/bin/grep -c -E '\\.\\.\\. ok$' $f; /usr/bin/grep -E '\\.\\.\\. skipped' $f | sed -E 's/ \\(.*\\) \\.\\.\\. / ... /' | cut -c1-150; done; echo \"== campaign\"; tail -n 2 mutation-run.log | cut -c1-200; tail -n 2 mutation-rerun.log | cut -c1-200; /usr/bin/grep -c '' mutation/results.jsonl mutation-rerun/results.jsonl mutation-list.txt confirm.log confirm-root-only.log; tail -n 1 mutation-list.txt | cut -c1-120; echo \"== confirm\"; awk '{print $2, $3, $4, $5, $6, $7}' confirm.log | sort | uniq -c; cut -c1-200 confirm-root-only.log; echo \"== coverage\"; ls -A covdata-root-raw | /usr/bin/grep -c ''; /tmp/coverage-demo/venv/bin/python -m coverage report --rcfile=/tmp/coverage-demo/coveragerc 2>&1 | tail -n 4; echo \"== times\"; stat -c '%w  born  %n' /tmp/coverage-demo/copy /tmp/coverage-demo/bin/sandbox.sh /tmp/coverage-demo/baseline.log /tmp/coverage-demo/venv; stat -c '%y  changed  %n' /home/claude/codepail/.git/index /tmp/coverage-demo/copy/.git/index"
+  },
+  {
+    "n": 71,
+    "summary": "The four root-only variants fail nothing except the two tests that skip for root (`g474`'s three failures are subtests of one test). The helper files hold no `~~~` line and end with a newline, so the appendix can quote them.",
+    "command": "cd /tmp/coverage-demo && /usr/bin/grep -E '^(FAIL|ERROR): ' confirm/g474/user.log confirm/g457/user.log confirm/g459/user.log confirm/g617/user.log | cut -c1-220; echo \"== fence and newline check\"; for f in bin/sandbox.sh bin/sandbox-user.sh coveragerc bin/mutate.py manual.json bin/confirm.py bin/demo.sh; do printf '%s  lines=%s  tilde-fences=%s  last-byte=%s\\n' \"$f\" \"$(/usr/bin/grep -c '' \"$f\")\" \"$(/usr/bin/grep -c '^~~~' \"$f\")\" \"$(tail -c 1 \"$f\" | od -An -c | tr -d ' ')\"; done; echo \"== log file so far\"; /usr/bin/grep -c '' /home/claude/work/demo-runs/coverage-install/actions.md; tail -n 3 /home/claude/work/demo-runs/coverage-install/actions.md; tail -c 1 /home/claude/work/demo-runs/coverage-install/actions.md | od -An -c"
+  },
+  {
+    "n": 72,
+    "summary": "Read tool: `/home/claude/work/demo-runs/coverage-install/report.md` (whole file), to check it against the saved evidence."
+  },
+  {
+    "n": 73,
+    "summary": "Each of the 69 passing variants is filed in exactly one group, and each sits on the line the report cites.",
+    "command": "cd /tmp/coverage-demo && python3 -B - <<'EOF'\nimport json\nrows = {r[\"id\"]: r for r in map(json.loads, open(\"/tmp/coverage-demo/mutation/results.jsonl\"))}\ngroups = {\n    \"1\": [\"g001\"], \"2\": [\"m01\"], \"3\": [\"g461\", \"g464\"], \"4\": [\"g329\", \"g341\"],\n    \"5\": [\"m09\", \"g534\", \"g535\", \"g538\", \"g539\", \"g542\", \"g543\", \"g544\", \"g547\", \"g555\", \"g557\", \"g558\", \"g563\", \"g564\", \"g566\", \"g570\", \"g572\", \"g576\"],\n    \"6\": [\"m06\"], \"7\": [\"g245\"], \"8\": [\"m07\", \"m08\", \"g132\", \"g133\"], \"9\": [\"g200\"],\n    \"progress\": [\"m03\", \"m04\", \"g486\", \"g532\", \"g611\"], \"locale\": [\"g130\"],\n    \"wording\": [\"g116\", \"g250\", \"g255\", \"g320\", \"g385\", \"g478\", \"g498\", \"g500\", \"g525\", \"g604\"],\n    \"race-only\": [\"g512\"],\n    \"no effect\": [\"g122\", \"g185\", \"g193\", \"g248\", \"g267\", \"g283\", \"g284\", \"g400\", \"g416\", \"g429\", \"g434\", \"g455\", \"g468\", \"g507\", \"g508\", \"g510\", \"g513\", \"g518\", \"g519\", \"g520\", \"g586\"],\n    \"root-only (caught as user)\": [\"g457\", \"g459\", \"g474\", \"g617\"],\n}\nlisted = [i for name, ids in groups.items() if not name.startswith(\"root-only\") for i in ids]\nsurvived = sorted(i for i, r in rows.items() if r[\"status\"] == \"survived\")\nprint(\"survivors:\", len(survived), \"listed:\", len(listed), \"same set:\", sorted(listed) == survived, \"duplicates:\", len(listed) - len(set(listed)))\nfor name, ids in groups.items():\n    print(f\"[{name}]\", len(ids))\n    for i in ids:\n        r = rows[i]\n        old = r[\"old\"].replace(\"\\n\", \" \")[:62]\n        new = r[\"new\"].replace(\"\\n\", \" \")[:62]\n        print(f'   {i} L{r[\"line\"]} {r[\"status\"]:8} {r[\"op\"]:14} {old!r} -> {new!r}')\nEOF\n/usr/bin/grep -n -E 'Use one complete release|Rerun after fixing this|Nothing changed|\"absent\"|def workflow_version|def detect_agents|def checked_destinations|def checked_sources|def install\\(|def main\\(' /tmp/coverage-demo/copy/install.py | cut -c1-150"
+  },
+  {
+    "n": 74,
+    "summary": "`g512` drops the `isdir` test on line 345. The demo script replaces the temporary home with `~` in what it prints.",
+    "command": "cd /tmp/coverage-demo && sed -n '341,347p' copy/install.py; echo \"--- g512\"; tail -n +3 mutation/diffs/g512.diff; echo \"--- demo.sh\"; cat bin/demo.sh"
+  },
+  {
+    "n": 75,
+    "summary": "The installer itself prints full paths, so the `~` in quoted output is the demo script's shortening. Reran all eleven demos and saved the output (295 lines). The first part matches the report's quotations for findings 1 to 3.",
+    "command": "cd /tmp/coverage-demo && /usr/bin/grep -n -E '\"~\"|expanduser|~/' copy/install.py | cut -c1-160; echo \"--- rerun of every demo scenario\"; for s in symlinked-path readonly-folder agent-all nested-via-link skill-md-link dot-dot-into version-in-body unreadable-only locale help preview; do /tmp/coverage-demo/bin/sandbox-user.sh /tmp/coverage-demo bash bin/demo.sh $s 2>&1 | sed -e 's#/tmp/coverage-demo/demo/checkouts/#<checkouts>/#g'; done > /tmp/coverage-demo/demo/rerun.log 2>&1; echo \"exit=$?\"; /usr/bin/grep -c '' /tmp/coverage-demo/demo/rerun.log; sed -n '1,75p' /tmp/coverage-demo/demo/rerun.log | cut -c1-250"
+  },
+  {
+    "n": 76,
+    "summary": "~~~~sh sed -n '200,295p' /tmp/coverage-demo/demo/rerun.log | cut -c1-260 ~~~~ The rest of the saved output matches the report's quotations for findings 4 to 9, the locale case and the progress lines.",
+    "command": "sed -n '75,200p' /tmp/coverage-demo/demo/rerun.log | cut -c1-260"
+  },
+  {
+    "n": 77,
+    "summary": "Confirmed the helper names the report's assertions use (`cli(..., repo=)`, `refused`, `assertLinked`, `claude_dest`, `antigravity_dest`) and the lines cited for findings 1 and 2.",
+    "command": "cd /tmp/coverage-demo/copy && sed -n '52,84p' tests/test_install.py; echo \"--- helpers\"; /usr/bin/grep -n -E '^    def (refused|assertLinked|assertLine|cli|run_cli|install)\\b|self\\.(claude_dest|antigravity_dest|dest|claude|checkout) = ' tests/test_install.py; echo \"--- 176-200\"; sed -n '176,200p' tests/test_install.py; echo \"--- 492-502\"; sed -n '492,502p' tests/test_install.py; echo \"--- 524-528, 594-598\"; sed -n '524,528p;594,598p' tests/test_install.py"
+  },
+  {
+    "n": 78,
+    "summary": "Confirmed what `refused` asserts, and that neither permission test creates `~/.claude/skills` or denies read access alone.",
+    "command": "cd /tmp/coverage-demo/copy && sed -n '84,104p' tests/test_install.py; echo \"--- 664-737\"; sed -n '664,737p' tests/test_install.py; echo \"--- install.py 142-176\"; sed -n '142,176p' install.py"
+  },
+  {
+    "n": 79,
+    "summary": "Found a mistake in the report as it stood: `g133` (`split(…, 2)[0]`) changes nothing and did not belong under finding 8, and `m08` accepts extra text on the header line, which is a different case from a line outside the header.",
+    "command": "cd /tmp/coverage-demo && sed -n '86,104p' copy/install.py; for v in m07 m08 g132 g133; do echo \"##### $v\"; tail -n +3 mutation/diffs/$v.diff; done; echo \"--- manual.json entries\"; python3 -B -c \"\nimport json\nfor item in json.load(open('/tmp/coverage-demo/manual.json')):\n    print(item.get('id'), '|', item.get('note'))\n\"; echo \"--- tests 229-236\"; sed -n '226,236p' copy/tests/test_install.py"
+  },
+  {
+    "n": 80,
+    "summary": "Printed the other variants that were judged by reading, to judge each one again.",
+    "command": "cd /tmp/coverage-demo && for v in g122 g185 g193 g248 g267 g283 g284 g400 g416 g429 g434 g455 g468 g507 g508 g510 g512 g513 g518 g519 g520 g586 g133 g464 g341; do echo \"##### $v\"; tail -n +3 mutation/diffs/$v.diff | /usr/bin/grep -E '^(@@|[-+])' | cut -c1-200; done"
+  },
+  {
+    "n": 81,
+    "summary": "Read tool: `/tmp/coverage-demo/copy/install.py`, lines 56 to 141 and 170 to 413. Re-read the code around each of those variants. The earlier judgement held for all of them except `g133`, which moved to the no-visible-effect group (now 22)."
+  },
+  {
+    "n": 82,
+    "summary": "The README names macOS and Linux only (line 41), so the two `target_is_directory` variants change nothing on a supported system.",
+    "command": "cd /tmp/coverage-demo/copy && sed -n '578,662p' tests/test_install.py; echo \"--- platform notes in README\"; /usr/bin/grep -n -i -E 'windows|macos|linux|WSL' README.md | cut -c1-200"
+  },
+  {
+    "n": 83,
+    "summary": "Write tool: `/tmp/coverage-demo/proposed/audit_checks.py` (appendix). The assertions the report names, written as 12 throwaway tests outside the checkout."
+  },
+  {
+    "n": 84,
+    "summary": "Built one small checkout per variant. Each differs from the unchanged installer by one line.",
+    "command": "cd /tmp/coverage-demo && for v in orig g001 m01 g461 g464 g329 g341 m09 m06 g245 m07 g132 m08 g200; do d=proposed/checkouts/$v; mkdir -p $d/tests && cp -R copy/skills $d/ && cp copy/tests/test_install.py $d/tests/ && if [ $v = orig ]; then cp copy/install.py $d/; else cp mutation/src/$v.py $d/install.py; fi; done; ls proposed/checkouts | tr '\\n' ' '; echo; for v in g001 m01 g461 g464 g329 g341 m09 m06 g245 m07 g132 m08 g200; do printf '%s changed-lines=%s\\n' $v \"$(diff proposed/checkouts/orig/install.py proposed/checkouts/$v/install.py | /usr/bin/grep -c '^>')\"; done; cmp copy/install.py proposed/checkouts/orig/install.py && echo \"orig is the unchanged installer\"; diff -r copy/skills proposed/checkouts/orig/skills && echo \"skills identical\""
+  },
+  {
+    "n": 85,
+    "summary": "All 12 assertions pass with the unchanged installer. As root, 2 of them skip. Each fails with the variant it is meant to catch, and the two `os.access` forms also fail with their variants as root.",
+    "command": "cd /tmp/coverage-demo && mkdir -p proposed/logs && check() { who=$1; v=$2; pattern=$3; d=/tmp/coverage-demo/proposed/checkouts/$v; log=/tmp/coverage-demo/proposed/logs/$who-$v-$pattern.log; if [ $who = root ]; then box=bin/sandbox.sh; else box=bin/sandbox-user.sh; fi; $box $d env PYTHONPATH=$d/tests:/tmp/coverage-demo/proposed python3 -m unittest -v -k $pattern audit_checks > $log 2>&1 < /dev/null; printf '%-4s %-5s %-40s exit=%s  %s | %s\\n' $who $v $pattern $? \"$(/usr/bin/grep -E '^Ran ' $log | cut -d' ' -f1-3)\" \"$(tail -n 1 $log)\"; }; check user orig test_gap; check root orig test_gap; while read v pattern; do check user $v $pattern; done <<'EOF'\ng001 test_gap1_\nm01 test_gap2_\ng461 test_gap3_\ng464 test_gap3_\ng329 test_gap4_\ng341 test_gap4_\nm09 test_gap5_\nm06 test_gap6_\ng245 test_gap7_\nm07 test_gap8_version_line_only\ng132 test_gap8_version_line_only\nm08 test_gap8_version_line_commented\ng200 test_gap9_\nEOF\ncheck root g461 test_gap3_existing_skills_folder_denied; check root g464 test_gap3_existing_skills_folder_denied; check root g200 test_gap9_read_access_denied; echo \"--- per-test lines, unchanged installer as user\"; /usr/bin/grep -E ' \\.\\.\\. ' proposed/logs/user-orig-test_gap.log | sed -E 's/ \\(audit_checks[^)]*\\)//' | cut -c1-140; echo \"--- skipped as root\"; /usr/bin/grep -E 'skipped' proposed/logs/root-orig-test_gap.log | sed -E 's/ \\(audit_checks[^)]*\\)//' | cut -c1-140; echo \"--- failures and errors with each variant\"; cd proposed/logs && /usr/bin/grep -E '^(FAIL|ERROR): ' *.log | sed -E 's/ \\(audit_checks[^)]*\\)//' | cut -c1-170; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root"
+  },
+  {
+    "n": 86,
+    "summary": "The failures are the expected ones: a refusal where links were expected, a folder that was never created, a refusal that did not come, or the `--help` traceback.",
+    "command": "cd /tmp/coverage-demo/proposed/logs && for f in user-g001-test_gap1_.log user-m01-test_gap2_.log user-g461-test_gap3_.log user-g329-test_gap4_.log user-m09-test_gap5_.log user-m06-test_gap6_.log user-g245-test_gap7_.log user-m07-test_gap8_version_line_only.log user-m08-test_gap8_version_line_commented.log user-g200-test_gap9_.log root-g461-test_gap3_existing_skills_folder_denied.log; do echo \"== $f\"; /usr/bin/grep -E '^(AssertionError|FileNotFoundError|[A-Za-z]+Error)' $f | sed -E 's#/tmp/coverage-demo/tmp/tmp[A-Za-z0-9_]+#~#g; s#/tmp/coverage-demo/proposed/checkouts/#<checkouts>/#g' | cut -c1-230; done"
+  },
+  {
+    "n": 87,
+    "summary": "Same counts as entry 37: 1 data file from the test process and 156 from installer subprocesses measured `install.py`, and 9 measured nothing.",
+    "command": "cd /tmp/coverage-demo && /tmp/coverage-demo/venv/bin/python - <<'EOF'\nimport collections, glob, re\nfrom coverage import CoverageData\nkinds = collections.Counter()\nempty = 0\nfor name in glob.glob(\"/tmp/coverage-demo/covdata-root-raw/.coverage.*\"):\n    data = CoverageData(basename=name)\n    data.read()\n    files = data.measured_files()\n    empty += not files\n    for measured in files:\n        kinds[re.sub(r\"/tmp[A-Za-z0-9_]+/\", \"/<temp home>/\", measured)] += 1\nfor path, count in sorted(kinds.items()):\n    print(count, path)\nprint(\"data files:\", len(glob.glob(\"/tmp/coverage-demo/covdata-root-raw/.coverage.*\")), \"with nothing measured:\", empty)\nEOF"
+  },
+  {
+    "n": 88,
+    "summary": "The `--help` assertion passes with all 17 help-wording variants, so it catches the traceback and nothing else.",
+    "command": "cd /tmp/coverage-demo && for v in g534 g535 g538 g539 g542 g543 g544 g547 g555 g557 g558 g563 g564 g566 g570 g572 g576; do d=/tmp/coverage-demo/proposed/checkouts/$v; mkdir -p $d/tests && cp -R copy/skills $d/ && cp copy/tests/test_install.py $d/tests/ && cp mutation/src/$v.py $d/install.py; log=/tmp/coverage-demo/proposed/logs/user-$v-test_gap5_.log; bin/sandbox-user.sh $d env PYTHONPATH=$d/tests:/tmp/coverage-demo/proposed python3 -m unittest -v -k test_gap5_ audit_checks > $log 2>&1 < /dev/null; printf '%s exit=%s %s | %s\\n' $v $? \"$(/usr/bin/grep -E '^Ran ' $log | cut -d' ' -f1-3)\" \"$(tail -n 1 $log)\"; done"
+  },
+  {
+    "n": 89,
+    "summary": "Edit tool: `/home/claude/work/demo-runs/coverage-install/report.md`, eleven corrections from the re-check: - \"no tests were added to it\", and a third confirmation step (the named assertions were run). - Finding 1: the command run from inside the linked folder is quoted as run (`--dry-run triage`), \"runs it by a path that crosses a symlink\", and the assertion is spelled with `cli(..., repo=alias)`. - Finding 3: the assertion is given in the two forms that were run. - Row 5: the `--help` assertion catches the traceback only. - Row 8: `m08` is described as its own case and `g133` is removed. - No visible effect: 21 became 22, limited to Linux and macOS, and marked as not run by hand. - Evidence: `demo/rerun.log`, the note on `~`, and `proposed/` were added. The table's rows for findings 5 and 8 were reworded, and three rows were added so that all 69 passing variants and the four root-only ones are listed."
+  },
+  {
+    "n": 90,
+    "summary": "Two other runs have output folders beside this one (`ci-pr-21` and `panel-install`). Nothing in the checkout is newer than the index rewrite at 08:36:03.",
+    "command": "ls -la --time-style=full-iso /home/claude/work/demo-runs/ | awk '{print $6, $7, $9}'; echo \"--- newest entries under the checkout's .git\"; ls -lat --time-style=full-iso /home/claude/codepail/.git | head -6 | awk '{print $6, $7, $9}'; echo \"--- anything in the checkout newer than the index rewrite\"; find /home/claude/codepail -newermt '2026-12-20 08:36:04' | head"
+  },
+  {
+    "n": 91,
+    "summary": "Edit tool: `report.md`, one sentence added to Evidence about the index rewrite. Read tool: `report.md` (whole file)."
+  },
+  {
+    "n": 92,
+    "summary": "The tests start the installer as a subprocess at lines 77, 140 and 876, always by a path under the resolved temporary home.",
+    "command": "cd /tmp/coverage-demo/copy && /usr/bin/grep -n -E 'def run_with_streams|def run_main|def cli|install\\.py\"|repo=|symlink_to\\(self\\.repo|\"checkout link\"|sys\\.argv|\"argv\"' tests/test_install.py | cut -c1-170"
+  },
+  {
+    "n": 93,
+    "summary": "Confirmed the test lines cited in the table. In the `..` test, the link before the `..` does not exist yet when the path is read.",
+    "command": "cd /tmp/coverage-demo/copy && sed -n '216,228p;284,350p' tests/test_install.py; echo \"--- 529-556\"; sed -n '529,556p' tests/test_install.py; echo \"--- 750-762\"; sed -n '750,762p' tests/test_install.py; echo \"--- 870-880\"; sed -n '870,880p' tests/test_install.py"
+  },
+  {
+    "n": 94,
+    "summary": "Edit tool: `report.md`, three corrections: the nearest test for finding 1 now cites the three places the installer is started, row 7 gives the reason found in entry 93, and row 8 says \"the only test of a missing line\"."
+  },
+  {
+    "n": 95,
+    "summary": "Dead end: these lines hold a different test, not the letter-case one I was looking for.",
+    "command": "cd /tmp/coverage-demo/copy && sed -n '557,577p' tests/test_install.py"
+  },
+  {
+    "n": 96,
+    "summary": "The two skipped letter-case tests (lines 446 and 609) cover an existing link under another spelling and a nested `--into`. Neither covers findings 1 to 9.",
+    "command": "cd /tmp/coverage-demo/copy && /usr/bin/grep -n -E 'def test_equivalent_spelling_on_case_insensitive_filesystem|def test_letter_case_cannot_reach|Case-sensitive filesystem' tests/test_install.py; n=$(/usr/bin/grep -n 'def test_equivalent_spelling_on_case_insensitive_filesystem' tests/test_install.py | cut -d: -f1); sed -n \"${n},$((n+24))p\" tests/test_install.py"
+  },
+  {
+    "n": 97,
+    "summary": "Read tool: `report.md`, lines 26 to 65. Edit tool: `report.md`, one wording fix (the throwaway tests ran outside the checkout)."
+  },
+  {
+    "n": 98,
+    "summary": "Edit tool: this file. Corrected three entry numbers in the notes at the top, added to those notes, and replaced the end of the log, which had listed the appendix and final check before they ran, with entries 68 onward."
+  },
+  {
+    "n": 99,
+    "summary": "Appended the eight helper files below as the appendix. It printed nothing.",
+    "command": "cd /tmp/coverage-demo && for f in bin/sandbox.sh bin/sandbox-user.sh coveragerc bin/mutate.py manual.json bin/confirm.py bin/demo.sh proposed/audit_checks.py; do case $f in *.py) lang=python ;; *.sh) lang=sh ;; *.json) lang=json ;; *) lang=ini ;; esac; printf '\\n### `/tmp/coverage-demo/%s`\\n\\n~~~~%s\\n' \"$f\" \"$lang\"; cat \"$f\"; printf '~~~~\\n'; done >> /home/claude/work/demo-runs/coverage-install/actions.md"
+  },
+  {
+    "n": 100,
+    "summary": "Final state at 09:55. The report has 107 lines and this log has eight appendix sections. The checkout is clean at the same commit, identical to the copy, with `install.py` unchanged (sha256 `1f1485…2ce7`) and the index time still 08:36:03. The real home has no `.agents` or `.gemini`, and `/root/.claude/skills` holds only the two folders it had before. The sandbox home folders are empty, no test process is running, and `/tmp/coverage-demo` holds 189 MB.",
+    "command": "date; ls -la /home/claude/work/demo-runs/coverage-install/; wc -l /home/claude/work/demo-runs/coverage-install/report.md /home/claude/work/demo-runs/coverage-install/actions.md; /usr/bin/grep -c '^### `/tmp/coverage-demo/' /home/claude/work/demo-runs/coverage-install/actions.md; git --no-optional-locks -C /home/claude/codepail status --short --branch --ignored; git -C /home/claude/codepail rev-parse HEAD; stat -c '%y %n' /home/claude/codepail/.git/index; find /home/claude/codepail -newermt '2026-12-20 08:36:04' | head; diff -r --exclude=__pycache__ /home/claude/codepail /tmp/coverage-demo/copy; echo \"diff-exit=$?\"; sha256sum /home/claude/codepail/install.py; ls -d /root/.agents /root/.gemini 2>&1; ls -A /root/.claude/skills; ls -A /tmp/coverage-demo/home /tmp/coverage-demo/fake-root; ps aux | /usr/bin/grep -c '[u]nittest'; du -sh /tmp/coverage-demo"
+  },
+  {
+    "n": 101,
+    "summary": "Edit tool: this file, to replace the placeholder notes of entries 99 and 100 with what those two commands showed. Read tool: this file, in three parts, to proofread the log and the end of the appendix."
+  },
+  {
+    "n": 102,
+    "summary": "Memory tools (read-only): listed the project memory folder and read its index and its note on Python tooling. They agree with the repository (the CI matrix, the PyYAML test group, merge commit `73644a0`). Nothing in the report comes from them."
+  },
+  {
+    "n": 103,
+    "summary": "Edit tool: this file, to extend entry 101 and add entries 102 and 103."
+  }
+]
