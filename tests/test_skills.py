@@ -31,7 +31,9 @@ NOT_TEXT = re.compile(
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
     r"|<<|="
 )
-LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)|\b(?:src|srcset)="([^"\s]+)', re.MULTILINE)
+LINK = re.compile(
+    r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)|\b(?:src|srcset|href)="([^"\s]+)', re.MULTILINE
+)
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 
 
@@ -105,7 +107,7 @@ def heading_slugs(text):
 
 
 def link_targets(text):
-    # Markdown inline and reference links, and the src or srcset of an HTML image.
+    # Markdown inline and reference links, and the src, srcset or href of an HTML element.
     return [inline or reference or html for inline, reference, html in LINK.findall(without_code(text))]
 
 
