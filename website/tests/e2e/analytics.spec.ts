@@ -69,8 +69,20 @@ const settingsOf = (page: Page) =>
 
 test.describe('with JavaScript', () => {
   test.beforeEach(async ({ page }) => {
-    // PostHog sends nothing from a browser that says it is automated, as test browsers do.
-    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    // PostHog sends nothing from a browser that says it is automated, as test browsers do: through
+    // navigator.webdriver, and in Playwright's headless shell, which CI runs, through a
+    // "HeadlessChrome" brand in navigator.userAgentData. Both are hidden here.
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
+      const data = (globalThis as { NavigatorUAData?: { prototype: object } }).NavigatorUAData;
+      const brands = data === undefined ? undefined : Object.getOwnPropertyDescriptor(data.prototype, 'brands')?.get;
+      if (data === undefined || brands === undefined) return;
+      Object.defineProperty(data.prototype, 'brands', {
+        get(this: object) {
+          return (brands.call(this) as { brand: string }[]).filter(({ brand }) => !/headless/i.test(brand));
+        },
+      });
+    });
   });
 
   test('the page names its counters and says it counts visits without cookies', async ({ page, context }) => {
