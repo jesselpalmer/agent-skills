@@ -15,7 +15,7 @@ grading.json with text, passed and evidence), so the viewer can show them.
     python3 evals/run_scenarios.py --list
     python3 evals/run_scenarios.py --export evals-out   # write evals.json per skill, run nothing
 
-Exits 1 when a with-skill run fails an expectation or no cases match, and 3 when a run
+Exits 1 when a with-skill run fails an expectation, and 3 when a run
 or its grading could not finish, with or without the skills. Bad arguments exit 2.
 """
 
@@ -23,7 +23,6 @@ import argparse
 import json
 import sys
 import traceback
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -162,13 +161,24 @@ def run_one(intro, case, config, args):
             except (harness.RunError, OSError, ValueError, TypeError) as error:
                 grading = errored(case, "grading", error)
         grading["skills_loaded"] = loaded
-        (folder / "outputs").mkdir(parents=True, exist_ok=True)
-        (folder / "outputs" / "response.md").write_text(response + "\n", encoding="utf-8")
-        (folder / "grading.json").write_text(json.dumps(grading, indent=2) + "\n", encoding="utf-8")
+        save(folder, response, grading)
     # One broken case must not discard the results of every other case in the pool.
     except Exception as error:  # noqa: BLE001
-        grading = errored(case, "eval", f"{type(error).__name__}: {error}", traceback.format_exc())
+        trace = traceback.format_exc()
+        print(f"{case['id']} {config}:\n{trace}", file=sys.stderr, flush=True)
+        grading = errored(case, "eval", f"{type(error).__name__}: {error}", trace)
+        grading["skills_loaded"] = loaded
+        try:
+            save(folder, response, grading)
+        except OSError as save_error:
+            print(f"could not save {folder}: {save_error}", file=sys.stderr, flush=True)
     return case["id"], config, grading
+
+
+def save(folder, response, grading):
+    (folder / "outputs").mkdir(parents=True, exist_ok=True)
+    (folder / "outputs" / "response.md").write_text(response + "\n", encoding="utf-8")
+    (folder / "grading.json").write_text(json.dumps(grading, indent=2) + "\n", encoding="utf-8")
 
 
 def main(argv=None):
@@ -200,11 +210,13 @@ def main(argv=None):
             (target / "evals.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         print(f"Wrote evals.json for {len(by_skill)} groups to {args.export}")
         return 0
-    if args.list or not pairs:
+    if args.list:
         for _, case in pairs:
             print(f"{case['id']:<22} {case['skill'] or '-':<14} {case['prompt'][:80]}")
         print(f"{len(pairs)} case(s)")
-        return 0 if args.list else 1
+        return 0
+    if not pairs:
+        parser.error("no cases match")
 
     try:
         harness.preflight(args.model, args.timeout)
@@ -226,8 +238,7 @@ def main(argv=None):
         }
         (folder / "eval_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     jobs = [(intro, case, config) for intro, case in pairs for config in configs]
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = list(pool.map(lambda job: run_one(*job, args), jobs))
+    results = harness.run_pool(lambda job: run_one(*job, args), jobs, args.workers)
 
     totals = {config: {"cases": 0, "clean": 0, "errored": 0, "passed": 0, "total": 0} for config in configs}
     for case_id, config, grading in sorted(results, key=lambda r: (r[0], r[1])):

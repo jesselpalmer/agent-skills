@@ -247,6 +247,7 @@ class StreamParsing(unittest.TestCase):
 #   fail-base    runs without skills installed fail
 #   fail-grader  the grader model fails its preflight
 #   hang         every run after the preflight hangs without output
+#   orphan       runs leave a child holding the output open after claude exits
 #   stop-late    trigger runs pick prune, then hang, so the runner must stop at the first tool call
 #   grade-<x>    the grader replies badly: prose, strings, short, or fail (fails everything)
 FAKE_CLAUDE = textwrap.dedent(
@@ -288,6 +289,11 @@ FAKE_CLAUDE = textwrap.dedent(
         sys.exit(0)
     if mode == "hang":
         time.sleep(30)
+    if mode == "orphan":
+        import subprocess
+        subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        result("ok")
+        sys.exit(0)
     if prompt.startswith("You grade"):
         listed = prompt.split("Expectations:")[1].split("Reply with")[0]
         count = len(re.findall(r"(?m)^\\d+\\. ", listed))
@@ -421,6 +427,32 @@ class RunnersWithFakeClaude(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 20)
         self.assertEqual(code, harness.EXIT_UNFINISHED)
         self.assertIn("timed out after 1 seconds", output)
+
+    def test_timeouts_stop_children_that_hold_the_output(self):
+        self.mode("orphan")
+        project = harness.make_project(with_skills=False)
+        self.addCleanup(harness.remove_project, project)
+        started = time.monotonic()
+        with self.assertRaisesRegex(harness.RunError, "timed out after 2 seconds"):
+            harness.run_claude(harness.claude_command("hello"), project, 2)
+        self.assertLess(time.monotonic() - started, 15)
+
+    def test_interrupting_stops_runs_in_progress(self):
+        self.mode("hang")
+        self.addCleanup(harness.STOPPING.clear)
+        project = harness.make_project(with_skills=False)
+        self.addCleanup(harness.remove_project, project)
+
+        def job(number):
+            if number == 0:
+                time.sleep(1)
+                raise KeyboardInterrupt
+            harness.run_claude(harness.claude_command("hello"), project, 60)
+
+        started = time.monotonic()
+        with self.assertRaises(KeyboardInterrupt):
+            harness.run_pool(job, [0, 1, 2], 2)
+        self.assertLess(time.monotonic() - started, 15)
 
     def test_trigger_runner_rejects_bad_arguments(self):
         for args in (["--runs", "0"], ["--skill", "nope"]):
