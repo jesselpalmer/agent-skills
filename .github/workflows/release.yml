@@ -1,0 +1,114 @@
+name: Release skill zips
+
+# Builds one ZIP per skill and attaches them to the rolling "skills-latest"
+# release, so people can upload skills to claude.ai without zipping them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skills/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-skill-zips
+  cancel-in-progress: false
+
+env:
+  TAG: skills-latest
+
+jobs:
+  zips:
+    # Only main publishes, even when the workflow is started by hand.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Skip runs that are behind main
+        id: current
+        run: |
+          # A re-run of an old run must not move the release back to an older commit.
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $head, not $GITHUB_SHA. Skipping publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build one ZIP per skill
+        if: steps.current.outputs.publish == 'true'
+        run: |
+          shopt -s nullglob
+          mkdir -p dist
+          cd skills
+          for dir in */; do
+            s="${dir%/}"
+            if [ ! -f "$s/SKILL.md" ]; then
+              echo "::error::skills/$s has no SKILL.md"
+              exit 1
+            fi
+            # Each ZIP holds the skill's folder, whose name must match the skill's name.
+            zip -r -X -q "../dist/$s.zip" "$s" \
+              -x '*.DS_Store' '*/__pycache__/*' '*.pyc' '*/.git/*'
+          done
+          cd ..
+          if [ -z "$(ls dist)" ]; then
+            echo "::error::No skills found to zip"
+            exit 1
+          fi
+          ls -l dist
+
+      - name: Publish the ZIPs
+        if: steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Create the release on the first run only. Other errors stop the job.
+          if ! out=$(gh release view "$TAG" 2>&1 >/dev/null); then
+            if grep -qi 'not found' <<<"$out"; then
+              gh release create "$TAG" --target "$GITHUB_SHA" --title "Latest skills" \
+                --notes "Building..." --latest=false
+            else
+              echo "::error::gh release view failed: $out"
+              exit 1
+            fi
+          fi
+
+          # Upload first, so the tag and notes only change once every ZIP is in place.
+          if ! gh release upload "$TAG" dist/*.zip --clobber; then
+            echo "::error::Upload failed partway. The release may mix revisions; re-run this workflow."
+            exit 1
+          fi
+
+          # Remove ZIPs for skills that no longer exist.
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            [ -f "dist/$asset" ] || gh release delete-asset "$TAG" "$asset" --yes
+          done <<<"$assets"
+
+          # Check that the release holds exactly the ZIPs just built.
+          expected=$(cd dist && ls | sort)
+          actual=$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::Release assets don't match the build."
+            diff <(echo "$expected") <(echo "$actual") || true
+            exit 1
+          fi
+
+          # skills-latest is a rolling tag, so it is force-moved on purpose.
+          git tag -f "$TAG"
+          if ! git push -f origin "refs/tags/$TAG"; then
+            echo "::error::The ZIPs are updated, but the tag still names the old commit. Re-run this workflow."
+            exit 1
+          fi
+
+          readme="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}#claude-apps-and-cloud-sessions"
+          notes="One ZIP per skill, built from ${GITHUB_SHA::7}. Upload a skill together with the skills it needs, as listed under **Also installs** in the [README]($readme), and upload them all again after an update."
+          gh release edit "$TAG" --title "Latest skills" --notes "$notes" --latest=false
