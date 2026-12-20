@@ -24,7 +24,7 @@ For a `deliver` run or coordinated delivery, use the trusted links below **befor
 
 ## Reuse the right workflow
 
-Choose the route **before editing**. Keep coupled gaps in one task checkout. A large gap list alone does not request parallel delivery, reviews, or PRs. If another workflow already owns delivery, apply the coverage steps inside its assigned scope and return evidence to that lead. Never start a second queue or repeat a current review.
+Choose the route **before editing**. Keep coupled gaps in one task checkout. A large gap list alone does not request parallel delivery, reviews, or PRs. If another workflow already owns delivery, apply the coverage steps inside its assigned scope and return evidence to that lead. Never start a second queue. Reuse a current review of the same result unless the user asks for another pass. The lead runs any requested re-review with fresh reviewers.
 
 Read only the instructions needed for the route. Resolve linked siblings from this file’s physical location after following symlinks. Require the same trusted installation and matching workflow version. If a required step is unavailable, hold that step and anything dependent on it. Continue independent analysis, explain the gap, and suggest `python3 install.py coverage` from a compatible checkout for missing skills.
 
