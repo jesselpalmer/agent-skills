@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import run_skill_validator
 
 # Prints the JSON in FAKE_REPORT and exits with FAKE_CODE, as skill-validator check -o json would.
-FAKE = """import os, sys
+FAKE = """import os, sys, time
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 sys.stdout.write(os.environ.get("FAKE_REPORT", ""))
 sys.stderr.write("fake stderr")
 sys.exit(int(os.environ.get("FAKE_CODE", "0")))
@@ -70,9 +71,7 @@ class ValidatorTests(unittest.TestCase):
         report = {
             "skills": [
                 skill(self.root, "alpha", result("error", "internal link escapes skill directory: ../beta/SKILL.md")),
-                skill(
-                    self.root, "beta", result("error", "internal link escapes skill directory: ../alpha/SKILL.md#a-b")
-                ),
+                skill(self.root, "beta", result("error", "internal link escapes skill directory: ../alpha/SKILL.md")),
             ]
         }
         status, output = self.run_wrapper(report, code=1)
@@ -123,6 +122,25 @@ class ValidatorTests(unittest.TestCase):
         status, output = self.run_wrapper(report)
         self.assertEqual(status, 1)
         self.assertIn("alpha: error: high cross-language contamination (score 0.7)", output)
+
+    def test_reports_high_contamination_in_references(self):
+        alpha = skill(self.root, "alpha")
+        alpha["references_contamination_analysis"] = {"contamination_level": "high", "contamination_score": 0.6}
+        alpha["reference_reports"] = [
+            {"file": "references/a.md", "contamination_analysis": {"contamination_level": "high"}},
+            {"file": "references/b.md", "contamination_analysis": {"contamination_level": "low"}},
+        ]
+        status, output = self.run_wrapper({"skills": [alpha, skill(self.root, "beta")]}, env={"GITHUB_ACTIONS": "true"})
+        self.assertEqual(status, 1)
+        self.assertIn(f"::error file={self.root / 'alpha' / 'references' / 'a.md'}::high", output)
+        self.assertIn("alpha: error: high cross-language contamination (score 0.6)", output)
+        self.assertNotIn("b.md", output)
+
+    def test_fails_when_the_tool_hangs(self):
+        with unittest.mock.patch.object(run_skill_validator, "TIMEOUT", 0.5):
+            status, output = self.run_wrapper("", env={"FAKE_SLEEP": "5"})
+        self.assertEqual(status, 1)
+        self.assertIn("did not finish in 0.5 seconds", output)
 
     def test_passes_a_clean_report(self):
         status, output = self.run_wrapper({"skills": [skill(self.root, "alpha"), skill(self.root, "beta")]})
