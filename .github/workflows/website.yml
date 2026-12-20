@@ -1,31 +1,34 @@
 name: Website
 
-# The site at website/ is generated from the skills, README.md, install.py, tests/*.md and the
-# brand files, so a change to any of them can change a page. The unit tests run install.py (with
-# the runner's python3) to check the output the site shows. Pages also link to LICENSE, which the
-# link check verifies.
+# The site at website/ is generated from the repository files listed in
+# website/src/lib/repo/inputs.ts (the skills, tests, README.md, CONTRIBUTING.md, install.py,
+# LICENSE, the brand files and the workflows it quotes), so a change to any of them can change a
+# page. website/tests/unit/inputs.test.ts checks that both lists below name every one. The unit
+# tests run install.py (with the runner's python3) to check the output the site shows.
 on:
   push:
     branches: [main]
     paths:
       - website/**
       - skills/**
-      - tests/*.md
+      - tests/**
       - README.md
+      - CONTRIBUTING.md
       - install.py
       - LICENSE
       - brand/**
-      - .github/workflows/website.yml
+      - .github/workflows/**
   pull_request:
     paths:
       - website/**
       - skills/**
-      - tests/*.md
+      - tests/**
       - README.md
+      - CONTRIBUTING.md
       - install.py
       - LICENSE
       - brand/**
-      - .github/workflows/website.yml
+      - .github/workflows/**
   schedule:
     # Outside sites change on their own, so their links are checked weekly.
     - cron: "17 6 * * 1"
