@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { about, capitalize, listJoin, numberWord, plural } from '../../src/lib/text.ts';
+import { codeBreaksHtml, codeWords, needsBreaks, shellWords } from '../../src/lib/code-breaks.ts';
+import { quoteLines } from '../../src/lib/repo/catalog.ts';
+import { about, capitalize, escapeHtml, listJoin, numberWord, plural } from '../../src/lib/text.ts';
 import { parseDataYaml } from '../../src/lib/yaml-data.ts';
 
 describe('text helpers', () => {
@@ -39,5 +41,69 @@ describe('the YAML loader for the site data', () => {
 
   test('stops on a syntax error, naming the file', () => {
     expect(() => parseDataYaml('a: [1, 2\n', 'data.yaml')).toThrow(/^data\.yaml: /);
+  });
+});
+
+describe('where code may break across lines', () => {
+  const removal = 'find ~/.agents/skills ~/.claude/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete';
+
+  test('between shell words, keeping quoted arguments and option values together', () => {
+    expect(shellWords(`echo 'a b' "c d" e`)).toEqual(['echo', "'a b'", '"c d"', 'e']);
+    expect(codeWords(removal).map((pieces) => pieces.join(''))).toEqual([
+      'find',
+      '~/.agents/skills',
+      '~/.claude/skills',
+      '-maxdepth 1',
+      '-type l',
+      '-lname "$(pwd -P)/skills/*"',
+      '-print',
+      '-delete',
+    ]);
+  });
+
+  test('after a slash in a path, but never right after a leading /, ~/ or ./', () => {
+    expect(codeWords('~/.gemini/config/skills')).toEqual([['~/.gemini/', 'config/', 'skills']]);
+    expect(codeWords('/ci Diagnose')).toEqual([['/ci'], ['Diagnose']]);
+    expect(codeWords('git clone https://github.com/jesselpalmer/codepail.git')[2]).toEqual(['https://github.com/', 'jesselpalmer/', 'codepail.git']);
+  });
+
+  test('after an underscore or a dot in a long name, but not before a short extension', () => {
+    expect(codeWords('test_unknown_agent_writes_nothing')).toEqual([['test_', 'unknown_', 'agent_', 'writes_', 'nothing']]);
+    expect(codeWords('test_frontmatter_matches_parser.py')).toEqual([['test_', 'frontmatter_', 'matches_', 'parser.py']]);
+    expect(codeWords('--dry-run')).toEqual([['--dry-run']]);
+  });
+
+  test('keeps the text exactly, so what is copied is the command', () => {
+    for (const text of [removal, 'a  b', ' lead', 'x/y/z']) {
+      expect(codeWords(text).map((pieces) => pieces.join('')).join(' ')).toBe(text);
+    }
+  });
+
+  test('splits only code that may not fit a line', () => {
+    expect(needsBreaks('--dry-run')).toBe(false);
+    expect(needsBreaks('SKILL.md')).toBe(false);
+    expect(needsBreaks('python3 install.py')).toBe(true);
+    expect(needsBreaks('skills/ci/SKILL.md')).toBe(true);
+    expect(needsBreaks('test_unknown_agent_writes_nothing')).toBe(true);
+  });
+
+  test('renders escaped pieces, unbreakable unless too long for any line', () => {
+    expect(codeBreaksHtml('a <b> ~/x/y')).toBe('<span class="nw">a</span> <span class="nw">&lt;b&gt;</span> <span class="nw">~/x/</span><wbr><span class="nw">y</span>');
+    expect(codeBreaksHtml('e24d438bb0f41e2becd8b073a3bcb56cf84fd046')).toBe('<span class="nw-long">e24d438bb0f41e2becd8b073a3bcb56cf84fd046</span>');
+    expect(escapeHtml(`"a" & <b>`)).toBe('&quot;a&quot; &amp; &lt;b&gt;');
+  });
+});
+
+describe('finding the lines that hold a quote', () => {
+  const file = ['# Title', '', 'Stay read-only. Do not edit', 'files or trackers.', ''].join('\n');
+
+  test('on one line, or across a line break', () => {
+    expect(quoteLines(file, 'Stay read-only.')).toEqual({ line: 3, endLine: 3 });
+    expect(quoteLines(file, 'Do not edit files or trackers.')).toEqual({ line: 3, endLine: 4 });
+  });
+
+  test('not at all when the file no longer says it', () => {
+    expect(quoteLines(file, 'Edit anything.')).toBeUndefined();
+    expect(quoteLines(file, '  ')).toBeUndefined();
   });
 });

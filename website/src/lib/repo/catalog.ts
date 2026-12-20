@@ -129,6 +129,37 @@ export function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * The lines of a file that hold a quote, matched the way checkCatalog matches it (whitespace
+ * collapsed, so a quote can span a line break), for linking each quote to where it is.
+ */
+export function quoteLines(raw: string, quote: string): { line: number; endLine: number } | undefined {
+  const target = normalize(quote);
+  if (target === '') return undefined;
+  // The file with its whitespace collapsed, and where in the file each character came from.
+  let text = '';
+  const from: number[] = [];
+  let pendingSpace = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const char = raw.charAt(i);
+    if (/\s/.test(char)) {
+      pendingSpace = text.length > 0;
+      continue;
+    }
+    if (pendingSpace) {
+      text += ' ';
+      from.push(i);
+      pendingSpace = false;
+    }
+    text += char;
+    from.push(i);
+  }
+  const start = text.indexOf(target);
+  if (start === -1) return undefined;
+  const lineAt = (index: number) => raw.slice(0, index).split('\n').length;
+  return { line: lineAt(from[start] ?? 0), endLine: lineAt(from[start + target.length - 1] ?? 0) };
+}
+
 /** For phrases a reader types: ignore case, and treat hyphens as spaces, so "review only" matches "A review-only request". */
 function loose(text: string): string {
   return normalize(text.toLowerCase().replace(/-/g, ' '));

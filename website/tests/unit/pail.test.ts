@@ -65,10 +65,23 @@ describe('Fig. 1, the pail drawn from the skills', () => {
     expect(more.tiers.at(-1)?.bars.map((bar) => bar.skill)).toEqual(['new']);
   });
 
-  test('refuses a tier with more skills than it can hold, rather than drawing bars through its walls', () => {
+  test('narrows every bar when a tier gets crowded, keeping the bars inside the tier', () => {
     const crowded = Array.from({ length: 8 }, (_, i) => ({ name: `skill-${i}`, words: 500 }));
+    const narrow = pailDrawing([...jobs.slice(0, -1), { number: jobs.length, skills: crowded }]);
+    const widths = new Set(narrow.tiers.flatMap((tier) => tier.bars.map((bar) => bar.width)));
+    expect(widths.size).toBe(1);
+    expect([...widths][0]).toBeLessThan(drawing.tiers[0]?.bars[0]?.width ?? 0);
+    const last = narrow.tiers.at(-1);
+    for (const bar of last?.bars ?? []) {
+      expect(bar.x).toBeGreaterThan(last?.rim.x ?? Infinity);
+      expect(bar.x + bar.width).toBeLessThan((last?.rim.x ?? 0) + (last?.rim.width ?? 0));
+    }
+  });
+
+  test('refuses a tier too crowded to draw, rather than drawing slivers', () => {
+    const crowded = Array.from({ length: 11 }, (_, i) => ({ name: `skill-${i}`, words: 500 }));
     expect(() => pailDrawing([...jobs.slice(0, -1), { number: jobs.length, skills: crowded }])).toThrow(
-      new RegExp(`^Fig\\. 1: tier ${jobs.length} has 8 skills, and only \\d bars fit\\.`),
+      `Fig. 1: tier ${jobs.length} has 11 skills, too many to draw. Widen the tiers in src/lib/pail.ts.`,
     );
   });
 });

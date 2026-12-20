@@ -15,7 +15,7 @@ import {
   readmeParagraphHtml,
   readmeSentenceHtml,
 } from '../lib/readme-content.ts';
-import { numberWord } from '../lib/text.ts';
+import { capitalize, numberWord } from '../lib/text.ts';
 import { sourceUrl } from '../site.ts';
 
 const repo = getRepository();
@@ -52,6 +52,7 @@ const compatibility = await Promise.all(
   })),
 );
 const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;
+const compatibilityColumns = ['Agent', 'Status', 'Skills appear', 'Read-only skill runs', 'Subagent tool', 'Checked'] as const;
 const captured = 'Captured from this commit’s installer in an empty home folder that has a ~/.claude folder. Output is complete and unedited.';
 ---
 
@@ -139,16 +140,18 @@ const captured = 'Captured from this commit’s installer in an empty home folde
         <div class="markdown" set:html={reload} />
         <p>Then, in any Git repository, run <code>{prune.name}</code>:</p>
         <Command kind="agent" skill={prune.name} args={prune.readme.exampleArgs} label={`the example prompt for ${prune.name}`} />
-        <p>
-          Expect a report and no changes: <Md text={prune.catalog.bare} />
-        </p>
+        <p>Expect a report and no changes.</p>
+        <dl class="sheet">
+          <dt class="label">A bare run</dt>
+          <dd><Md text={prune.catalog.bare} /></dd>
+        </dl>
       </li>
       <li>
         <span class="label step-number">Step 6</span>
         <h2 id="stop">Set a stopping point</h2>
         <p>
-          {repo.skills.filter((s) => s.catalog.reach === 'publishes').length} skills can go all the way to a merge. Add
-          words to a request to stop sooner:
+          {capitalize(numberWord(repo.skills.filter((s) => s.catalog.reach === 'publishes').length))} skills can go all
+          the way to a merge. Add words to a request to stop sooner:
         </p>
         <dl class="sheet">
           {
@@ -176,32 +179,28 @@ const captured = 'Captured from this commit’s installer in an empty home folde
         <p>
           <strong>Verified</strong> means the skills appeared in that agent, a read-only skill ran end to end, and the
           agent's tool for starting independent reviewers was found. <strong>Partly checked</strong> means the skills
-          appeared but not every check was completed there. Other agents that read <code>SKILL.md</code> skills are
-          expected to work, but haven't been checked.
+          appeared but not every check was completed there. Other agents that read <code>SKILL.md</code> skills haven't
+          been checked. Every skill follows the Agent Skills specification, so they are expected to work.
         </p>
         <Fragment set:html={compatibilityText.before} />
         <TableScroll label="compatibility checks by agent">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col" class="label">Agent</th>
-                <th scope="col" class="label">Status</th>
-                <th scope="col" class="label">Skills appear</th>
-                <th scope="col" class="label">Read-only skill runs</th>
-                <th scope="col" class="label">Subagent tool</th>
-                <th scope="col" class="label">Checked</th>
+          {/* Explicit roles keep the table's semantics when phones show each agent as a block. */}
+          <table class="compat-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                {compatibilityColumns.map((column) => <th scope="col" role="columnheader" class="label">{column}</th>)}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {
                 compatibility.map((row) => (
-                  <tr data-status={row.status}>
-                    <th scope="row">{row.agent}</th>
-                    <td class="status">{statusLabel[row.status]}</td>
-                    <td set:html={row.skillsAppear} />
-                    <td set:html={row.readOnlyRun} />
-                    <td set:html={row.subagentTool} />
-                    <td>{row.checked ?? 'Not yet'}</td>
+                  <tr role="row" data-status={row.status}>
+                    <th scope="row" role="rowheader">{row.agent}</th>
+                    <td role="cell" class="status" data-label={compatibilityColumns[1]}>{statusLabel[row.status]}</td>
+                    <td role="cell" data-label={compatibilityColumns[2]} set:html={row.skillsAppear} />
+                    <td role="cell" data-label={compatibilityColumns[3]} set:html={row.readOnlyRun} />
+                    <td role="cell" data-label={compatibilityColumns[4]} set:html={row.subagentTool} />
+                    <td role="cell" data-label={compatibilityColumns[5]}>{row.checked ?? 'Not yet'}</td>
                   </tr>
                 ))
               }

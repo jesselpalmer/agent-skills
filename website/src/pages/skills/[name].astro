@@ -1,4 +1,5 @@
 ---
+import Code from '../../components/Code.astro';
 import type { GetStaticPaths } from 'astro';
 import Command from '../../components/Command.astro';
 import Md from '../../components/Md.astro';
@@ -13,8 +14,8 @@ import { invocationsFor } from '../../lib/invocation.ts';
 import { renderInline, renderMarkdown, SKILL_HEADING_PREFIX } from '../../lib/markdown.ts';
 import { deliveryWarningHtml, readmeCommandLines } from '../../lib/readme-content.ts';
 import { getRepository, skillByName, type RelationKind } from '../../lib/repo/index.ts';
-import { plural } from '../../lib/text.ts';
-import { site, sourceUrl } from '../../site.ts';
+import { listJoin, plural } from '../../lib/text.ts';
+import { linesUrl, site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() =>
   getRepository().skills.map((skill) => ({ params: { name: skill.name }, props: { name: skill.name } }))) satisfies GetStaticPaths;
@@ -42,6 +43,9 @@ const scenarios = await Promise.all(
   })),
 );
 const invocations = invocationsFor(skill.name, skill.readme.exampleArgs, repo.readme.invocation);
+// The command block above the sheet shows the slash form, so the sheet lists only the other forms.
+const slashAgents = invocations.flatMap((inv) => (inv.style === 'slash' ? inv.agents : []));
+const otherInvocations = invocations.filter((inv) => inv.style !== 'slash');
 const examples = [
   { prompt: skill.readme.example, source: 'README.md' },
   ...catalog.examples.filter((e) => e.prompt !== skill.readme.example),
@@ -122,16 +126,19 @@ const sections = [
           <h2 id="try">Try it</h2>
           <p>{skill.description}</p>
           <Command kind="agent" skill={skill.name} args={skill.readme.exampleArgs} label={`the example prompt for ${skill.name}`} />
-          <dl class="sheet invocations">
-            {
-              invocations.map((inv) => (
-                <>
-                  <dt class="label">{inv.agents.join(', ')}</dt>
-                  <dd>{inv.style === 'name' ? inv.hint : <code>{inv.command}</code>}</dd>
-                </>
-              ))
-            }
-          </dl>
+          {slashAgents.length > 0 && <p class="small">As typed in {listJoin(slashAgents)}.</p>}
+          {
+            otherInvocations.length > 0 && (
+              <dl class="sheet invocations">
+                {otherInvocations.map((inv) => (
+                  <>
+                    <dt class="label">{listJoin(inv.agents)}</dt>
+                    <dd>{inv.style === 'name' ? inv.hint : <Code text={inv.command} />}</dd>
+                  </>
+                ))}
+              </dl>
+            )
+          }
         </section>
 
         <section aria-labelledby="bare">
@@ -176,16 +183,14 @@ const sections = [
             {
               examples.map((example) => (
                 <li>
-                  <code>/{example.prompt}</code>{' '}
-                  <a class="source small" href={sourceUrl(example.source)}>
-                    from {example.source}
-                  </a>
+                  <Code text={`/${example.prompt}`} />{' '}
+                  <a class="source small" href={sourceUrl(example.source)}>from {example.source}</a>
                 </li>
               ))
             }
           </ul>
           <p>
-            Codex offers this prompt for the skill: <code>{skill.codexPrompt}</code>
+            Codex offers this prompt for the skill: <Code text={skill.codexPrompt} />
           </p>
         </section>
 
@@ -195,10 +200,12 @@ const sections = [
             run ? (
               <>
                 <p>
-                  From a real run on {site.name}'s own repository: <code>{run.prompt}</code>
+                  From a real run on {site.name}'s own repository: <Code text={run.prompt} />
                 </p>
-                <RunResult demo={run} heading="h3" />
-                <p>
+                <div class="example-result">
+                  <RunResult demo={run} heading="h3" />
+                </div>
+                <p class="every-step">
                   <a href={`/runs/${run.id}`}>Every step of this run, {run.steps.length} in all</a>
                 </p>
               </>
@@ -374,11 +381,8 @@ const sections = [
               <ul>
                 {related.map((r) => (
                   <li>
-                    <a href={`/skills/${r.skill.name}`}>
-                      <code>{r.skill.name}</code>
-                    </a>
-                    : {r.skill.tagline}
-                    {r.reason && <span class="muted"> ({r.reason})</span>}
+                    <a href={`/skills/${r.skill.name}`}><code>{r.skill.name}</code></a>: {r.skill.tagline}
+                    {r.reason && <span class="muted">({r.reason})</span>}
                   </li>
                 ))}
               </ul>
@@ -423,9 +427,7 @@ const sections = [
             {
               skill.files.map((file) => (
                 <li>
-                  <a href={sourceUrl(file.path)}>
-                    <code>{file.name}</code>
-                  </a>
+                  <a href={sourceUrl(file.path)}><Code text={file.name} /></a>{' '}
                   <span class="muted">
                     {file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}
                   </span>
@@ -434,7 +436,8 @@ const sections = [
             }
           </ul>
           <p>
-            Below is the complete <code>SKILL.md</code> your agent reads, workflow version {skill.workflowVersion}.
+            Below is the body of <code>SKILL.md</code>, workflow version {skill.workflowVersion}, rendered for reading. Your
+            agent reads <a href={linesUrl(`skills/${skill.name}/SKILL.md`, 1)}>the file as written</a>, front matter included.
           </p>
           <div class="markdown" set:html={instructions.html} />
         </section>

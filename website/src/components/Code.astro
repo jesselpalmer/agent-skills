@@ -1,0 +1,18 @@
+---
+/**
+ * Inline code that may be too long for one line, such as a prompt, a path or a command with
+ * flags. It breaks only between words and after slashes (see lib/code-breaks.ts); other inline
+ * code on the site never breaks.
+ */
+import { codeBreaksHtml, needsBreaks } from '../lib/code-breaks.ts';
+
+interface Props {
+  text: string;
+  class?: string | undefined;
+}
+
+const { text, class: className } = Astro.props;
+const breaks = needsBreaks(text);
+---
+
+{breaks ? <code class:list={['code-breaks', className]} set:html={codeBreaksHtml(text)} /> : <code class={className}>{text}</code>}

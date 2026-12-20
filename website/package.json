@@ -27,7 +27,6 @@
     "@astrojs/sitemap": "3.7.8",
     "@fontsource-variable/archivo": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource/besley": "5.3.1",
     "astro": "7.5.2",
     "github-slugger": "2.0.0",
     "unist-util-visit": "5.2.0",

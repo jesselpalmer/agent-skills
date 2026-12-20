@@ -3,9 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { repoRoot } from '../lib/repo/files.ts';
 import { pagePath, repoUrl, site } from '../site.ts';
-// The two faces the first screen needs; the others load when used.
+// The face the first screen's headings and text need; the others load when used.
 import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
-import besley from '@fontsource/besley/files/besley-latin-700-normal.woff2?url';
 
 interface Props {
   /** Page title without the site name. Leave out on the home page. */
@@ -55,7 +54,6 @@ const structured = [
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{fullTitle}</title>
-<link rel="preload" href={besley} as="font" type="font/woff2" crossorigin />
 <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin />
 <meta name="description" content={description} />
 <link rel="canonical" href={canonical} />

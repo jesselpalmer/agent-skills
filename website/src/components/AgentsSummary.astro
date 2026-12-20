@@ -15,26 +15,24 @@ const groups = [
 const dates = [...new Set(rows.flatMap((row) => (row.checked ? [row.checked] : [])))];
 ---
 
-<div class="agents">
+<dl class="agents">
   {
-    groups.map((group) => (
-      <div>
-        <p class="label">{group.label}</p>
-        <ul>
-          {rows
-            .filter((row) => row.status === group.status)
-            .map((row) => (
-              <li>
-                {row.name} {row.version && <span class="agent-version">{row.version}</span>}
-              </li>
-            ))}
-        </ul>
-      </div>
-    ))
+    groups.map((group) => {
+      const agents = rows.filter((row) => row.status === group.status);
+      return (
+        agents.length > 0 && (
+          <div>
+            <dt class="label">{group.label}</dt>
+            <dd>{agents.map((row, i) => <>{i > 0 && ', '}{row.name}{row.version && <>{' '}<span class="agent-version">{row.version}</span></>}</>)}</dd>
+          </div>
+        )
+      );
+    })
   }
-</div>
+</dl>
 <p class="small agents-note">
   Verified means the skills appeared, a read-only skill ran end to end, and the agent's tool for starting independent
   reviewers was found. {dates.length === 1 && <>Checked {dates[0]}.</>} Other agents that read <code>SKILL.md</code>
-  skills are expected to work but haven't been checked. <a href="/start#compatibility">The checks for each agent</a>
+  skills haven't been checked. Every skill follows the Agent Skills specification, so they are expected to work.
+  <a href="/start#compatibility">The checks for each agent</a>
 </p>

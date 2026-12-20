@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { readmeParagraphHtml } from '../lib/readme-content.ts';
 import { getRepository } from '../lib/repo/index.ts';
+import { numberWord } from '../lib/text.ts';
 import { issuesUrl, repoUrl, site, sourceUrl } from '../site.ts';
 
 const intro = await readmeParagraphHtml('A toolbox of agent skills');
@@ -66,7 +67,7 @@ const repo = getRepository();
         <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
         <p>
           The mark is a stacked pail, a lid and tiers under one wire handle. In the drawing on the home page each tier is
-          one of the {repo.jobs.length} jobs, holding its skills.
+          one of the {numberWord(repo.jobs.length)} jobs, holding its skills.
         </p>
       </div>
     </section>
