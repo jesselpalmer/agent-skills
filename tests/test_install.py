@@ -64,11 +64,12 @@ class InstallerTests(unittest.TestCase):
         shutil.copy2(ROOT / "install.py", self.repo)
 
     def installer_env(self, **extra):
-        """Return the environment for an installer run under the temporary home.
+        """Return the environment for an installer run under the temporary home, with extra variables added.
 
-        Apple's Python, the default python3 on macOS, caches bytecode under ~/Library/Caches,
-        so bytecode writing is turned off to keep the home's contents down to the installer's."""
-        return dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1", **extra)
+        Apple's Python (/usr/bin/python3 from the Command Line Tools) writes bytecode under
+        ~/Library/Caches. That would put files in the temporary home, which some tests expect to
+        hold only what the installer creates, so bytecode writing is turned off."""
+        return {**os.environ, "HOME": str(self.home), "PYTHONDONTWRITEBYTECODE": "1", **extra}
 
     def cli(self, *args, ok=True, cwd=None, repo=None):
         """Run a checkout's installer under the temporary home and return its combined output."""

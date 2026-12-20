@@ -212,6 +212,9 @@ class SkillSpecTests(unittest.TestCase):
         try:
             import yaml
         except ImportError:
+            # CI sets REQUIRE_PYYAML so that this check can't quietly stop running there.
+            if os.environ.get("REQUIRE_PYYAML"):
+                raise
             self.skipTest("PyYAML is not installed")
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):
