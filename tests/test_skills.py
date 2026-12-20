@@ -31,7 +31,7 @@ NOT_TEXT = re.compile(
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
     r"|<<|="
 )
-LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.MULTILINE)
+LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)|\b(?:src|srcset)="([^"\s]+)', re.MULTILINE)
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 
 
@@ -105,7 +105,8 @@ def heading_slugs(text):
 
 
 def link_targets(text):
-    return [inline or reference for inline, reference in LINK.findall(without_code(text))]
+    # Markdown inline and reference links, and the src or srcset of an HTML image.
+    return [inline or reference or html for inline, reference, html in LINK.findall(without_code(text))]
 
 
 def anchors(path):
@@ -255,7 +256,12 @@ class SkillSpecTests(unittest.TestCase):
                 self.assertRegex(text, rf'(?m)^  default_prompt: "[^"]*\${name}(?![\w-])[^"]*"$')
 
     def test_relative_links_resolve(self):
-        for path in [ROOT / "README.md", *SKILL_FILES, *sorted((ROOT / "tests").glob("*.md"))]:
+        for path in [
+            ROOT / "README.md",
+            ROOT / "brand/README.md",
+            *SKILL_FILES,
+            *sorted((ROOT / "tests").glob("*.md")),
+        ]:
             for target in local_links(path):
                 with self.subTest(file=str(path.relative_to(ROOT)), link=target):
                     file, _, fragment = target.partition("#")

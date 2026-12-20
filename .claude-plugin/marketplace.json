@@ -8,8 +8,7 @@
   "plugins": [
     {
       "name": "codepail",
-      "source": "./",
-      "description": "Every Codepail skill in one plugin."
+      "source": "./"
     }
   ]
 }

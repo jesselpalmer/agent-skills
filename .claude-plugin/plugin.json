@@ -1,6 +1,6 @@
 {
   "name": "codepail",
-  "description": "A toolbox of agent skills for software engineers: plan work, review code, diagnose CI, find test coverage gaps, and ship changes.",
+  "description": "A toolbox of agent skills for software engineers: plan work, review code, diagnose CI, find test coverage gaps, and deliver changes.",
   "author": {
     "name": "Jesse Palmer",
     "url": "https://github.com/jesselpalmer"
