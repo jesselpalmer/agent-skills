@@ -37,7 +37,7 @@
     {"skill": "design", "query": "Rework the settings page information architecture, it's a mess. I want a proposal before anyone codes"},
 
     {"skill": "do-the-things", "query": "Go through the backlog, check what's already done in the code, pick what's left for the beta goal, ship it, and leave me a handoff"},
-    {"skill": "do-the-things", "query": "just take care of the 1.0 milestone end to end: figure out which open issues are already done, ship the rest, merge what's ready and clean up after"},
+    {"skill": "do-the-things", "query": "just take care of the 1.0 milestone end to end: figure out which open issues are already done, ship what still matters for 1.0, merge what's ready and clean up after"},
     {"skill": "do-the-things", "query": "Figure out what still needs doing for the pilot from our issues and roadmap, then get it built and merged, and tell me where things stand when you're done"},
 
     {"skill": "panel", "query": "Get three independent reviewers to look at this migration plan and tell me where they disagree"},
@@ -60,14 +60,14 @@
 
     {"skill": "release", "query": "Plan the next release: what version should it be, and draft the changelog from merged PRs since v2.4.0"},
     {"skill": "release", "query": "cut v3.0.0: tag it, publish the GitHub release and push the package to npm"},
-    {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version, draft the changelog, and list what has to happen before we publish."},
+    {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version number and what has to land before we publish it."},
     {"skill": "release", "query": "draft release notes for 1.8 and prepare the version bump PR, don't publish anything yet"},
 
     {"skill": "retro", "query": "Looking back at this chat, which of the skills went badly and how should their instructions change?"},
     {"skill": "retro", "query": "I had to correct you on the review step three times today. What should change in the skill so that stops happening?"},
     {"skill": "retro", "query": "do a quick retrospective on how the delivery skill worked in this session"},
 
-    {"skill": "start-task", "query": "Fix the typo in the README heading. Another session has uncommitted changes in this checkout, so keep my edit separate from theirs.", "also": ["deliver"]},
+    {"skill": "start-task", "query": "Fix the typo in the README heading. Another session has uncommitted changes in this checkout, so keep my edit separate from theirs."},
     {"skill": "start-task", "query": "Set up an isolated worktree and branch for issue 44 before you touch anything"},
     {"skill": "start-task", "query": "add a unit test for the slugify helper. other sessions are working in this checkout too"},
     {"skill": "start-task", "query": "Resume the work on the auth-refresh branch in its worktree from yesterday"},
