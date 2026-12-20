@@ -8,8 +8,13 @@
  * An agent prompt names its skill, so the parts list's syntax switch can show it as /name or $name.
  */
 import CopyScript from './CopyScript.astro';
+import { codeBreaksHtml } from '../lib/code-breaks.ts';
 
-/** wrap: break long lines instead of scrolling, for a narrow column where the whole command must show. */
+/**
+ * Long lines wrap between words, under a hanging indent, so the whole command shows on any screen:
+ * a reader should see all of a command, such as one that deletes, before running it. Breaks never
+ * fall inside a word or a flag (see lib/code-breaks.ts). wrap={false} scrolls long lines instead.
+ */
 type Props =
   | { kind?: 'shell'; lines: readonly string[]; label: string; wrap?: boolean }
   | { kind: 'agent'; skill: string; args: string; label: string; wrap?: boolean };
@@ -19,10 +24,11 @@ const isAgent = props.kind === 'agent';
 const agentText = isAgent ? (props.args ? `${props.skill} ${props.args}` : props.skill) : '';
 const lines = isAgent ? [`/${agentText}`] : props.lines;
 const copy = lines.join('\n');
+const wrap = props.wrap ?? true;
 ---
 
-<div class="command" data-command data-kind={isAgent ? 'agent' : 'shell'} data-wrap={props.wrap ? '' : undefined}>
-  <pre tabindex="0" aria-label={props.label}><code data-copy-text {...(isAgent ? { 'data-agent-prompt': agentText } : {})}>{lines.map((line, i) => <>{i > 0 && '\n'}<span class="line">{line}</span></>)}</code></pre>
+<div class="command" data-command data-kind={isAgent ? 'agent' : 'shell'} data-wrap={wrap ? '' : undefined}>
+  <pre {...(wrap ? {} : { tabindex: '0', 'aria-label': props.label })}><code data-copy-text {...(isAgent ? { 'data-agent-prompt': agentText } : {})}>{lines.map((line, i) => <>{i > 0 && '\n'}{wrap ? <span class="line" set:html={codeBreaksHtml(line)} /> : <span class="line">{line}</span>}</>)}</code></pre>
   <button type="button" class="copy-button" data-copy={copy} aria-label={`Copy ${props.label}`} hidden>Copy</button>
 </div>
 

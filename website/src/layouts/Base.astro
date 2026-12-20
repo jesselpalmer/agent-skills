@@ -5,7 +5,6 @@ import { commitUrl, issuesUrl, pagePath, repoUrl, shortCommit, site, sourceUrl }
 import logo from '../../../brand/logo/codepail-logo.svg?url';
 // Brand colours first, then the site's tokens and fonts, then its styles.
 import '../../../brand/tokens.css';
-import '@fontsource/besley/latin-700.css';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import '../styles/fonts.css';
@@ -37,9 +36,7 @@ const current = (section: string) => (path === section ? 'page' : path.startsWit
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="wrap header-row">
-        <a class="brand" href="/" aria-current={path === '/' ? 'page' : undefined}>
-          <img src={logo} alt={site.name} width="132" height="32" />
-        </a>
+        <a class="brand" href="/" aria-current={path === '/' ? 'page' : undefined}><img src={logo} alt={site.name} width="132" height="32" /></a>
         <nav class="site-nav" aria-label="Main">
           <button type="button" class="menu-button" popovertarget="site-menu" aria-label="Menu">Menu</button>
           <ul class="nav-list" id="site-menu" popover>

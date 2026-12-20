@@ -4,6 +4,7 @@
  * change it, how to try and install it, and its files. The parts list opens it in place; the
  * skill's own page has the same facts at more length.
  */
+import Code from './Code.astro';
 import Command from './Command.astro';
 import Md from './Md.astro';
 import Quote from './Quote.astro';
@@ -113,9 +114,7 @@ const { catalog } = skill;
       {
         skill.files.map((file) => (
           <li>
-            <a href={sourceUrl(file.path)}>
-              <code>{file.name}</code>
-            </a>
+            <a href={sourceUrl(file.path)}><Code text={file.name} /></a>{' '}
             <span class="muted">{file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}</span>
           </li>
         ))

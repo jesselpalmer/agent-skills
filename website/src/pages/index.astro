@@ -1,4 +1,5 @@
 ---
+import Code from '../components/Code.astro';
 import AgentsSummary from '../components/AgentsSummary.astro';
 import Command from '../components/Command.astro';
 import Output from '../components/Output.astro';
@@ -62,10 +63,10 @@ const uninstall = readmeCommandLines('Uninstall');
           <Command lines={installLines} label="the install commands" />
           <ul class="cover-hints">
             <li>
-              Look first: <code>python3 install.py --dry-run</code> prints every link and changes nothing.
+              Look first: <Code text="python3 install.py --dry-run" /> prints every link and changes nothing.
             </li>
             <li>
-              Just one: <code>python3 install.py {ci.name}</code> links {ci.name} and the {numberWord(ci.installs.length)}
+              Just one: <Code text={`python3 install.py ${ci.name}`} /> links {ci.name} and the {numberWord(ci.installs.length)}
               skills it needs.
             </li>
           </ul>
@@ -83,7 +84,7 @@ const uninstall = readmeCommandLines('Uninstall');
     <ul class="spec-strip" aria-label="Facts">
       <li>{skillCount} skills</li>
       <li>Plain Markdown, no runtime</li>
-      <li>Installer: one Python file, no network requests</li>
+      <li>Installer: <a href={sourceUrl('install.py')}>one Python file</a>, no network requests</li>
       <li>macOS or Linux, Git, Python 3.9 or later</li>
       <li><a href={sourceUrl('LICENSE')}>MIT</a></li>
       <li>Made by <a href="/about">{site.author.name}</a></li>
@@ -105,8 +106,7 @@ const uninstall = readmeCommandLines('Uninstall');
           {
             demos.map((demo, i) => (
               <button type="button" role="tab" id={`tab-${demo.id}`} aria-controls={`run-${demo.id}`} aria-selected={i === 0 ? 'true' : 'false'} data-tab>
-                <span class="tab-skill">{demo.skill}</span>
-                {demo.question}
+                <span class="tab-skill">{demo.skill}</span> <span class="tab-question">{demo.question}</span>
               </button>
             ))
           }
@@ -166,13 +166,13 @@ const uninstall = readmeCommandLines('Uninstall');
           </dd>
           <dt class="label">Updating</dt>
           <dd>
-            Skills are links into your clone, so they change only when you pull. Run <code>git pull --ff-only</code>,
-            then rerun the installer.
+            Skills are links into your clone, so they change only when you pull. Run <Code text="git pull --ff-only" />,
+            then rerun the installer with the skill names and options you used before.
           </dd>
           <dt class="label">Removing</dt>
           <dd>
             From the checkout, this removes only the links that point into it:
-            <Command lines={uninstall} label="the command that removes the links" wrap />
+            <Command lines={uninstall} label="the command that removes the links" />
           </dd>
           <dt class="label">Tested on itself</dt>
           <dd>
@@ -184,8 +184,8 @@ const uninstall = readmeCommandLines('Uninstall');
       <figure class="fig fig-wide" aria-labelledby="fig-2-caption">
         <Output source={`$ ${dryRun.command}`} text={dryRun.output} note="Output is complete and unedited." />
         <figcaption id="fig-2-caption">
-          <span class="label">Fig. 2</span>What <code>{dryRun.command}</code> prints: every link it would make, and
-          nothing changed. Captured from this commit's installer in an empty home folder that has a
+          <span class="label">Fig. 2</span>What <Code text={dryRun.command} /> prints: every link it would make. It
+          changes nothing. Captured from this commit's installer in an empty home folder that has a
           <code>~/.claude</code> folder, so Claude Code counts as detected. Your paths will differ.
         </figcaption>
       </figure>

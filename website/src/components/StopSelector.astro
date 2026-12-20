@@ -9,7 +9,8 @@ import Command from './Command.astro';
 import Md from './Md.astro';
 import Quote from './Quote.astro';
 import { getRepository } from '../lib/repo/index.ts';
-import { capitalize, numberWord } from '../lib/text.ts';
+import { capitalize, escapeHtml, listJoin, numberWord } from '../lib/text.ts';
+import type { Phrase, StoppingPoint } from '../lib/repo/index.ts';
 
 interface Props {
   /** The id of the band's heading, for the section's label. */
@@ -31,6 +32,13 @@ const initial = points.length - 1;
 const split = (prompt: string) => {
   const [skill = '', ...rest] = prompt.split(' ');
   return { skill, args: rest.join(' ') };
+};
+// Built as one string, so no space can fall between a phrase and the punctuation after it.
+const code = (phrases: readonly Phrase[]) => phrases.map((p) => `<code>${escapeHtml(p.phrase)}</code>`);
+const saysLine = (point: StoppingPoint) => {
+  if (point.say.length === 0) return 'Say nothing: this is what a bare run does.';
+  const also = point.alsoSaidAs && point.alsoSaidAs.length > 0 ? ` (or ${code(point.alsoSaidAs).join(', ')})` : '';
+  return `Say ${listJoin(code(point.say), 'or')}${also}.`;
 };
 ---
 
@@ -75,35 +83,7 @@ const split = (prompt: string) => {
             <section class="stop-panel" data-stop={point.id} aria-labelledby={`stop-${point.id}`}>
               <div>
                 <h3 id={`stop-${point.id}`}>{point.label}</h3>
-                <p class="says-line">
-                  {point.say.length === 0 ? (
-                    'Say nothing: this is what a bare run does.'
-                  ) : (
-                    <>
-                      Say{' '}
-                      {point.say.map((p, i) => (
-                        <>
-                          {i > 0 && (i === point.say.length - 1 ? ' or ' : ', ')}
-                          <code>{p.phrase}</code>
-                        </>
-                      ))}
-                      {point.alsoSaidAs && point.alsoSaidAs.length > 0 && (
-                        <>
-                          {' '}
-                          (or{' '}
-                          {point.alsoSaidAs.map((p, i) => (
-                            <>
-                              {i > 0 && ', '}
-                              <code>{p.phrase}</code>
-                            </>
-                          ))}
-                          )
-                        </>
-                      )}
-                      .
-                    </>
-                  )}
-                </p>
+                <p class="says-line" set:html={saysLine(point)} />
                 <p>
                   <Md text={point.summary} />
                 </p>
@@ -128,10 +108,12 @@ const split = (prompt: string) => {
           ))
         }
       </div>
-      <p class="stops-note">
-        With any of them, you can add <code>{repo.greenCi.phrase}</code>. <Md text={repo.greenCi.summary} /> Branch
-        protections and required approvals still apply.
-      </p>
+      <div class="stops-note">
+        <p>
+          With any of them, you can add <code>{repo.greenCi.phrase}</code>. <Md text={repo.greenCi.summary} /> Branch
+          protections and required approvals still apply.
+        </p>
+      </div>
     </div>
   </section>
 </div>

@@ -61,11 +61,12 @@ const TIER_WIDTH = 264; // Width of the first tier's top edge.
 const TAPER = 8; // Each tier is this much narrower than the one above.
 const SLOPE = 4; // Each side of a tier leans in by this much from top to bottom.
 const RIM = 6;
-const BAR_WIDTH = 20;
+const MAX_BAR_WIDTH = 26; // Bars are this wide unless a crowded tier needs them narrower.
+const MIN_BAR_WIDTH = 8;
 const BAR_GAP = 12;
 const FLOOR = 10; // Wall thickness under the bars.
-const HEADROOM = 12; // Space between the tallest bar and the rim.
-const BALLOON_R = 15;
+const HEADROOM = 6; // Space between the tallest bar and the rim.
+const BALLOON_R = 18;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -88,33 +89,51 @@ function tierPath(x: number, y: number, top: number, height: number): string {
   ].join(' ');
 }
 
+/** Width of tier i's top edge: each tier is narrower than the one above. */
+const tierWidth = (i: number) => TIER_WIDTH - i * TAPER;
+
+/**
+ * One bar width for the whole drawing: as wide as the most crowded tier allows, up to
+ * MAX_BAR_WIDTH. The bars stand on a tier's floor, where its sides have leaned in, with a gap's
+ * room at each end. A tier too crowded for bars MIN_BAR_WIDTH wide stops the build.
+ */
+function barWidthFor(jobs: readonly PailJob[]): number {
+  let width = MAX_BAR_WIDTH;
+  jobs.forEach((job, i) => {
+    const count = job.skills.length;
+    if (count === 0) return;
+    const room = tierWidth(i) - SLOPE * 2 - 2 * BAR_GAP;
+    const fits = (room - (count - 1) * BAR_GAP) / count;
+    if (fits < MIN_BAR_WIDTH) {
+      throw new Error(`Fig. 1: tier ${job.number} has ${count} skills, too many to draw. Widen the tiers in src/lib/pail.ts.`);
+    }
+    width = Math.min(width, fits);
+  });
+  return Math.floor(width);
+}
+
 export function pailDrawing(jobs: readonly PailJob[]): PailDrawing {
   const most = Math.max(...jobs.flatMap((job) => job.skills.map((skill) => skill.words)));
   const tallest = TIER_HEIGHT - RIM - HEADROOM - FLOOR;
+  const barWidth = barWidthFor(jobs);
   const height = TIER_TOP + jobs.length * (TIER_HEIGHT + GAP) - GAP + 20;
   const left = CENTRE - ROD;
   const right = CENTRE + ROD;
 
   const tiers = jobs.map((job, i): PailTier => {
-    const top = TIER_WIDTH - i * TAPER;
+    const top = tierWidth(i);
     const x = CENTRE - top / 2;
     const y = TIER_TOP + i * (TIER_HEIGHT + GAP);
     const floor = y + TIER_HEIGHT - FLOOR;
-    const span = job.skills.length * BAR_WIDTH + (job.skills.length - 1) * BAR_GAP;
-    // The bars stand on the tier's floor, where the sides have leaned in, with room to spare at each end.
-    const room = top - SLOPE * 2 - 2 * BAR_GAP;
-    if (span > room) {
-      const fits = Math.floor((room + BAR_GAP) / (BAR_WIDTH + BAR_GAP));
-      throw new Error(`Fig. 1: tier ${job.number} has ${job.skills.length} skills, and only ${fits} bars fit. Widen the tiers in src/lib/pail.ts.`);
-    }
+    const span = job.skills.length * barWidth + (job.skills.length - 1) * BAR_GAP;
     const start = CENTRE - span / 2;
     const bars = job.skills.map((skill, j) => {
       const barHeight = Math.max(3, (skill.words / most) * tallest);
       return {
         skill: skill.name,
-        x: round(start + j * (BAR_WIDTH + BAR_GAP)),
+        x: round(start + j * (barWidth + BAR_GAP)),
         y: round(floor - barHeight),
-        width: BAR_WIDTH,
+        width: barWidth,
         height: round(barHeight),
       };
     });

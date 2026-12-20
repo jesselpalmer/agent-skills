@@ -1,16 +1,17 @@
 import path from 'node:path';
 import { createMarkdownProcessor, type MarkdownHeading } from '@astrojs/markdown-remark';
-import type { Element, Root } from 'hast';
+import type { Element, ElementContent, Root } from 'hast';
 import type { Root as MdastRoot } from 'mdast';
 import GithubSlugger from 'github-slugger';
 import { visit } from 'unist-util-visit';
 import { sourceUrl } from '../site.ts';
+import { codeWords, needsBreaks, pieceClass } from './code-breaks.ts';
 
 /**
- * Renders Markdown from the repository (skill instructions, README cells, test scenarios) with
- * the same code highlighting as the rest of the site. Links between skills point at the skill
- * pages on this site, and links to other repository files point at GitHub, so nothing breaks
- * when a file is shown outside the repository.
+ * Renders Markdown from the repository (skill instructions, README cells, test scenarios) the way
+ * the rest of the site shows code: plain, with long inline code breaking only between words and
+ * after slashes. Links between skills point at the skill pages on this site, and links to other
+ * repository files point at GitHub, so nothing breaks when a file is shown outside the repository.
  */
 export interface RenderedMarkdown {
   html: string;
@@ -154,6 +155,17 @@ function copyable(pre: Element): Element {
   };
 }
 
+/** Inline code split into unbreakable pieces, as Code.astro renders it (see lib/code-breaks.ts). */
+function codeBreakNodes(text: string): ElementContent[] {
+  return codeWords(text).flatMap((pieces, i): ElementContent[] => [
+    ...(i > 0 ? [{ type: 'text' as const, value: ' ' }] : []),
+    ...pieces.flatMap((piece, j): ElementContent[] => [
+      ...(j > 0 ? [{ type: 'element' as const, tagName: 'wbr', properties: {}, children: [] }] : []),
+      { type: 'element', tagName: 'span', properties: { className: [pieceClass(piece)] }, children: [{ type: 'text', value: piece }] },
+    ]),
+  ]);
+}
+
 /**
  * Wrap a table so it scrolls sideways on small screens, labelled by its column headings. Labels
  * must be unique on a page, so a repeated one gets a number. The count is per rendered document:
@@ -220,12 +232,22 @@ function rehypeRepoLinks(options: PluginOptions) {
     });
     visit(tree, 'element', (node: Element, index, parent) => {
       if (node.tagName !== 'pre') return;
-      // Long lines scroll sideways, so the block must take keyboard focus.
+      // Long lines scroll sideways, so the block must take keyboard focus, and a name to announce.
       node.properties['tabIndex'] = 0;
+      node.properties['ariaLabel'] = 'Code';
       const language = languageOf(node);
       if (!options.copyShell || language === undefined || !SHELL.has(language)) return 'skip';
       if (parent === undefined || index === undefined) return 'skip';
       parent.children[index] = copyable(node);
+      return 'skip';
+    });
+    visit(tree, 'element', (node: Element) => {
+      if (node.tagName === 'pre') return 'skip';
+      if (node.tagName !== 'code') return;
+      const [only] = node.children;
+      if (node.children.length !== 1 || only?.type !== 'text' || !needsBreaks(only.value)) return;
+      node.properties['className'] = ['code-breaks'];
+      node.children = codeBreakNodes(only.value);
       return 'skip';
     });
     visit(tree, 'element', (node: Element) => {

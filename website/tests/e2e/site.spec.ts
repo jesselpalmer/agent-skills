@@ -275,14 +275,49 @@ test.describe('without JavaScript', () => {
   });
 });
 
+test('no page puts a space before punctuation, or at either end of a link', () => {
+  // JSX turns a line break between an element and the text after it into a space, which shows as
+  // "ci , panel" or as an underlined space in a link. Code blocks keep their spaces.
+  const patterns = [
+    ['a space before punctuation', /<\/(?:a|code|strong|em|q|span)>\s+[,.;:)!?]/g],
+    ['a space at the start of a link', /<a\b[^>]*>\s+</g],
+    ['a space at the end of a link', />\s+<\/a>/g],
+  ] as const;
+  const problems: string[] = [];
+  const files = readdirSync('dist', { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.html'));
+  for (const file of files) {
+    const html = readFileSync(path.join('dist', file), 'utf8').replace(/<pre\b[\s\S]*?<\/pre>/g, '');
+    for (const [problem, pattern] of patterns) {
+      for (const match of html.matchAll(pattern)) problems.push(`${file}: ${problem}: ${html.slice(Math.max(0, match.index - 60), match.index + match[0].length + 20)}`);
+    }
+  }
+  expect(files.length).toBeGreaterThan(20);
+  expect(problems).toEqual([]);
+});
+
 test.describe('small screens', () => {
   test.use({ viewport: { width: 320, height: 640 } });
 
+  const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
   for (const path of pages) {
-    test(`${path} has no sideways scrolling at 320px`, async ({ page }) => {
+    test(`${path} has no sideways scrolling at 320px, as loaded or with every disclosure open`, async ({ page }) => {
       await page.goto(path);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
+      expect(await overflow(page), 'as loaded').toBeLessThanOrEqual(0);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      expect(await overflow(page), 'with every disclosure open').toBeLessThanOrEqual(0);
     });
   }
+
+  test('the home page stays 320px wide whichever run or stopping point is chosen', async ({ page }) => {
+    await page.goto('/');
+    for (const tab of await page.getByRole('tab').all()) {
+      await tab.click();
+      expect(await overflow(page), await tab.innerText()).toBeLessThanOrEqual(0);
+    }
+    for (const stop of await page.locator('.stop-option').all()) {
+      await stop.click();
+      expect(await overflow(page), await stop.innerText()).toBeLessThanOrEqual(0);
+    }
+  });
 });
