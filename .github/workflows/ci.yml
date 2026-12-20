@@ -26,7 +26,7 @@ jobs:
       SKILL_VALIDATOR_VERSION: v1.8.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The runner's Go fetches the newer toolchain the tool's go.mod asks for.
+      # The runner's Go fetches a newer toolchain if the tool's go.mod needs one.
       - run: go install "github.com/agent-ecosystem/skill-validator/cmd/skill-validator@$SKILL_VALIDATOR_VERSION"
       - run: python3 scripts/run_skill_validator.py --bin "$(go env GOPATH)/bin/skill-validator"
 

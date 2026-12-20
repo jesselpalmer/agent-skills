@@ -33,14 +33,14 @@ uv run ruff check --fix .
 uv run ruff format .
 ```
 
-Check the skills against [skill-validator](https://github.com/agent-ecosystem/skill-validator)'s best-practice rules: structure, token budgets, unclosed code fences, descriptions that read as keyword lists, and instructions that mix unrelated tools or languages. It needs [Go](https://go.dev/dl/), and CI uses the version pinned in `.github/workflows/ci.yml`:
+Check the skills against [skill-validator](https://github.com/agent-ecosystem/skill-validator)'s best-practice rules: structure, frontmatter, token budgets, unclosed code fences, descriptions that read as keyword lists, and instructions that mix unrelated languages or tools. It needs [Go](https://go.dev/dl/) 1.21 or later, and CI uses the version pinned in `.github/workflows/ci.yml`:
 
 ```sh
 go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@v1.8.0
 python3 scripts/run_skill_validator.py --bin "$(go env GOPATH)/bin/skill-validator"
 ```
 
-The script fails on any warning. It allows each skill's `agents/` folder, which holds Codex's metadata, and links to a sibling skill's `SKILL.md`, which the installer places side by side.
+The script fails on any warning or a high contamination rating. It allows each skill's `agents/` folder, which holds Codex's metadata, and links to a sibling skill's `SKILL.md`, which the installer places side by side.
 
 CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15, and runs skill-validator. The commit message check is described under [Commit messages](#commit-messages). Commit `uv.lock` whenever you change `pyproject.toml`.
 
