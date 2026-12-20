@@ -276,7 +276,7 @@ Start with `deps audit only` for a prioritized report. Bare `deps` requests repa
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set up the repository, run the tests and checks, and write commits and pull requests. Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 
-For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/codepail/issues).
+To report a bug, [open an issue](https://github.com/jesselpalmer/codepail/issues) with the details listed in [CONTRIBUTING.md](CONTRIBUTING.md#report-a-bug-or-ask-for-a-change).
 
 ## License
 
