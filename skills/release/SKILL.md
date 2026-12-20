@@ -1,6 +1,6 @@
 ---
 name: release
-description: Plan a software release, choose versions, draft changelogs, prepare reviewed changes, check readiness, and publish specifically authorized tags, releases, or packages. A bare invocation plans in chat. Skip ordinary PR delivery and standalone deployment.
+description: Plan and prepare a software release. Use when choosing the next version, drafting a changelog, or deciding what must land before a tag. Prepares reviewed changes and checks readiness, and publishes tags, releases or packages only when specifically authorized. A bare invocation plans in chat. Skip ordinary PR delivery and standalone deployment.
 metadata:
   workflow-version: "3"
 ---
