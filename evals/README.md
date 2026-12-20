@@ -52,10 +52,16 @@ When you add a skill, add a scenario file in `tests/` named after it and trigger
 
 ## In CI
 
-The [Skill evals](../.github/workflows/evals.yml) workflow runs either suite, or both, by hand from the Actions tab, optionally for one skill or model, and uploads the results. It needs an `ANTHROPIC_API_KEY` repository secret. The scenario suite needs a skill, because all of them with baselines and grading would take longer than a job may run. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
+The [Skill evals](../.github/workflows/evals.yml) workflow runs the trigger or scenario suite, or both, by hand from the Actions tab, optionally for one skill or model, and uploads the results. It needs an `ANTHROPIC_API_KEY` repository secret. The scenario suite needs a skill, because all of them with baselines and grading would take longer than a job may run. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
 
 ## Quality scores
 
-The workflow's `quality` suite runs [skill-validator](https://github.com/agent-ecosystem/skill-validator)'s LLM judge instead of the evals. It rates each `SKILL.md` from 1 to 5 on clarity, actionability, token efficiency, scope discipline, directive precision and novelty, writes the table to the run's summary, and uploads the scores. Low scores point at what to edit; they don't fail the run. The judge defaults to `claude-sonnet-5-5`, and the model input picks another. To score locally, install skill-validator and run `skill-validator score evaluate skills/<name>` with `ANTHROPIC_API_KEY` set. Scores are cached in each skill's `.score_cache/`, which git ignores.
+The workflow's `quality` suite runs [skill-validator](https://github.com/agent-ecosystem/skill-validator)'s LLM judge instead of the evals, for one skill or all of them. It rates each `SKILL.md` from 1 to 5 on clarity, actionability, token efficiency, scope discipline, directive precision and novelty, writes the tables to the run's summary, and uploads the scores. Low scores point at what to edit; they don't fail the run, but a skill that can't be scored does. The judge defaults to `claude-sonnet-5-5`, and the model input picks another. To score one skill locally with the same judge, install skill-validator as [CONTRIBUTING.md](../CONTRIBUTING.md#run-the-checks) shows, set `ANTHROPIC_API_KEY`, and run:
+
+```sh
+skill-validator score evaluate --model claude-sonnet-5-5 --skill-only --rescore skills/<name>
+```
+
+Scores are cached in each skill's `.score_cache/`, which git ignores. The cache doesn't notice edits, so pass `--rescore` after changing a skill.
 
 The runners only support Claude Code today. Other agents read the same skills, but each prints its runs in its own format.
