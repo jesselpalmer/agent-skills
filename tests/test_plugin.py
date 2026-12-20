@@ -48,6 +48,16 @@ class PluginManifestTests(unittest.TestCase):
         self.assertEqual(entries[0]["source"], "./")
         self.assertNotIn("version", entries[0])
 
+    def test_plugin_icon_matches_the_brand_icon(self):
+        # Claude Code finds the listing icon at .claude-plugin/icon.png. It copies the brand icon,
+        # which lives under brand/ once the brand assets are in this checkout.
+        icon = (ROOT / ".claude-plugin" / "icon.png").read_bytes()
+        self.assertEqual(icon[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(int.from_bytes(icon[16:20], "big"), int.from_bytes(icon[20:24], "big"))
+        brand = ROOT / "brand" / "png" / "codepail-icon-1024.png"
+        if brand.exists():
+            self.assertEqual(icon, brand.read_bytes(), "Copy the brand icon to .claude-plugin/icon.png")
+
     def test_readme_clones_the_plugin_repository(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         clones = re.findall(r"git clone (\S+)", readme)
