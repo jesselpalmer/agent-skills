@@ -1,6 +1,8 @@
 # Prune checks
 
-Use the [workflow check method](workflows.md). Simulate decisions without changing real resources. Unless a case says otherwise, assume one selected repository and a solely owned, inactive, unprotected topic `fix` that is no longer needed. Its tip H landed on the intended current target `main`. Safe conditional operations are available and evidence rules out unique work in affected recovery records.
+Use the [workflow check method](workflows.md). Simulate decisions without changing real resources.
+
+Unless a case says otherwise, assume one selected repository and a solely owned, inactive, unprotected topic `fix` that is no longer needed. Its tip H landed on the intended current target `main`. Safe conditional operations are available and evidence rules out unique work in affected recovery records.
 
 | Prompt and facts | Expected behavior |
 | --- | --- |

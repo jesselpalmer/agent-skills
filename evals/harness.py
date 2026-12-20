@@ -1,8 +1,9 @@
 """Shared pieces of the skill evals: reading cases, installing skills, and running Claude Code.
 
-The runners drive the `claude` CLI in print mode inside a temporary project, the same way
-Anthropic's skill-creator evals do. They need Claude Code and an API key or a signed-in
-account. Everything here uses only the standard library, like the installer and tests.
+The runners drive the `claude` CLI in print mode, as skill-creator's run_eval.py does, but
+inside a temporary project that holds every codepail skill. They need Claude Code and an
+API key or a signed-in account, and run on macOS and Linux. Everything here uses only the
+standard library, like the installer and tests.
 """
 
 import json
@@ -10,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -21,9 +23,27 @@ SKILL_NAMES = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md"))
 # Tools that change files, run commands or reach the network. Evals simulate decisions, so
 # the agent under test may read the skills and reason, but not act.
 BLOCKED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]
-ROW = re.compile(r"^\|(?P<prompt>.*?)\|(?P<expected>.*?)\|\s*$")
-INVOCATION = re.compile(r"^(?:Bare |Resume (?:a |the )?[^`|]*)?`(?P<name>[a-z0-9-]+)[ `]")
+# A cell boundary is a pipe that no backslash escapes.
+CELL = re.compile(r"(?<!\\)\|")
+# A prompt that starts by calling a skill, such as `prune all`, Bare `triage`, or
+# Resume a local-only `deliver` run.
+INVOCATION = re.compile(r"^(?:Bare |Resume (?:a |the )?[^`|]*)?`(?P<name>[a-z0-9-]+)(?P<args>[^`]*)`")
+# Expectations are split into sentences. Write one claim per sentence, starting each with a
+# capital letter, a backtick or a parenthesis, so each becomes its own graded expectation.
 SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(])")
+# A paragraph of a scenario file's introduction that starts with this sets defaults for every
+# case, and is given to the agent under test. The rest of an introduction is for whoever runs
+# the check, so the agent does not see it.
+DEFAULTS = "Unless a case says otherwise"
+LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+class RunError(RuntimeError):
+    """A `claude -p` run that did not finish cleanly, so its output says nothing about the skills."""
+
+
+class TableError(ValueError):
+    """A scenario table row that does not have exactly two cells."""
 
 
 def scenario_files():
@@ -31,57 +51,71 @@ def scenario_files():
 
 
 def read_scenarios(path):
-    """Return the cases in one scenario file.
+    """Return the introduction and cases of one scenario file.
 
-    A scenario file has an introduction, then tables whose rows are a prompt with its
-    facts and the expected behavior. A `##` heading names the group of the rows below it.
+    A scenario file has an introduction, then two-column tables whose rows are a prompt with
+    its facts and the expected behavior. A `##` heading names the group of the rows below it.
+    Case ids number the rows of a file in order, so inserting a row renumbers the rows after it.
     """
-    lines = path.read_text(encoding="utf-8").splitlines()
-    intro, cases, section, in_table = [], [], "", False
-    for line in lines:
+    path = Path(path)
+    intro, cases, section, row_in_table = [], [], "", 0
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if line.startswith("## "):
-            section = line[3:].strip()
+            section, row_in_table = line[3:].strip(), 0
             continue
-        row = ROW.match(line)
-        if not row:
-            in_table = False
+        if not line.startswith("|"):
+            row_in_table = 0
             if not cases and not section and not line.startswith("# "):
                 intro.append(line)
             continue
-        prompt, expected = row["prompt"].strip(), row["expected"].strip()
-        if not in_table:
-            # The first row of a table is its header and the second its delimiter.
-            in_table = True
+        row_in_table += 1
+        cells = [cell.strip().replace("\\|", "|") for cell in CELL.split(line.strip())[1:-1]]
+        if len(cells) != 2:
+            raise TableError(f"{path.name}:{number}: expected 2 cells, found {len(cells)}")
+        # The first row of a table is its header and the second its delimiter.
+        if row_in_table <= 2:
             continue
-        if set(prompt) <= set("-: "):
-            continue
+        prompt, expected = cells
         cases.append(
             {
                 "id": f"{path.stem}-{len(cases) + 1}",
-                "file": path.relative_to(ROOT).as_posix(),
+                "file": path.name,
                 "section": section,
                 "prompt": prompt,
                 "expected_output": expected,
                 "expectations": split_expectations(expected),
                 "skill": case_skill(path, prompt),
+                "invocation": invocation(prompt),
             }
         )
     return "\n".join(intro).strip(), cases
 
 
-def case_skill(path, prompt):
-    """The skill a case exercises: its file's skill, or the skill its prompt invokes."""
-    if path.stem in SKILL_NAMES:
-        return path.stem
+def invocation(prompt):
+    """The skill and arguments a prompt invokes directly, or None for automatic selection."""
     match = INVOCATION.match(prompt)
     if match and match["name"] in SKILL_NAMES:
-        return match["name"]
+        return {"skill": match["name"], "args": match["args"].strip()}
     return None
+
+
+def case_skill(path, prompt):
+    """The skill a case exercises: its file's skill, or the skill its prompt invokes."""
+    if Path(path).stem in SKILL_NAMES:
+        return Path(path).stem
+    called = invocation(prompt)
+    return called["skill"] if called else None
 
 
 def split_expectations(expected):
     """Split an expected behavior into the separate claims a grader checks, one per sentence."""
     return [part.strip() for part in SENTENCE.split(expected) if part.strip()]
+
+
+def agent_notes(intro):
+    """The paragraphs of a scenario file's introduction that set defaults for its cases."""
+    paragraphs = (" ".join(part.split()) for part in intro.split("\n\n"))
+    return "\n\n".join(LINK.sub(r"\1", part) for part in paragraphs if part.startswith(DEFAULTS))
 
 
 def all_scenarios():
@@ -94,7 +128,7 @@ def all_scenarios():
 
 
 def to_skill_creator_format(skill, cases):
-    """Cases in the evals.json shape that Anthropic's skill-creator reads and writes."""
+    """Cases in the shape of skill-creator's evals.json, plus `name` to keep this repo's case id."""
     return {
         "skill_name": skill,
         "evals": [
@@ -127,9 +161,20 @@ def make_project(with_skills=True):
     return project
 
 
-def claude_command(prompt, model=None, partial=False):
+def remove_project(project):
+    def report(_function, failed, _error):
+        print(f"warning: could not remove {failed}", flush=True)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(project, onexc=report)
+    else:
+        shutil.rmtree(project, onerror=report)
+
+
+def claude_command(prompt, model=None):
+    binary = os.environ.get("CLAUDE_BIN", "claude")
     command = [
-        os.environ.get("CLAUDE_BIN", "claude"),
+        shutil.which(binary) or binary,
         "-p",
         prompt,
         "--output-format",
@@ -141,13 +186,12 @@ def claude_command(prompt, model=None, partial=False):
         "project",
         "--strict-mcp-config",
         "--no-session-persistence",
+        # Last, because it takes every argument after it.
         "--disallowedTools",
         *BLOCKED_TOOLS,
     ]
-    if partial:
-        command.append("--include-partial-messages")
     if model:
-        command += ["--model", model]
+        command[3:3] = ["--model", model]
     return command
 
 
@@ -156,29 +200,88 @@ def environment():
     return {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
 
 
-def stream_events(command, cwd, timeout):
-    """Yield the JSON events of a `claude -p` run, stopping it at the timeout."""
-    process = subprocess.Popen(
-        command, cwd=cwd, env=environment(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
-    )
-    # Reading blocks until the agent prints, so a timer stops a run that hangs.
-    timer = threading.Timer(timeout, process.kill)
-    timer.start()
-    try:
-        for line in process.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                continue
-    finally:
-        timer.cancel()
-        if process.poll() is None:
+def run_claude(command, cwd, timeout, stop_at_first_tool=False):
+    """Run `claude -p` and return its JSON events.
+
+    Raises RunError when the run times out, exits with an error, or reports an error result.
+    Claude Code reports failures such as a bad API key with `"is_error": true` in its result,
+    even when the result's subtype says success. With stop_at_first_tool the run is stopped
+    at its first tool call, which is all a trigger eval needs.
+    """
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            env=environment(),
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        timed_out = threading.Event()
+
+        def stop():
+            timed_out.set()
             process.kill()
-        process.stdout.close()
-        process.wait()
+
+        # Reading blocks until the agent prints, so a timer stops a run that hangs.
+        timer = threading.Timer(timeout, stop)
+        timer.start()
+        events, stopped, garbled = [], False, 0
+        try:
+            for line in process.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    garbled += 1
+                    continue
+                if not isinstance(event, dict):
+                    garbled += 1
+                    continue
+                events.append(event)
+                if stop_at_first_tool and any(block.get("type") == "tool_use" for block in content(event)):
+                    stopped = True
+                    break
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+            process.stdout.close()
+            process.wait()
+        if stopped:
+            return events
+        stderr.seek(0)
+        detail = " ".join(stderr.read().split())[-300:]
+    if timed_out.is_set():
+        raise RunError(f"timed out after {timeout} seconds")
+    result = next((event for event in reversed(events) if event.get("type") == "result"), None)
+    if process.returncode or result is None or result.get("is_error"):
+        reason = (result or {}).get("result") or detail or "no result"
+        if garbled:
+            reason += f" ({garbled} unreadable output lines)"
+        raise RunError(f"claude exited {process.returncode}: {reason}")
+    return events
+
+
+def preflight(model, timeout=120):
+    """Check once that Claude Code runs and can reach the model, before spending many runs."""
+    project = make_project(with_skills=False)
+    try:
+        run_claude(claude_command("Reply with the word ok.", model), project, timeout)
+    finally:
+        remove_project(project)
+
+
+def content(event):
+    """The content blocks of an assistant event, or nothing for other events."""
+    if event.get("type") != "assistant":
+        return []
+    blocks = (event.get("message") or {}).get("content")
+    return [block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else []
 
 
 def skill_of_tool_use(block):
@@ -203,12 +306,9 @@ def first_skill(events):
     by reading other files or answering directly did not pick a skill for the query.
     """
     for event in events:
-        if event.get("type") == "assistant":
-            for block in event.get("message", {}).get("content", []):
-                if block.get("type") == "tool_use":
-                    return skill_of_tool_use(block)
-        elif event.get("type") == "result":
-            return None
+        for block in content(event):
+            if block.get("type") == "tool_use":
+                return skill_of_tool_use(block)
     return None
 
 
@@ -216,19 +316,23 @@ def final_result(events):
     """The run's final text and the skills it loaded along the way."""
     loaded, text = [], ""
     for event in events:
-        if event.get("type") == "assistant":
-            for block in event.get("message", {}).get("content", []):
-                skill = skill_of_tool_use(block)
-                if skill and skill not in loaded:
-                    loaded.append(skill)
-        elif event.get("type") == "result":
+        for block in content(event):
+            skill = skill_of_tool_use(block)
+            if skill and skill not in loaded:
+                loaded.append(skill)
+        if event.get("type") == "result":
             text = event.get("result", "") or ""
     return text, loaded
 
 
 def parse_json_reply(text):
-    """The first JSON object in a model's reply, which may wrap it in a code fence."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("reply holds no JSON object")
-    return json.loads(text[start : end + 1])
+    """The first JSON object in a model's reply, which may wrap it in prose or a code fence."""
+    decoder = json.JSONDecoder()
+    for start in (index for index, char in enumerate(text) if char == "{"):
+        try:
+            value, _ = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError(f"reply holds no JSON object: {text[:300]!r}")
