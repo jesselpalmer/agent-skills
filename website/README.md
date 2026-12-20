@@ -26,6 +26,9 @@ Open http://localhost:4321. The dev server reloads when anything in `skills/`, `
 | `npm run lighthouse` | Lighthouse, three runs of each main page; fails when a page's median score is below 95 in any category. Reports go to `.lighthouseci/`. |
 | `npm run lighthouse:summary` | Prints the last Lighthouse scores and timings as a table. CI adds it to the job summary. |
 | `npm run check:external` | Checks links to other websites. Needs the network. |
+| `npm run review:skills -- <name>` | Records that a skill's entry in `src/data/skills.yaml` was checked against the skill as it is now (see below). `--all` records every skill. |
+| `npm run capture:installer` | Runs `install.py` in a throwaway home folder and saves what it prints to `src/data/installer/`, for Fig. 2 and Get started. Needs Python 3.9 or later. |
+| `npm run sync:brand` | Copies the favicons, app icons, web manifest and link-preview image from `brand/` into `public/`. |
 | `npm run verify` | Type check, tests, build, link check and browser tests, in that order. |
 
 `test:e2e`, `screenshots`, `lighthouse`, `serve`, `check:links` and `check:external` use the built site, so run `npm run build` first (`verify` does). The first time you run the browser tests, install Playwright's Chromium with `npx playwright install chromium`. To use a Chromium you already have, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for the browser tests and `CHROME_PATH` for Lighthouse.
@@ -42,9 +45,11 @@ The site keeps no copy of anything the repository already says.
 | The main example for each skill, how to run a skill in each agent, install and uninstall steps, compatibility checks | `README.md` |
 | The written test cases on each skill page | `tests/<name>.md`, or rows of `tests/workflows.md` that start with the skill |
 | How the catalog groups skills, what a plain run does, what each skill can change and when, what it won't do, ways to narrow a run, what you get back, the labels its report uses, more example requests and related skills | `src/data/skills.yaml` |
-| The recorded runs on the home page and at `/demos/<id>` | `src/data/demos/`, the recording kept unchanged, chosen and captioned in `src/data/demos.yaml` |
+| The recorded runs on the home page and at `/runs/<id>` | `src/data/demos/`, the recording kept unchanged, chosen and captioned in `src/data/demos.yaml` |
+| What the installer prints (Fig. 2, Get started) | `src/data/installer/`, saved by `npm run capture:installer`. The unit tests fail when `install.py` prints something else. |
+| The logo, colors, favicons and link-preview image | `brand/`: `brand/tokens.css` for the colors, `brand/logo/` and `brand/favicon/` used as they are, and copies in `public/` that the unit tests compare with `brand/`. |
 
-`src/data/skills.yaml` holds the facts the skill files don't state in one place. Every quote, example prompt, phrase to type, report section and report label in it names its source file, and each build and test run checks that the file still contains it. The reason given for each related skill is checked too, against `install.py`, the instructions or the README. The plain-language text around them (summaries, "what" and "when") is written for the site: reread it when a skill changes. `src/data/demos.yaml` works the same way: its prompts and caveats must appear in the recording's own `README.md`.
+`src/data/skills.yaml` holds the facts the skill files don't state in one place. Every quote, example prompt, phrase to type, report section and report label in it names its source file, and each build and test run checks that the file still contains it. The reason given for each related skill is checked too, against `install.py`, the instructions or the README. The plain-language text around them (summaries, "what" and "when") is written for the site, so each entry also records, as `reviewed`, the fingerprint of the skill's folder when the entry was last checked against it. Any change to a skill, even one no quote covers, stops the build until someone rereads the entry, fixes what no longer holds, and runs `npm run review:skills -- <name>`. `src/data/demos.yaml` works the same way as the quotes: its prompts and caveats must appear in the recording's own `README.md`.
 
 When something no longer matches, the build stops and names the entry to update. Set `CODEPAIL_ALLOW_STALE=1` to build anyway while you fix it. That doesn't get past a YAML file that breaks its schema, or a README heading or paragraph the site quotes that is gone: those always stop the build.
 
@@ -55,8 +60,10 @@ Pages quote README sections by heading and paragraphs by their first words. The 
 1. Add the skill folder with its `SKILL.md` and an `agents/openai.yaml` that has `display_name`, `short_description` and `default_prompt`.
 2. Add its `REQUIRES` entry in `install.py` and its row in the README's skill table, as the repository tests already require.
 3. Add its test cases in `tests/<name>.md`, or as rows of `tests/workflows.md` that start with the skill's name.
-4. Add an entry for it in `src/data/skills.yaml`: its job, reach level, a plain run, when to use it, what you get back, and quotes from its `SKILL.md`. Copy a similar skill's entry as a start.
+4. Add an entry for it in `src/data/skills.yaml`: its job, reach level, a plain run, when to use it, what you get back, and quotes from its `SKILL.md`. Copy a similar skill's entry as a start, then run `npm run review:skills -- <name>` to record what you checked it against.
 5. Run `npm test` and `npm run build`. Anything missing or out of step fails with a message naming it.
+
+To change a skill, edit its folder, then reread its entry in `src/data/skills.yaml`, update what no longer holds, and run `npm run review:skills -- <name>`.
 
 The skill gets its page, catalog entry, sitemap entry and links automatically.
 
@@ -66,7 +73,7 @@ Vercel builds the site from the `website` folder.
 
 - Create a Vercel project from this repository with **Root Directory** set to `website`, and keep **Include files outside the root directory in the Build Step** on, because the build reads `../skills`, `../README.md` and the rest of the repository.
 - `vercel.json` sets the build, clean URLs, security headers, long caching for hashed assets, and permanent redirects from `www.codepail.dev`, `codepail.com` and `www.codepail.com` to `https://codepail.dev`. The redirects take effect only once those domains are added to the project.
-- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which the code highlighting uses for its colors.
+- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which Fig. 1 and the stopping-point selector use for layout values worked out at build time.
 - `ignoreCommand` skips a deployment when nothing the site is built from has changed since the branch's last successful deployment. When it can't tell, such as on a branch's first deployment, it builds.
 
 The site has no server code, database, analytics or cookies.
