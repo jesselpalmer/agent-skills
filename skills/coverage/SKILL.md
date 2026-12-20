@@ -13,7 +13,7 @@ For questions, plans, and audits, report findings without editing the checkout. 
 
 For a standalone Git change, use the assigned task branch and worktree or create a dedicated pair from the intended base before a baseline or test can write into the project. Honor an explicitly chosen checkout and verify that any required uncommitted inputs are present in the task checkout. Leave unrelated edits at their source.
 
-For Deliver or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Deliver’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
+For a `deliver` run or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Deliver’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
 
 ## Find failures the suite would miss
 
