@@ -274,10 +274,12 @@ class SkillSpecTests(unittest.TestCase):
     def test_readme_badge_counts_every_skill(self):
         # The skills badge is a fixed image, so nothing else updates it when a skill is added or removed.
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        match = re.search(r"img\.shields\.io/badge/skills-(\d+)-", readme)
-        self.assertIsNotNone(match, "README has no skills badge")
-        self.assertEqual(int(match.group(1)), len(SKILL_FILES))
-        self.assertIn(f'alt="{len(SKILL_FILES)} skills"', readme)
+        # Count badge URLs on their own as well, so a copy with other alt text can't go unchecked.
+        badges = re.findall(r'img\.shields\.io/badge/skills-(\d+)-[^"]*" alt="(\d+) skills"', readme)
+        self.assertTrue(badges, "README has no skills badge")
+        self.assertEqual(len(badges), len(re.findall(r"img\.shields\.io/badge/skills-", readme)))
+        for count, alt in badges:
+            self.assertEqual((int(count), int(alt)), (len(SKILL_FILES), len(SKILL_FILES)))
 
     def test_relative_links_resolve(self):
         for path in [
