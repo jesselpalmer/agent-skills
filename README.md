@@ -71,7 +71,7 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load the skills on your claude.ai account, not the folders on your computer. To use these skills there, upload each one with the skills it needs, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
 
-1. From the `agent-skills` checkout, zip each skill's folder. In the loop below, replace `deliver panel prune` with the skills you chose. The folder name must match the skill's name. Some Linux systems need the `zip` package installed first.
+1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/agent-skills/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. A workflow rebuilds these ZIPs whenever a skill changes on `main`, so they all come from the same revision. To zip a checkout yourself instead, run the loop below with the skills you chose. The folder name must match the skill's name, and some Linux systems need the `zip` package installed first.
 
    ```sh
    cd skills
@@ -82,7 +82,7 @@ Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud 
 
 Skills need code execution. On Free, Pro, Max and Ultra plans, turn on **Code execution and file creation** (called **Create and edit files** in newer layouts) under **Settings** > **Capabilities**. On Team plans it is on by default. On Enterprise plans, or if skills are greyed out on a Team plan, an owner turns on **Code execution and file creation** and **Skills** under **Organization settings** > **Plugins & skills**, in the **Policy** tab.
 
-Skills like `deliver` find their prerequisites by relative path, so they need them in the same folder. Whether uploaded skills can find each other hasn't been checked yet. If a skill reports a missing prerequisite after you upload all of them, it will suggest running the installer, which doesn't help there. For cloud sessions, commit the skills to the repository instead, as described below. Upload a skill and its prerequisites from the same revision, and upload them again after you pull an update, because uploaded copies don't change with this repository.
+Skills like `deliver` find their prerequisites by relative path, so they need them in the same folder. Whether uploaded skills can find each other hasn't been checked yet. If a skill reports a missing prerequisite after you upload all of them, it will suggest running the installer, which doesn't help there. For cloud sessions, commit the skills to the repository instead, as described below. Upload a skill and its prerequisites from the same release or revision, and upload them again after an update, because uploaded copies don't change with this repository.
 
 For cloud sessions on a repository you control, you can instead commit copies of the skills, with their prerequisites and from one revision, to that repository's `.claude/skills` folder. Commit real folders, not the installer's links, which point to your computer.
 
