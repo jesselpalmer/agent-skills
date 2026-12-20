@@ -68,6 +68,8 @@ jobs:
             website/screenshots/
             website/.lighthouseci/
           if-no-files-found: ignore
+          # Lighthouse writes its reports to a dot folder, which the action skips by default.
+          include-hidden-files: true
 
   external-links:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
