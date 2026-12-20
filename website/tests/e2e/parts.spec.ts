@@ -27,6 +27,24 @@ test.describe('the parts list', () => {
     await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
   });
 
+  test('shows the skills of every reach that is pressed, and hides them again when it is released', async ({ page }) => {
+    await page.goto('/skills');
+    const rows = page.locator('.part');
+    const reading = names.filter((name) => catalog.skills[name]?.reach === 'reads');
+    const readsOnly = page.getByRole('button', { name: /^Reads only/ });
+    const pushes = page.getByRole('button', { name: /^Can push and merge/ });
+    await readsOnly.click();
+    await pushes.click();
+    await expect(rows.filter({ visible: true })).toHaveCount(reading.length + publishing.length);
+    await expect(page.locator('[data-parts-status]')).toHaveText(`Showing ${reading.length + publishing.length} of ${names.length} skills.`);
+    await readsOnly.click();
+    await expect(readsOnly).toHaveAttribute('aria-pressed', 'false');
+    await expect(rows.filter({ visible: true })).toHaveCount(publishing.length);
+    await pushes.click();
+    await expect(rows.filter({ visible: true })).toHaveCount(names.length);
+    await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
+  });
+
   test('each row is one tab stop that opens its datasheet', async ({ page }) => {
     await page.goto('/skills');
     const row = page.locator('#part-deliver');

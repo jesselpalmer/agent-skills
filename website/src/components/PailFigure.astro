@@ -1,8 +1,9 @@
 ---
 /**
  * Fig. 1: the pail, exploded, generated from the skill data (see lib/pail.ts), with an HTML key
- * beside it. Skill names are in the key, not in the drawing, so no text scales below 12px. From
- * 640px up each key row sits level with its tier; on phones the key follows the drawing.
+ * beside it. Skill names are in the key, not in the drawing, so no text scales below 12px. Where the
+ * figure is at least 32rem wide, each key row sits level with its tier; in less room, as on phones,
+ * the key follows the drawing (global.css, @container pail).
  */
 import { getRepository } from '../lib/repo/index.ts';
 import { pailDrawing } from '../lib/pail.ts';

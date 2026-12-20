@@ -27,7 +27,7 @@ export interface PailTier {
   readonly balloon: { cx: number; cy: number; r: number };
   /** Leader from the balloon to the tier wall. */
   readonly leader: { x1: number; x2: number; y: number };
-  /** Vertical centre of the tier, as a fraction of the drawing's height, for the HTML key. */
+  /** Vertical centre of the tier, as a whole percentage of the drawing's height (0 to 100), for the HTML key. */
   readonly middle: number;
   /** How far the tier sits from its place when the pail is assembled, for the opening animation. */
   readonly stacked: number;

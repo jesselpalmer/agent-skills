@@ -1,5 +1,6 @@
 ---
 import Command from '../components/Command.astro';
+import CopyScript from '../components/CopyScript.astro';
 import Md from '../components/Md.astro';
 import Output from '../components/Output.astro';
 import TableScroll from '../components/TableScroll.astro';
@@ -243,4 +244,6 @@ const captured = 'Captured from this commit’s installer in an empty home folde
       </div>
     </section>
   </div>
+  {/* The README blocks above have Copy buttons of their own. */}
+  <CopyScript />
 </Base>

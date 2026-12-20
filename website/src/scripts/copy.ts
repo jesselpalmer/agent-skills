@@ -1,6 +1,7 @@
 /**
- * Copy buttons for commands. CSS hides the buttons when scripting is off, so a page without
- * JavaScript never shows a button that does nothing. Each button sits in a [data-command]
+ * Copy buttons for commands. Each button keeps its place from the first paint but stays unseen
+ * until this script marks it ready, and CSS removes it when scripting is off, so no page shows a
+ * button that does nothing (global.css). Each button sits in a [data-command]
  * box whose [data-copy-text] element holds exactly the text the button copies, without the "$ "
  * prompt, so the fallback selection pastes into a shell as is.
  */

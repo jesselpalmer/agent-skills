@@ -2,9 +2,11 @@
 # copied unchanged from the recording (see src/data/demos/README.md for how they were made).
 #
 # Everything here is checked against the recording on each build:
-# - prompts and caveat quotes against src/data/demos/README.md, word for word;
+# - prompts and caveat quotes against src/data/demos/README.md, word for word, and each prompt
+#   starts with the skill it runs (/ci or $ci);
 # - each result line against the run's report.md. A line that is not the report's own words (after
-#   Markdown is removed) must at least carry only numbers that the report contains;
+#   Markdown is removed) must at least carry only numbers that the report contains, in digits or
+#   as words from zero to twelve;
 # - each step's `found` line against that step in steps.json, the same way: every number in it must
 #   appear in the step's recorded summary, command or output.
 # The home page shows the result card and the listed steps; each run's own page shows every step.

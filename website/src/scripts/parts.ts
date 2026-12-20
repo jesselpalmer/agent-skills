@@ -35,7 +35,8 @@ function enableFilter(parts: HTMLElement) {
       if (visible) shown += 1;
     }
     for (const group of groups) group.hidden = group.querySelector('.part:not([hidden])') === null;
-    showAll.disabled = chosen.size === 0;
+    // aria-disabled rather than disabled, so the button keeps focus after it clears the filter.
+    showAll.setAttribute('aria-disabled', String(chosen.size === 0));
     status.textContent = statusText(shown, rows.length);
   };
   for (const toggle of toggles) {
@@ -48,9 +49,10 @@ function enableFilter(parts: HTMLElement) {
     for (const toggle of toggles) toggle.setAttribute('aria-pressed', 'false');
     apply();
   };
-  showAll.addEventListener('click', clear);
+  showAll.addEventListener('click', () => {
+    if (showAll.getAttribute('aria-disabled') !== 'true') clear();
+  });
   parts.addEventListener(SHOW_ALL, clear);
-  showAll.disabled = true;
 }
 
 /**
@@ -97,9 +99,10 @@ function openFromHash() {
 export function enableParts() {
   for (const parts of document.querySelectorAll<HTMLElement>('[data-parts]')) {
     if (parts.dataset['enhanced'] === 'true') continue;
-    parts.dataset['enhanced'] = 'true';
     enableFilter(parts);
     enableSyntax(parts);
+    // CSS shows the controls only now, so a failed script leaves no control that does nothing.
+    parts.dataset['enhanced'] = 'true';
   }
   openFromHash();
   window.addEventListener('hashchange', openFromHash);

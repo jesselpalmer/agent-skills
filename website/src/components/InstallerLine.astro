@@ -1,0 +1,16 @@
+---
+/**
+ * A link to the one line of install.py that makes a kind of change. The line is null only when the
+ * installer no longer has exactly one such call, which stops the build; with CODEPAIL_ALLOW_STALE
+ * set the link goes to the file instead.
+ */
+import { linesUrl, sourceUrl } from '../site.ts';
+
+interface Props {
+  line: number | null;
+}
+
+const { line } = Astro.props;
+---
+
+{line === null ? <a href={sourceUrl('install.py')}>see install.py</a> : <a href={linesUrl('install.py', line)}>line {line}</a>}

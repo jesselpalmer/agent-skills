@@ -1,6 +1,8 @@
 ---
 import Code from '../components/Code.astro';
 import Command from '../components/Command.astro';
+import InstallerLine from '../components/InstallerLine.astro';
+import CopyScript from '../components/CopyScript.astro';
 import Md from '../components/Md.astro';
 import Quote from '../components/Quote.astro';
 import Reach from '../components/Reach.astro';
@@ -10,9 +12,9 @@ import Base from '../layouts/Base.astro';
 import { getDemos } from '../lib/demos.ts';
 import { getRepository } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
-import { deliveryWarningHtml, readmeCommandLines, readmeHtml, readmeParagraphHtml } from '../lib/readme-content.ts';
+import { deliveryWarningHtml, installerCommand, readmeCommandLines, readmeHtml, readmeParagraphHtml } from '../lib/readme-content.ts';
 import { capitalize, numberWord, plural } from '../lib/text.ts';
-import { issuesUrl, linesUrl, repoUrl, sourceUrl } from '../site.ts';
+import { issuesUrl, repoUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
@@ -28,16 +30,20 @@ const uninstall = readmeCommandLines('Uninstall');
 const { demos } = getDemos();
 const findings = demos.filter((demo) => demo.skill === 'panel' || demo.skill === 'coverage');
 
-// Files other than the instructions and Codex's picker entry, with the first line of a script's
-// docstring when it has one.
-const extraFiles = repo.skills.flatMap((skill) =>
+// The skills' scripts, with the first line of each one's docstring when it has one.
+const scripts = repo.skills.flatMap((skill) =>
   skill.files
-    .filter((file) => file.name !== 'SKILL.md' && file.name !== 'agents/openai.yaml')
+    .filter((file) => file.kind === 'script')
     .map((file) => {
       const docstring = /^"""(.+?)(?:"""|\n)/.exec(readText(repo.root, file.path))?.[1]?.trim() ?? null;
       return { skill: skill.name, path: file.path, lines: file.lines, docstring };
     }),
 );
+// The full run's promise to respect branch protections, found by its words rather than its place in the list.
+const protections = repo.stoppingPoints.flatMap((point) => point.evidence).find((evidence) => evidence.quote.startsWith('Never bypass repository protections'));
+if (protections === undefined) {
+  throw new Error('The trust page quotes "Never bypass repository protections" from a stopping point\'s evidence in src/data/skills.yaml, and it is gone.');
+}
 const sections = [
   ['how-a-skill-works', 'How a skill works'],
   ['changes', 'What each skill can change'],
@@ -53,7 +59,7 @@ const sections = [
 
 <Base
   title="Trust"
-  description="What each Codepail skill can change, the four that can push and merge, how you choose where a run stops, what the installer does, and how to read the source or remove the skills."
+  description={`What each ${site.name} skill can change, the ${numberWord(publishing.length)} that can push and merge, how you choose where a run stops, what the installer does, and how to read the source or remove the skills.`}
 >
   <div class="wrap">
     <header class="page-head">
@@ -223,7 +229,7 @@ const sections = [
         <h3 id="protections">Your repository's rules</h3>
         <p>
           Branch protections and required approvals still apply: the skills that merge say to
-          <Quote evidence={repo.stoppingPoints.at(-1)!.evidence.at(-1)!} />
+          <Quote evidence={protections} />
         </p>
       </div>
     </section>
@@ -241,8 +247,7 @@ const sections = [
           <dt class="label">Changes to your disk</dt>
           <dd>
             Two calls, and no others: it creates folders
-            (<a href={linesUrl('install.py', repo.installer.mkdirLine)}>line {repo.installer.mkdirLine}</a>) and symbolic
-            links (<a href={linesUrl('install.py', repo.installer.symlinkLine)}>line {repo.installer.symlinkLine}</a>). It
+            (<InstallerLine line={repo.installer.mkdirLine} />) and symbolic links (<InstallerLine line={repo.installer.symlinkLine} />). It
             never deletes, renames, replaces or writes a file. The build of this site checks that, so this sentence
             can't outlive a change to the installer.
           </dd>
@@ -251,7 +256,7 @@ const sections = [
           <dt class="label">Before it acts</dt>
           <dd><Fragment set:html={installerChecks} /></dd>
           <dt class="label">See first</dt>
-          <dd><Code text="python3 install.py --dry-run" /> prints every link it would make and changes nothing.</dd>
+          <dd><Code text={installerCommand('--dry-run')} /> prints every link it would make and changes nothing.</dd>
         </dl>
       </div>
     </section>
@@ -266,14 +271,13 @@ const sections = [
           license.
         </p>
         {
-          extraFiles.length > 0 && (
+          scripts.length > 0 && (
             <>
               <p>Besides instructions, the skills include this code:</p>
               <ul>
-                {extraFiles.map((file) => (
+                {scripts.map((file) => (
                   <li>
-                    <a href={sourceUrl(file.path)}><Code text={file.path} /></a>, {plural(file.lines, 'line')}
-                    {file.docstring && <>: {file.docstring}</>}
+                    <a href={sourceUrl(file.path)}><Code text={file.path} /></a>, {plural(file.lines, 'line')}{file.docstring && <>: {file.docstring}</>}
                   </li>
                 ))}
               </ul>
@@ -331,4 +335,6 @@ const sections = [
       </div>
     </section>
   </div>
+  {/* The README blocks above have Copy buttons of their own. */}
+  <CopyScript />
 </Base>

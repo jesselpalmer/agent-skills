@@ -6,20 +6,24 @@
  */
 import Code from './Code.astro';
 
-interface Props {
-  /** What the block holds, as a wide-caps label, such as "Command" or "Output". */
-  label?: string | undefined;
-  /** The command or file it came from, shown as code. Give a label, a source or both. */
-  source?: string | undefined;
+/**
+ * A label, a source or both, so the block always says what it holds:
+ * label: what the block holds, as a wide-caps label, such as "Command" or "Output";
+ * source: the command or file it came from, shown as code.
+ */
+type Props = (
+  | { label: string; source?: string | undefined }
+  | { label?: string | undefined; source: string }
+) & {
   /** Short facts beside the label, such as "lines 1 to 10 of 53". */
   meta?: string | undefined;
   text: string;
   /** "Output is complete and unedited", or how it was cut. */
   note?: string | undefined;
-}
+};
 
 const { label, source, meta, text, note } = Astro.props;
-if (label === undefined && source === undefined) throw new Error('An output block needs a label or a source.');
+if (!label && !source) throw new Error('An output block needs a label or a source.');
 const name = [label, source].filter(Boolean).join(' ');
 ---
 

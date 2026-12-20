@@ -63,65 +63,177 @@ export function alsoInstalls(requires: Requirements, name: string): string[] {
 }
 
 /**
- * What the site says about install.py itself: its length, the two lines that change the disk, and
- * that it makes no network requests and starts no other program. Those claims are checked here
- * against the source, so a change to the installer that breaks one stops the build instead of
- * leaving the site wrong.
+ * What the site says about install.py itself: its length, the two lines that change the disk, the
+ * modules it imports, and that it makes no network requests and starts no other program. Those
+ * claims are checked here against the source, so a change to the installer that breaks one stops
+ * the build instead of leaving the site wrong.
  */
 export interface InstallerFacts {
   readonly lines: number;
-  /** Line of the one call that creates folders. */
-  readonly mkdirLine: number;
-  /** Line of the one call that creates links. */
-  readonly symlinkLine: number;
-  /** Top-level modules it imports, in file order. */
+  /** Line of the one call that creates folders, or null if there isn't exactly one (see problems). */
+  readonly mkdirLine: number | null;
+  /** Line of the one call that creates links, or null if there isn't exactly one (see problems). */
+  readonly symlinkLine: number | null;
+  /** Top-level modules it imports, each once, in file order. */
   readonly imports: readonly string[];
   readonly problems: readonly string[];
 }
 
 /**
+ * The modules install.py may import. Each is in the standard library and was checked by hand: none
+ * reaches the network, and the calls in them that write to disk or start a program are ones the
+ * patterns below find. Importing anything else stops the build until someone checks the module and
+ * adds it here.
+ */
+export const CHECKED_IMPORTS: ReadonlySet<string> = new Set([
+  'argparse',
+  'collections',
+  'errno',
+  'os',
+  'pathlib',
+  'pwd',
+  're',
+  'stat',
+  'sys',
+  'typing',
+]);
+
+/**
  * Calls that change the disk, by kind. Only one mkdir and one symlink are expected. os.open of
- * os.devnull, which install.py uses to silence a stream, writes nothing.
+ * os.devnull, which install.py uses to silence a stream, writes nothing. Path.replace renames and
+ * takes one argument, while str.replace takes two, so only a one-argument replace counts.
  */
 const DISK_CALLS: readonly (readonly [kind: string, pattern: RegExp])[] = [
   ['mkdir', /\.mkdir\(|\bos\.makedirs\(/],
   ['symlink', /\.symlink_to\(|\bos\.symlink\(/],
   ['delete', /\.unlink\(|\bos\.remove\(|\.rmdir\(|\bshutil\./],
-  ['rename', /\.rename\(|\bos\.replace\(/],
+  ['rename', /\.rename\(|\bos\.replace\(|\.replace\((?:[^,()]|\([^()]*\))*\)/],
   ['file write', /\.write_text\(|\.write_bytes\(|\.touch\(|\bopen\([^)]*["'][^"']*[wax+][^"']*["']/],
   ['permission change', /\bchmod\(|\bchown\(/],
   ['other write', /\.hardlink_to\(|\bos\.link\(|\btempfile\b|\bos\.open\((?!os\.devnull)/],
 ];
-const OTHER_PROGRAMS = /\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*)\b|\bpty\b/;
+const OTHER_PROGRAMS = /\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*)\b|\bpty\b/;
+const RUNTIME_CODE = /\b__import__\(|\bimportlib\b|(?<![\w.])(?:exec|eval|compile)\(/;
 const NETWORK_MODULES = new Set(['socket', 'ssl', 'http', 'urllib', 'ftplib', 'smtplib', 'poplib', 'imaplib', 'xmlrpc', 'asyncio', 'requests', 'httpx', 'aiohttp']);
+/** Modules the patterns above find by their name, so they can't be renamed or have names taken from them. */
+const FOUND_BY_NAME = new Set(['os', 'shutil', 'subprocess', 'pty', 'tempfile']);
+
+/** One import statement: the module as written, and the name it is bound to if `as` renames it. */
+interface Imported {
+  readonly module: string;
+  readonly alias: string | undefined;
+  /** True for `from module import names`. */
+  readonly names: boolean;
+}
+
+/**
+ * The line with its comment removed and the text of its strings blanked, so a # or ; inside quotes
+ * can't hide code or pass for it. Strings that span lines are left to the parse in the unit tests.
+ */
+function codeOf(line: string): string {
+  let code = '';
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i] ?? '';
+    if (quote !== undefined) {
+      if (char === '\\') i += 1;
+      else if (char === quote) {
+        quote = undefined;
+        code += char;
+      }
+      continue;
+    }
+    if (char === '#') break;
+    if (char === '"' || char === "'") quote = char;
+    code += char;
+  }
+  return code;
+}
+
+/**
+ * The imports on one logical line, wherever they sit: indented in a function, after a semicolon,
+ * or several modules after one import.
+ */
+function importsOn(line: string): Imported[] {
+  const found: Imported[] = [];
+  for (const statement of codeOf(line).split(';')) {
+    const plain = /^\s*import\s+(.+)$/.exec(statement)?.[1];
+    if (plain !== undefined) {
+      for (const part of plain.split(',')) {
+        const [, module, alias] = /^\s*([\w.]+)(?:\s+as\s+(\w+))?\s*$/.exec(part) ?? [];
+        found.push({ module: module ?? part.trim(), alias, names: false });
+      }
+      continue;
+    }
+    const from = /^\s*from\s+(\.*[\w.]*)\s+import\b/.exec(statement)?.[1];
+    if (from !== undefined) found.push({ module: from, alias: undefined, names: true });
+  }
+  return found;
+}
+
+/** Lines ending in a backslash joined to the next, each logical line with its first line number. */
+function logicalLines(lines: readonly string[]): { text: string; at: number }[] {
+  const joined: { text: string; at: number }[] = [];
+  let pending: { text: string; at: number } | undefined;
+  lines.forEach((line, index) => {
+    const text = pending === undefined ? line : `${pending.text} ${line.trimStart()}`;
+    const at = pending?.at ?? index + 1;
+    if (line.endsWith('\\')) {
+      pending = { text: text.slice(0, -1), at };
+    } else {
+      pending = undefined;
+      joined.push({ text, at });
+    }
+  });
+  if (pending !== undefined) joined.push(pending);
+  return joined;
+}
 
 export function installerFacts(source: string, file = 'install.py'): InstallerFacts {
   const problems: string[] = [];
   const lines = source.split('\n');
   const found = new Map<string, number[]>();
   const imports: string[] = [];
-  lines.forEach((line, index) => {
-    if (/^\s*#/.test(line)) return;
+  for (const { text: line, at } of logicalLines(lines)) {
+    if (/^\s*#/.test(line)) continue;
     for (const [kind, pattern] of DISK_CALLS) {
-      if (pattern.test(line)) found.set(kind, [...(found.get(kind) ?? []), index + 1]);
+      if (pattern.test(line)) found.set(kind, [...(found.get(kind) ?? []), at]);
     }
     if (OTHER_PROGRAMS.test(line)) {
-      problems.push(`${file}:${index + 1} may start another program. The site says the installer starts no other program.`);
+      problems.push(`${file}:${at} may start another program. The site says the installer starts no other program.`);
     }
-    const imported = /^(?:import|from)\s+([A-Za-z_][\w]*)/.exec(line)?.[1];
-    if (imported !== undefined) {
-      imports.push(imported);
-      if (NETWORK_MODULES.has(imported)) {
-        problems.push(`${file}:${index + 1} imports ${imported}. The site says the installer makes no network requests.`);
+    if (RUNTIME_CODE.test(codeOf(line))) {
+      problems.push(`${file}:${at} loads a module or runs code by name at run time, which the site's checks can't follow.`);
+    }
+    for (const { module, alias, names } of importsOn(line)) {
+      const top = module.split('.')[0] ?? module;
+      if (top === '' || !/^\w+$/.test(top)) {
+        problems.push(`${file}:${at} has an import this check can't read: ${module}.`);
+        continue;
+      }
+      if (!imports.includes(top)) imports.push(top);
+      if (NETWORK_MODULES.has(top)) {
+        problems.push(`${file}:${at} imports ${top}. The site says the installer makes no network requests.`);
+      } else if (!CHECKED_IMPORTS.has(top)) {
+        problems.push(
+          `${file}:${at} imports ${top}, which the site's checks don't cover. Check that it reaches no network, ` +
+            'starts no program and writes nothing, then add it to CHECKED_IMPORTS in website/src/lib/repo/installer.ts.',
+        );
+      }
+      if (FOUND_BY_NAME.has(top) && (alias !== undefined || names)) {
+        problems.push(
+          `${file}:${at} imports ${names ? `names from ${top}` : `${top} as ${alias}`}. The checks for disk ` +
+            `changes and other programs look for "${top}.", so write ${top}.<name> instead.`,
+        );
       }
     }
-  });
-  const only = (kind: string): number => {
+  }
+  const only = (kind: string): number | null => {
     const at = found.get(kind) ?? [];
     if (at.length !== 1) {
       problems.push(`${file} has ${at.length} ${kind} calls (lines ${at.join(', ') || 'none'}). The site names exactly one.`);
     }
-    return at[0] ?? 0;
+    return at.length === 1 ? (at[0] ?? null) : null;
   };
   const mkdirLine = only('mkdir');
   const symlinkLine = only('symlink');

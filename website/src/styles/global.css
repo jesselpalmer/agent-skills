@@ -155,8 +155,9 @@ code {
 
 /* Inline code never breaks inside a word: a browser would split a flag such as --dry-run at its
    hyphen. Code that may not fit a line is split at build time into unbreakable pieces
-   (.code-breaks, from Code.astro and the Markdown renderer) that break only between words and
-   after slashes. */
+   (.code-breaks, from Code.astro and the Markdown renderer) with breaks allowed between them: between
+   words, after a path's slashes, and after an underscore or dot in a long name. A piece longer than
+   any line (.nw-long) may break anywhere. */
 :not(pre) > code {
   white-space: nowrap;
 }
@@ -664,11 +665,16 @@ svg {
 }
 
 /* Without scripting the button could do nothing, so it isn't shown. With it, the button is there
-   from the first paint, so the command doesn't grow when the copy script arrives. */
+   from the first paint, so the command doesn't grow when the copy script arrives, but unseen until
+   the script has wired it up (data-ready): if the script fails to load, no dead button shows. */
 @media (scripting: none) {
   .copy-button {
     display: none;
   }
+}
+
+.copy-button:not([data-ready='true']) {
+  visibility: hidden;
 }
 
 .copy-button:hover,
@@ -1265,7 +1271,7 @@ blockquote.warning {
 
 /* The key goes beside the drawing only where the figure has room for both: a drawing at least
    15rem wide, so its numbers stay 12 px or larger, and a key wide enough that no job's skills
-   wrap onto a third line. On phones and in the cover's side column below 1280px it goes under. */
+   wrap onto a third line. In less room, as on phones, it goes under. */
 .pail-frame {
   container: pail / inline-size;
 }
@@ -1706,11 +1712,17 @@ blockquote.warning {
   gap: 0.75rem 1.5rem;
 }
 
-/* Everything in the bar needs the script: Show all, the status line and the syntax switch. */
+/* Everything in the bar needs the script: Show all, the status line and the syntax switch. Without
+   scripting the bar is gone; until the script has wired it up, it keeps its place unseen, so a page
+   whose script failed shows no control that does nothing. */
 @media (scripting: none) {
   .parts-bar {
     display: none;
   }
+}
+
+[data-parts]:not([data-enhanced='true']) .parts-bar {
+  visibility: hidden;
 }
 
 .legend {
@@ -1790,8 +1802,8 @@ blockquote.warning {
 }
 
 /* Show all does nothing until a filter is on, and looks it. */
-.toggle:disabled,
-.toggle:disabled:hover {
+.toggle[aria-disabled='true'],
+.toggle[aria-disabled='true']:hover {
   color: var(--ink-3);
   border-color: var(--rule);
   cursor: default;

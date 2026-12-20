@@ -2,22 +2,18 @@
 /**
  * A sentence quoted from a repository file, with a link to the lines that hold it. The catalog's
  * quotes are checked against their files on every build, so this text is the file's own wording
- * and the lines are found the same way.
+ * and the lines are found by it (lib/quotes.ts).
  */
 import Md from './Md.astro';
 import { getRepository, type Evidence } from '../lib/repo/index.ts';
-import { quoteLines } from '../lib/repo/catalog.ts';
-import { readText } from '../lib/repo/files.ts';
-import { linesUrl } from '../site.ts';
+import { quoteLink } from '../lib/quotes.ts';
 
 interface Props {
   evidence: Evidence;
 }
 
 const { evidence } = Astro.props;
-const lines = quoteLines(readText(getRepository().root, evidence.source), evidence.quote);
-if (lines === undefined) throw new Error(`${evidence.source} no longer contains the quote "${evidence.quote.slice(0, 80)}".`);
-const where = lines.endLine === lines.line ? `line ${lines.line}` : `lines ${lines.line} to ${lines.endLine}`;
+const { href, where } = quoteLink(getRepository().root, evidence);
 ---
 
-<q><Md text={evidence.quote} file={evidence.source} /></q> <a class="source" href={linesUrl(evidence.source, lines.line, lines.endLine)}>{evidence.source}, <span class="nw">{where}</span></a>
+<q><Md text={evidence.quote} file={evidence.source} /></q> <a class="source" {href}>{evidence.source}{where && <>, <span class="nw">{where}</span></>}</a>

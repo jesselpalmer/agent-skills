@@ -1,6 +1,8 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { loadDemos } from '../../src/lib/demos.ts';
-import { loadRepository } from '../../src/lib/repo/index.ts';
+import { loadRepository, skillFileKind } from '../../src/lib/repo/index.ts';
 import { fixture, replaceOnce, type Fixture } from './fixture.ts';
 
 /**
@@ -80,6 +82,11 @@ describe('the repository check catches', () => {
       /skills\.retro\.reviewed: skills\/retro has changed since this entry was checked against it \(fingerprint [0-9a-f]{12}, now [0-9a-f]{12}\)\. Reread the entry against the skill, update what no longer holds, then run npm run review:skills -- retro in website\//,
     ],
     [
+      'a file in a skill folder the site has no words for',
+      (f) => writeFileSync(path.join(f.root, 'skills', 'retro', 'notes.bin'), 'x'),
+      /skills\/retro\/notes\.bin: the site calls each file in a skill's folder instructions, an agent entry, a script or a document/,
+    ],
+    [
       'a quote that is no longer in its skill',
       (f) => f.edit('skills/panel/SKILL.md', (t) => replaceOnce(t, 'Lead with the verdict and most consequential finding.', 'Lead with the verdict.')),
       /skills\.panel\.outputEvidence\[0\]: "Lead with the verdict and most consequential finding/,
@@ -138,6 +145,22 @@ describe('the repository check catches', () => {
   });
 });
 
+describe("a skill folder's files", () => {
+  test.each([
+    ['SKILL.md', 'instructions'],
+    ['agents/openai.yaml', 'agent entry'],
+    ['references/checklist.md', 'document'],
+    ['scripts/README.md', 'document'],
+    ['scripts/delete_local.py', 'script'],
+    ['scripts/run', 'script'],
+    ['check.sh', 'script'],
+    ['notes.txt', null],
+    ['assets/logo.png', null],
+  ])('%s is described as %s', (name, kind) => {
+    expect(skillFileKind(name)).toBe(kind);
+  });
+});
+
 describe('a build', () => {
   test('stops on any problem, and builds with warnings when CODEPAIL_ALLOW_STALE=1', async () => {
     const f = copy();
@@ -169,6 +192,7 @@ describe('the recorded runs check catches', () => {
     ['a step finding with a number the step does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'in 696 seconds.', 'in 69 seconds.')), /\(coverage\) step 36: .* says 69,/],
     ['a step count that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, 'Read-only. 44 steps,', 'Read-only. 45 steps,')), /\(ci\) touched: .* says 45,/],
     ['a prompt that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/ci Diagnose PR #21.'")), /\(ci\): the prompt is not in src\/data\/demos\/README\.md/],
+    ['a prompt that runs another skill', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/panel Diagnose the failures on PR #21.'")), /\(ci\): the prompt should start with \/ci or \$ci/],
     ['a caveat the recording notes never made', (f) => f.edit(yaml, (t) => replaceOnce(t, 'quote: Steps that called the GitHub API have no excerpt.', 'quote: Every step has output.')), /caveat quote not found .*Every step has output/],
     ['a run of a skill that does not exist', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: cii\n')), /there is no skills\/cii\/SKILL\.md/],
     ['two runs with one id', (f) => f.edit(yaml, (t) => replaceOnce(t, '  - id: coverage\n', '  - id: ci\n')), /more than one demo has the id ci/],

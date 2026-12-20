@@ -82,25 +82,25 @@ export function readmeCommandLines(heading: string): string[] {
   const block = codeBlocks(readmeSection(source().readme, heading, { subsections: false })).find((b) => b.lang === 'sh');
   if (block === undefined) throw new Error(`README.md has no sh block under "${heading}" for the website to show.`);
   const lines = block.code.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) throw new Error(`The sh block under "${heading}" in README.md is empty.`);
   if (lines.some((line) => line.startsWith('#') || line.endsWith('\\'))) {
     throw new Error(`The sh block under "${heading}" has comments or continued lines, so the site can't show it line by line.`);
   }
   return lines;
 }
 
-/** The same commands as one line joined with &&, for a single command to copy. */
-export function readmeCommand(heading: string): string {
-  return readmeCommandLines(heading).join(' && ');
+/**
+ * The installer run as the README runs it, with skill names or options added, such as
+ * `python3 install.py --dry-run`. The README's install block ends with that command and documents
+ * adding names and options to it, so the build stops if the block ends any other way: the site
+ * never shows an invocation the README has dropped.
+ */
+export function installerCommand(...args: string[]): string {
+  const last = readmeCommandLines('Install').at(-1);
+  if (last !== INSTALLER) {
+    throw new Error(`README.md's install block should end with "${INSTALLER}" so the site can add skill names and options to it. It ends with "${last}".`);
+  }
+  return [INSTALLER, ...args].join(' ');
 }
 
-/**
- * The README's install steps as one command that installs only this skill. The README documents
- * adding skill names to `python3 install.py`, so the build stops if its install block ends otherwise.
- */
-export function installCommandFor(name: string): string {
-  const command = readmeCommand('Install');
-  if (!command.endsWith('python3 install.py')) {
-    throw new Error(`README.md's install block should end with "python3 install.py" so skill pages can add a name to it: "${command}".`);
-  }
-  return `${command} ${name}`;
-}
+const INSTALLER = 'python3 install.py';

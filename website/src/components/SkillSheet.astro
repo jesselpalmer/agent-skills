@@ -9,6 +9,7 @@ import Command from './Command.astro';
 import Md from './Md.astro';
 import Quote from './Quote.astro';
 import SkillLinks from './SkillLinks.astro';
+import { installerCommand } from '../lib/readme-content.ts';
 import type { Skill } from '../lib/repo/index.ts';
 import { plural } from '../lib/text.ts';
 import { sourceUrl } from '../site.ts';
@@ -95,7 +96,7 @@ const { catalog } = skill;
   </dd>
   <dt class="label">Install just this one</dt>
   <dd>
-    <Command lines={[`python3 install.py ${skill.name}`]} label={`the command that installs ${skill.name}`} />
+    <Command lines={[installerCommand(skill.name)]} label={`the command that installs ${skill.name}`} />
     <p class="small">
       {
         skill.installs.length > 0 ? (
@@ -115,7 +116,7 @@ const { catalog } = skill;
         skill.files.map((file) => (
           <li>
             <a href={sourceUrl(file.path)}><Code text={file.name} /></a>{' '}
-            <span class="muted">{file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}</span>
+            <span class="muted">{file.words === null ? plural(file.lines, 'line') : `${plural(file.words, 'word')}, ${plural(file.lines, 'line')}`}</span>
           </li>
         ))
       }

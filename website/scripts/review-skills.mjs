@@ -26,12 +26,13 @@ function skillNames(root) {
 }
 
 /**
- * Set `reviewed` in one skill's entry, keeping the rest of the file as written. Entries sit under
- * the top-level `skills:` key, two spaces in, with their fields four spaces in.
- * Returns the new text and the value it replaced, if any.
+ * Set `reviewed` in one skill's entry, keeping the rest of the file as written, line endings
+ * included. Entries sit under the top-level `skills:` key, two spaces in, with their fields four
+ * spaces in. Returns the new text and the value it replaced, if any.
  */
 export function setReviewed(text, name, digest) {
-  const lines = text.split('\n');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
   const skills = lines.indexOf('skills:');
   const start = skills === -1 ? -1 : lines.findIndex((line, i) => i > skills && line === `  ${name}:`);
   if (start === -1) throw new Error(`src/data/skills.yaml has no entry for ${name} under skills:. Write one first.`);
@@ -41,11 +42,11 @@ export function setReviewed(text, name, digest) {
   const at = lines.slice(start + 1, end).findIndex((line) => line.startsWith('    reviewed:'));
   if (at === -1) {
     lines.splice(start + 1, 0, field);
-    return { text: lines.join('\n'), before: undefined };
+    return { text: lines.join(eol), before: undefined };
   }
   const before = /^ {4}reviewed: '?([^'\s]*)'?/.exec(lines[start + 1 + at])?.[1];
   lines[start + 1 + at] = field;
-  return { text: lines.join('\n'), before };
+  return { text: lines.join(eol), before };
 }
 
 function main() {
