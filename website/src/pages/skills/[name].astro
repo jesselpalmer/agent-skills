@@ -1,0 +1,312 @@
+---
+import TableScroll from '../../components/TableScroll.astro';
+import type { GetStaticPaths } from 'astro';
+import Base from '../../layouts/Base.astro';
+import CopyCommand from '../../components/CopyCommand.astro';
+import Md from '../../components/Md.astro';
+import Quote from '../../components/Quote.astro';
+import SkillLinks from '../../components/SkillLinks.astro';
+import { getRepository, type Skill } from '../../lib/repo/index.ts';
+import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
+import { invocationsFor } from '../../lib/invocation.ts';
+import { site, sourceUrl } from '../../site.ts';
+
+export const getStaticPaths = (() =>
+  getRepository().skills.map((skill) => ({ params: { name: skill.name }, props: { name: skill.name } }))) satisfies GetStaticPaths;
+
+interface Props {
+  name: string;
+}
+
+const repo = getRepository();
+const skill = repo.byName.get(Astro.props.name) as Skill;
+const names = new Set(repo.skills.map((s) => s.name));
+const { catalog } = skill;
+const reach = repo.reach.find((level) => level.id === catalog.reach);
+const job = repo.jobs.find((j) => j.id === catalog.job);
+const instructions = await renderMarkdown(skill.body, skill.path, names, { headingOffset: 2 });
+const scenarios = await Promise.all(
+  skill.scenarios.map(async (s) => ({
+    prompt: await renderInline(s.prompt, s.file, names),
+    expected: await renderInline(s.expected, s.file, names),
+  })),
+);
+const md = (text: string, file = skill.path) => renderInline(text, file, names);
+const reachText = reach ? await md(reach.text) : '';
+const invocations = invocationsFor(skill.name, skill.readme.exampleArgs, repo.readme.invocation);
+const examples = [
+  { prompt: skill.readme.example, source: 'README.md' },
+  ...catalog.examples.filter((e) => e.prompt !== skill.readme.example),
+];
+const installCommand = `python3 install.py ${skill.name}`;
+const related = catalog.related.map((r) => ({ ...r, skill: repo.byName.get(r.skill) })).filter((r) => r.skill);
+const link = (other: string) => `/skills/${other}`;
+---
+
+<Base
+  title={`${skill.name}: ${skill.title}`}
+  description={`${skill.tagline}. ${skill.description}`}
+  jsonLd={[
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareSourceCode',
+      name: `${site.name} ${skill.name} skill`,
+      description: skill.description,
+      codeRepository: sourceUrl(`skills/${skill.name}`, 'tree'),
+      programmingLanguage: 'Markdown',
+      license: 'https://opensource.org/licenses/MIT',
+      author: { '@type': 'Person', name: site.author.name, url: site.author.website },
+    },
+  ]}
+>
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb">
+      <li><a href="/skills">Skills</a></li>
+      {job && <li><a href={`/skills#${job.id}`}>{job.label}</a></li>}
+      <li><a href={link(skill.name)} aria-current="page">{skill.name}</a></li>
+    </ol>
+  </nav>
+
+  <article class="skill" data-skill={skill.name}>
+    <header>
+      <p class="skill-kicker">{skill.title}</p>
+      <h1><code>{skill.name}</code></h1>
+      <p class="lead">{skill.tagline}.</p>
+      <p>{skill.description}</p>
+      {
+        reach && (
+          <p class="reach" data-reach={reach.id}>
+            <strong>{reach.label}.</strong> <span set:html={reachText} />
+          </p>
+        )
+      }
+    </header>
+
+    <section aria-labelledby="skill-try">
+      <h2 id="skill-try">Try it</h2>
+      <CopyCommand command={installCommand} label={`the command that installs ${skill.name}`} />
+      <p>
+        {
+          skill.installs.length > 0 ? (
+            <>
+              Also installs <SkillLinks names={skill.installs} />, which it needs. See <a href="/install">Install</a> for
+              other ways to install.
+            </>
+          ) : (
+            <>
+              Needs no other skill. See <a href="/install">Install</a> for other ways to install.
+            </>
+          )
+        }
+      </p>
+      <h3 id="skill-invoke">Run it</h3>
+      <dl class="invocations">
+        {
+          invocations.map((inv) => (
+            <>
+              <dt>{inv.agents.join(', ')}</dt>
+              <dd>{inv.command ? <code>{inv.command}</code> : inv.hint}</dd>
+            </>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section aria-labelledby="skill-bare">
+      <h2 id="skill-bare">What a plain run does</h2>
+      <p><Md text={catalog.bare} /></p>
+      {
+        catalog.bareNote && (
+          <p class="note">
+            <Md text={catalog.bareNote} />
+          </p>
+        )
+      }
+    </section>
+
+    <section aria-labelledby="skill-when">
+      <h2 id="skill-when">When to use it</h2>
+      <ul>
+        {
+          catalog.useWhen.map((item) => (
+            <li>
+              <Md text={item} />
+            </li>
+          ))
+        }
+      </ul>
+      {
+        skill.skipWhen && (
+          <p>
+            <Md text={skill.skipWhen} file={skill.path} />
+          </p>
+        )
+      }
+    </section>
+
+    <section aria-labelledby="skill-examples">
+      <h2 id="skill-examples">Example requests</h2>
+      <ul class="examples">
+        {
+          examples.map((example) => (
+            <li>
+              <code>{example.prompt}</code>{' '}
+              <a class="source" href={sourceUrl(example.source)}>
+                from {example.source}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <p>
+        Codex offers this prompt for the skill: <code>{skill.codexPrompt}</code>
+      </p>
+    </section>
+
+    <section aria-labelledby="skill-changes">
+      <h2 id="skill-changes">What it can change</h2>
+      {
+        catalog.canModify.length === 0 ? (
+          <p>Nothing. It reports in the chat and leaves your files, trackers and remotes as they are.</p>
+        ) : (
+          <TableScroll label="what it can change">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Change</th>
+                  <th scope="col">When</th>
+                  <th scope="col">In the skill's words</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalog.canModify.map((change) => (
+                  <tr>
+                    <td>
+                      <Md text={change.what} />
+                    </td>
+                    <td>
+                      <Md text={change.when} />
+                    </td>
+                    <td>
+                      <Quote evidence={change.evidence} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        )
+      }
+      {
+        catalog.never.length > 0 && (
+          <>
+            <h3 id="skill-never">What it won't do</h3>
+            <ul>
+              {catalog.never.map((n) => (
+                <li>
+                  <Quote evidence={n} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )
+      }
+      {
+        catalog.modifiers.length > 0 && (
+          <>
+            <h3 id="skill-limits">Ways to narrow a run</h3>
+            <dl>
+              {catalog.modifiers.map((m) => (
+                <>
+                  <dt>
+                    <code>{m.say}</code>
+                  </dt>
+                  <dd>
+                    <Md text={m.effect} />
+                  </dd>
+                </>
+              ))}
+            </dl>
+          </>
+        )
+      }
+    </section>
+
+    <section aria-labelledby="skill-needs">
+      <h2 id="skill-needs">What it needs</h2>
+      <ul>
+        {
+          catalog.needs.map((need) => (
+            <li>
+              <Md text={need} />
+            </li>
+          ))
+        }
+      </ul>
+      {
+        skill.requiredBy.length > 0 && (
+          <p>
+            Used by <SkillLinks names={skill.requiredBy} />.
+          </p>
+        )
+      }
+    </section>
+
+    {
+      scenarios.length > 0 && skill.scenarioFile && (
+        <section aria-labelledby="skill-checks">
+          <h2 id="skill-checks">How it's checked</h2>
+          <p>
+            These cases from <a href={sourceUrl(skill.scenarioFile)}>{skill.scenarioFile}</a> are run by hand when the
+            skill's instructions change: a fresh agent gets the prompt and facts and says what it would do, and its
+            decisions are compared with the expected behavior. They aren't automated tests.
+          </p>
+          <TableScroll label="test cases">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Prompt and facts</th>
+                  <th scope="col">Expected behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scenarios.map((s) => (
+                  <tr>
+                    <td set:html={s.prompt} />
+                    <td set:html={s.expected} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        </section>
+      )
+    }
+
+    {
+      related.length > 0 && (
+        <section aria-labelledby="skill-related">
+          <h2 id="skill-related">Related skills</h2>
+          <ul>
+            {related.map((r) => (
+              <li>
+                <a href={link(r.skill!.name)}><code>{r.skill!.name}</code></a>: {r.skill!.tagline}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    <section aria-labelledby="skill-source" class="instructions">
+      <h2 id="skill-source">The instructions</h2>
+      <p>
+        This is the complete <a href={sourceUrl(skill.path)}>{skill.path}</a> your agent reads, {skill.lines} lines,
+        workflow version {skill.workflowVersion}. Folder contents: {
+          skill.files.map((file, i) => <>{i > 0 && ', '}<a href={sourceUrl(`skills/${skill.name}/${file}`)}><code>{file}</code></a></>)
+        }.
+      </p>
+      <div class="markdown" set:html={instructions.html} />
+    </section>
+  </article>
+</Base>

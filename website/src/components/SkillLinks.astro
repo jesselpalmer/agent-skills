@@ -1,0 +1,18 @@
+---
+/**
+ * Skill names as links in running text: "panel, prune and deliver". The markup stays on one line
+ * so no stray spaces end up inside the links or before the commas.
+ */
+interface Props {
+  names: readonly string[];
+  /** A section of each skill page to link to, such as #skill-changes. */
+  section?: string;
+  /** The word before the last name. */
+  conjunction?: 'and' | 'or';
+}
+
+const { names, section = '', conjunction = 'and' } = Astro.props;
+const separator = (i: number) => (i === 0 ? '' : i === names.length - 1 ? ` ${conjunction} ` : ', ');
+---
+
+{names.map((name, i) => <>{separator(i)}<a href={`/skills/${name}${section}`}><code>{name}</code></a></>)}

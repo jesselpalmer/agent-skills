@@ -1,0 +1,89 @@
+---
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { pagePath, repoUrl, site } from '../site.ts';
+
+interface Props {
+  /** Page title without the site name. Leave out on the home page. */
+  title?: string;
+  description?: string;
+  /** Path of the social image, from the site root. */
+  image?: string;
+  imageAlt?: string;
+  type?: 'website' | 'article';
+  /** Structured data for search engines, as plain objects. */
+  jsonLd?: Record<string, unknown>[];
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description = site.description,
+  image = '/social/codepail.png',
+  imageAlt = `${site.name}: ${site.tagline}`,
+  type = 'website',
+  jsonLd = [],
+  noindex = false,
+} = Astro.props;
+
+const fullTitle = title ? `${title} · ${site.name}` : `${site.name}: ${site.tagline}`;
+const canonical = new URL(pagePath(Astro.url.pathname), site.url).href;
+// Icons and the social image come from the brand work. Link only to the ones in public/, so a
+// missing file never becomes a broken link.
+const has = (file: string) => existsSync(path.resolve('public', file.replace(/^\//, '')));
+const imageUrl = has(image) ? new URL(image, site.url).href : null;
+const structured = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: site.name,
+    url: site.url,
+  },
+  ...jsonLd,
+];
+---
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={canonical} />
+{noindex && <meta name="robots" content="noindex" />}
+<meta name="author" content={site.author.name} />
+<meta name="generator" content={Astro.generator} />
+
+<meta property="og:type" content={type} />
+<meta property="og:site_name" content={site.name} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+{
+  imageUrl && (
+    <>
+      <meta property="og:image" content={imageUrl} />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content={imageAlt} />
+    </>
+  )
+}
+<meta name="twitter:card" content={imageUrl ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:title" content={fullTitle} />
+<meta name="twitter:description" content={description} />
+{
+  imageUrl && (
+    <>
+      <meta name="twitter:image" content={imageUrl} />
+      <meta name="twitter:image:alt" content={imageAlt} />
+    </>
+  )
+}
+
+{has('favicon.ico') && <link rel="icon" href="/favicon.ico" sizes="32x32" />}
+{has('favicon.svg') && <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
+{has('apple-touch-icon.png') && <link rel="apple-touch-icon" href="/apple-touch-icon.png" />}
+{has('site.webmanifest') && <link rel="manifest" href="/site.webmanifest" />}
+<link rel="sitemap" href="/sitemap-index.xml" />
+<link rel="me" href={repoUrl} />
+
+<script is:inline type="application/ld+json" set:html={JSON.stringify(structured).replace(/</g, '\\u003c')} />

@@ -1,0 +1,11 @@
+---
+/**
+ * Shows the copy buttons on a page. CopyCommand includes it, and so does any page that renders
+ * shell blocks from the README; Astro adds the script to a page once.
+ */
+---
+
+<script>
+  import { enableCopyButtons } from '../scripts/copy.ts';
+  enableCopyButtons();
+</script>

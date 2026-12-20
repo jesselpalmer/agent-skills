@@ -1,0 +1,39 @@
+import { describe, expect, test } from 'vitest';
+import { getRepository } from '../../src/lib/repo/index.ts';
+import { readText } from '../../src/lib/repo/files.ts';
+import { readmeCommand } from '../../src/lib/readme-content.ts';
+import { invocationsFor } from '../../src/lib/invocation.ts';
+import { cloneUrl, site } from '../../src/site.ts';
+
+const repo = getRepository();
+const readme = readText(repo.root, 'README.md');
+
+describe('commands the site offers match the README', () => {
+  test('the one-line install on the home page is the README install block', () => {
+    expect(readmeCommand('Install')).toBe(`git clone ${cloneUrl} && cd ${site.repo.name} && python3 install.py`);
+  });
+
+  test('skill pages install one skill the way the README documents', () => {
+    expect(readme).toContain('`python3 install.py deliver`');
+  });
+
+  test("each skill's run command follows the README's table for that agent", () => {
+    const deliver = repo.byName.get('deliver');
+    if (deliver === undefined) throw new Error('deliver is missing');
+    const runs = invocationsFor('deliver', 'Fix issue #42.', repo.readme.invocation);
+    const byAgent = new Map(runs.flatMap((run) => run.agents.map((agent) => [agent, run])));
+    expect(byAgent.get('Claude Code')?.command).toBe('/deliver Fix issue #42.');
+    expect(byAgent.get('Codex')?.command).toBe('$deliver Fix issue #42.');
+    expect(byAgent.get('Gemini CLI')?.command).toBeNull();
+    expect(byAgent.get('Gemini CLI')?.hint).toMatch(/deliver skill by name/);
+    for (const row of repo.readme.invocation) {
+      expect(readme).toContain(row.cell);
+    }
+  });
+
+  test("every README example starts with its skill's name", () => {
+    for (const skill of repo.skills) {
+      expect(skill.readme.example.split(' ')[0], skill.name).toBe(skill.name);
+    }
+  });
+});
