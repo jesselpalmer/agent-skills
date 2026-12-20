@@ -211,6 +211,20 @@ class SkillSpecTests(unittest.TestCase):
                 # scalar() has already required every metadata value to read as text.
                 self.assertIsInstance(fields.get("metadata", {}), dict, "metadata must be a map")
 
+    def test_frontmatter_meets_claude_upload_rules(self):
+        # Claude adds these rules to the specification's: a skill's name must not contain
+        # the reserved words "anthropic" or "claude", and neither its name nor its description
+        # may contain XML tags. Anthropic's own validator (skill-creator's quick_validate.py)
+        # rejects any angle bracket in a description, so this check does too.
+        # https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
+        for path in SKILL_FILES:
+            with self.subTest(skill=path.parent.name):
+                fields = frontmatter(path.read_text(encoding="utf-8"), path.relative_to(ROOT))
+                for word in ("anthropic", "claude"):
+                    self.assertNotIn(word, fields["name"], f"{word!r} is reserved in skill names")
+                for field in ("name", "description"):
+                    self.assertFalse(set("<>") & set(fields[field]), f"{field} must not contain < or >")
+
     def test_frontmatter_matches_a_yaml_parser(self):
         try:
             import yaml
@@ -256,6 +270,16 @@ class SkillSpecTests(unittest.TestCase):
                 text = (path.parent / "agents/openai.yaml").read_text(encoding="utf-8")
                 name = re.escape(path.parent.name)
                 self.assertRegex(text, rf'(?m)^  default_prompt: "[^"]*\${name}(?![\w-])[^"]*"$')
+
+    def test_readme_badge_counts_every_skill(self):
+        # The skills badge is a fixed image, so nothing else updates it when a skill is added or removed.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        # Count badge URLs on their own as well, so a copy with other alt text can't go unchecked.
+        badges = re.findall(r'img\.shields\.io/badge/skills-(\d+)-[^"]*" alt="(\d+) skills"', readme)
+        self.assertTrue(badges, 'README has no skills badge written as <img src="..." alt="N skills">')
+        self.assertEqual(len(badges), len(re.findall(r"img\.shields\.io/badge/skills-", readme, re.IGNORECASE)))
+        for count, alt in badges:
+            self.assertEqual((int(count), int(alt)), (len(SKILL_FILES), len(SKILL_FILES)))
 
     def test_relative_links_resolve(self):
         for path in [

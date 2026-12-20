@@ -1,0 +1,97 @@
+{
+  "about": "Trigger evals: realistic requests that do not name a skill. `skill` is the one skill an agent with every codepail skill installed should load first, or null when none fits. `also` lists other skills that are a fair first pick. The runner turns these into skill-creator's per-skill {query, should_trigger} sets, so every query that expects another skill or none is a near-miss negative for the rest.",
+  "queries": [
+    {"skill": "backlog", "query": "we have like 40 issues from the beta feedback form, can you split the big ones into smaller tickets and merge the duplicates? just show me the proposed changes first"},
+    {"skill": "backlog", "query": "Draft GitHub issues for the launch checklist in docs/launch.md, one per item, with acceptance criteria. Don't create them yet."},
+    {"skill": "backlog", "query": "Move our Trello cards for the mobile app into GitHub issues with the same labels and keep links back to the cards"},
+    {"skill": "backlog", "query": "the 'checkout v2' tracker issue has turned into a wall of comments. reorganize it into a clean epic with sub-issues"},
+
+    {"skill": "ci", "query": "why is the build red on my PR? it passed locally"},
+    {"skill": "ci", "query": "The macOS job in our GitHub Actions workflow has been stuck in 'queued' for an hour on the release branch. What's going on?"},
+    {"skill": "ci", "query": "a required status check never showed up on PR 212 after I only touched docs, figure out why"},
+    {"skill": "ci", "query": "Tests keep failing on main only in the Node 22 matrix entry, can you find the cause and fix it locally?"},
+
+    {"skill": "coordinate", "query": "Split the dark mode redesign into independent PRs and run them in parallel, each one reviewed before it merges"},
+    {"skill": "coordinate", "query": "We need to migrate all 14 services from the old logging library to the new one. Plan the batches and drive them through review and merge."},
+    {"skill": "coordinate", "query": "here's the MVP scope for the booking app (auth, calendar, payments). break it into parallel workstreams and get them built and reviewed"},
+    {"skill": "coordinate", "query": "Ship these five already-prioritized issues as separate reviewed PRs, two at a time, and leave them open for me to merge"},
+
+    {"skill": "coverage", "query": "which parts of the payments module have no tests? rank them by how risky a regression would be"},
+    {"skill": "coverage", "query": "Our coverage is at 61% and the team wants 80. Add the tests that matter most, not just line-count padding."},
+    {"skill": "coverage", "query": "look at the diff on this branch and tell me which new branches of logic aren't exercised by any test"},
+    {"skill": "coverage", "query": "Add missing edge-case tests for the date parser: leap years, time zones, empty input"},
+
+    {"skill": "deliver", "query": "Take issue 87 from fix to merged PR: implement it, get it independently reviewed, open the PR and merge when green"},
+    {"skill": "deliver", "query": "Adopt the open PR from the contractor, finish the remaining TODOs, get it reviewed and land it"},
+    {"skill": "deliver", "query": "fix the off-by-one in pagination, have someone review it locally before you open a PR, don't merge"},
+    {"skill": "deliver", "query": "Implement the CSV export feature end to end, with a review pass, one pull request, and clean up the branch after merge"},
+
+    {"skill": "deps", "query": "we have 12 dependabot PRs and 3 security alerts open, sort them out and merge the safe ones"},
+    {"skill": "deps", "query": "npm install prints a wall of deprecation warnings. Which packages are behind and what's risky to upgrade?"},
+    {"skill": "deps", "query": "Audit our Python dependencies for known advisories, audit only, don't change anything"},
+    {"skill": "deps", "query": "Bump lodash to fix the prototype pollution advisory and open a PR for it, leave it open"},
+
+    {"skill": "design", "query": "Before we build team workspaces, design how invites, roles and billing seats should work and get it reviewed"},
+    {"skill": "design", "query": "make a responsive mockup and clickable prototype for the new onboarding flow so the frontend team can pick it up"},
+    {"skill": "design", "query": "We're deciding between a queue and a cron job for sending reminder emails. Write up a technical design with tradeoffs and have it critiqued."},
+    {"skill": "design", "query": "Rework the settings page information architecture, it's a mess. I want a proposal before anyone codes"},
+
+    {"skill": "do-the-things", "query": "Go through the backlog, check what's already done in the code, pick what's left for the beta goal, ship it, and leave me a handoff"},
+    {"skill": "do-the-things", "query": "just take care of the 1.0 milestone end to end: figure out which open issues are already done, ship what still matters for 1.0, merge what's ready and clean up after"},
+    {"skill": "do-the-things", "query": "Figure out what still needs doing for the pilot from our issues and roadmap, then get it built and merged, and tell me where things stand when you're done"},
+
+    {"skill": "panel", "query": "Get three independent reviewers to look at this migration plan and tell me where they disagree"},
+    {"skill": "panel", "query": "I want a panel review of PR 301 from fresh eyes, security and performance especially. Read-only."},
+    {"skill": "panel", "query": "have multiple independent subagents review my SKILL.md and give a verdict with evidence"},
+    {"skill": "panel", "query": "Review this design doc with several independent perspectives and summarize the verdict"},
+
+    {"skill": "prune", "query": "I have a ton of old local branches. Which ones are merged and safe to delete?"},
+    {"skill": "prune", "query": "clean up merged branches and leftover worktrees in this repo, local and remote"},
+    {"skill": "prune", "query": "List the git worktrees whose branches have already landed on main"},
+    {"skill": "prune", "query": "Delete the local branches that were squash-merged on GitHub, but show me first"},
+
+    {"skill": "ready", "query": "Are we ready to launch the public beta on Monday? Give me a go/no-go with blockers"},
+    {"skill": "ready", "query": "what's left before the pilot with the first customer? list blockers and unknowns in priority order"},
+    {"skill": "ready", "query": "Assess whether the offline mode feature is ready for the 2.3 milestone. Don't change anything."},
+
+    {"skill": "reconcile", "query": "Our GitHub project board says half these items are in progress, but I think some shipped weeks ago. Audit the board against the code."},
+    {"skill": "reconcile", "query": "check which open issues are actually already fixed on main and which closed ones aren't really done"},
+    {"skill": "reconcile", "query": "The roadmap doc claims SSO and audit logs are shipped. Verify against the code and propose corrections to the doc and issues."},
+
+    {"skill": "release", "query": "Plan the next release: what version should it be, and draft the changelog from merged PRs since v2.4.0"},
+    {"skill": "release", "query": "cut v3.0.0: tag it, publish the GitHub release and push the package to npm"},
+    {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version number and what has to land before we tag and publish it."},
+    {"skill": "release", "query": "draft release notes for 1.8 and prepare the version bump PR, don't publish anything yet"},
+
+    {"skill": "retro", "query": "Looking back at this chat, which of the skills went badly and how should their instructions change?"},
+    {"skill": "retro", "query": "I had to correct you on the review step three times today. What should change in the skill so that stops happening?"},
+    {"skill": "retro", "query": "do a quick retrospective on how the delivery skill worked in this session"},
+
+    {"skill": "start-task", "query": "Fix the typo in the README heading. Another session has uncommitted changes in this checkout, so keep my edit separate from theirs."},
+    {"skill": "start-task", "query": "Set up an isolated worktree and branch for issue 44 before you touch anything"},
+    {"skill": "start-task", "query": "add a unit test for the slugify helper. other sessions are working in this checkout too"},
+    {"skill": "start-task", "query": "Resume the work on the auth-refresh branch in its worktree from yesterday"},
+
+    {"skill": "triage", "query": "Rank our open issues against the goal of reducing churn and tell me what to do first"},
+    {"skill": "triage", "query": "pick one ticket we can finish for Friday's demo"},
+    {"skill": "triage", "query": "Group the duplicate bug reports, flag what's blocked on a decision, and propose what can run in parallel. Read-only."},
+    {"skill": "triage", "query": "Compare today's backlog ranking with last week's triage and tell me what moved and why"},
+
+    {"skill": "wrap", "query": "let's wrap up for today, summarize what we got done and what's left"},
+    {"skill": "wrap", "query": "Write a handoff so I can pick this up tomorrow: progress, which checks ran, loose ends"},
+    {"skill": "wrap", "query": "I'm done for the day. Clean up the branches you created this session and give me a summary"},
+
+    {"skill": null, "query": "What does git rebase --onto do? Give me an example."},
+    {"skill": null, "query": "Write a Python function that parses ISO 8601 durations like PT1H30M"},
+    {"skill": null, "query": "Explain the difference between unit, integration and end-to-end tests"},
+    {"skill": null, "query": "How do I configure GitHub Actions to cache pip downloads?"},
+    {"skill": null, "query": "What's semantic versioning and when should a project go to 1.0?"},
+    {"skill": null, "query": "Review this function for bugs: def mean(xs): return sum(xs) / len(xs)"},
+    {"skill": null, "query": "Free up disk space: my .git folder is 4 GB, how do I shrink it?"},
+    {"skill": null, "query": "Write a SQL query that returns the top five customers by revenue for each month"},
+    {"skill": null, "query": "What's a good structure for a standup update?"},
+    {"skill": null, "query": "Generate a logo for our new CLI tool"},
+    {"skill": null, "query": "Is it safe to run npm audit fix --force? What does it change?"},
+    {"skill": null, "query": "Explain what a git worktree is and when people use one"}
+  ]
+}

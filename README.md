@@ -5,6 +5,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/jesselpalmer/codepail/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/jesselpalmer/codepail/ci.yml?branch=main&label=CI" alt="CI status"></a>
+  <a href="skills"><img src="https://img.shields.io/badge/skills-17-6B2B20" alt="17 skills"></a>
+  <a href="https://agentskills.io/specification"><img src="https://img.shields.io/badge/format-Agent%20Skills-6B2B20" alt="Agent Skills format"></a>
+  <a href="https://www.conventionalcommits.org/en/v1.0.0/"><img src="https://img.shields.io/badge/commits-Conventional-6B2B20" alt="Conventional Commits"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/jesselpalmer/codepail?color=6B2B20" alt="License: MIT"></a>
+</p>
+
+<p align="center">
   <a href="#install">Install</a>
   ·
   <a href="#compatibility">Compatibility</a>
