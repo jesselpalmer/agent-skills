@@ -15,7 +15,7 @@ function viewBoxOf(svg: string, where: string): { width: number; height: number 
 }
 
 /**
- * A brand SVG from brand/, inlined unchanged in shape and colour. Its title, ids and image role
+ * A brand SVG from brand/, inlined unchanged in shape and color. Its title, ids and image role
  * are dropped, because the link around it carries the name and a page may hold it more than once.
  */
 export function inlineBrandSvg(file: string, height: number, className: string): string {
