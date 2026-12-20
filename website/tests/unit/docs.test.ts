@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
@@ -35,5 +36,20 @@ describe('commands the site offers match the README', () => {
     for (const skill of repo.skills) {
       expect(skill.readme.example.split(' ')[0], skill.name).toBe(skill.name);
     }
+  });
+});
+
+describe("the website's README", () => {
+  const text = readFileSync('README.md', 'utf8');
+  const scripts = Object.keys((JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts);
+
+  test('says how to run every npm script', () => {
+    const missing = scripts.filter((name) => !text.includes(name === 'test' ? '`npm test`' : `npm run ${name}`));
+    expect(missing).toEqual([]);
+  });
+
+  test('documents no command that package.json lacks', () => {
+    const documented = [...text.matchAll(/`npm (?:run ([\w:-]+)|(test))\b/g)].map((m) => m[1] ?? m[2]);
+    expect(documented.filter((name) => name !== undefined && !scripts.includes(name))).toEqual([]);
   });
 });
