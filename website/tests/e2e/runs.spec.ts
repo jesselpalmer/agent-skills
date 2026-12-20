@@ -9,7 +9,7 @@ const first = demos[0] as Entry;
 const second = demos[1] as Entry;
 const last = demos.at(-1) as Entry;
 const stepCount = (folder: string) => (JSON.parse(readFileSync(`src/data/demos/${folder}/steps.json`, 'utf8')) as unknown[]).length;
-const tab = (page: Page, demo: Entry) => page.getByRole('tab', { name: demo.question });
+const tab = (page: Page, demo: Entry) => page.getByRole('tab', { name: `${demo.skill} ${demo.title}` });
 
 /** Every tab says whether it is selected, only the selected one is in the Tab order, and only its run shows. */
 async function expectSelected(page: Page, selected: Entry) {
@@ -28,10 +28,10 @@ test.describe('recorded runs on the home page', () => {
     for (const demo of demos) {
       await tab(page, demo).click();
       const run = page.locator(`#run-${demo.id}`);
-      await expect(run.locator('.run-headline')).toHaveText(demo.result.headline);
-      await expect(run.locator('.run-prompt')).toHaveText(demo.prompt);
+      await expect(run.locator('.result-head')).toHaveText(demo.result.headline);
+      await expect(run.locator(`#run-${demo.id}-prompt`)).toHaveText(demo.prompt);
       await expect(run.locator('.steps > li')).toHaveCount(demo.steps.length);
-      await expect(run.getByRole('link', { name: `Full log, ${stepCount(demo.folder)} steps` })).toHaveAttribute('href', `/runs/${demo.id}`);
+      await expect(run.getByRole('link', { name: `Full log of the ${demo.skill} run, ${stepCount(demo.folder)} steps` })).toHaveAttribute('href', `/runs/${demo.id}`);
     }
   });
 
@@ -57,17 +57,25 @@ test.describe('recorded runs on the home page', () => {
     await expectSelected(page, last);
     await page.keyboard.press('Home');
     await expectSelected(page, first);
-    // Tab leaves the tab list for the selected run.
+    // Tab leaves the tab list for the selected run's first control.
     await page.keyboard.press('Tab');
-    await expect(page.locator(`#run-${first.id}`)).toBeFocused();
+    await expect(page.locator(`#run-${first.id}`).locator(':focus')).toHaveCount(1);
   });
 
-  test('a step opens to show the command it ran', async ({ page }) => {
+  test('a step opens to show what it ran, labelled with where any output came from', async ({ page }) => {
     await page.goto('/');
-    const step = page.locator(`#run-${first.id} .steps > li`).first();
-    await expect(step.getByText('Command', { exact: true })).toBeHidden();
+    const run = page.locator(`#run-${last.id}`);
+    await tab(page, last).click();
+    const step = run.locator('.steps > li').first();
+    await expect(step.locator('.step-body')).toBeHidden();
     await step.locator('summary').click();
-    await expect(step.locator('.output').first()).toBeVisible();
+    await expect(step.locator('.step-body')).toBeVisible();
+    await expect(step.locator('.step-cmd, .step-out, .quiet').first()).toBeVisible();
+  });
+
+  test('a link into a run that is not selected selects it', async ({ page }) => {
+    await page.goto(`/#run-${last.id}-result`);
+    await expectSelected(page, last);
   });
 });
 
@@ -79,8 +87,8 @@ test.describe('recorded runs without JavaScript', () => {
     await expect(page.getByRole('tablist')).toBeHidden();
     for (const demo of demos) {
       const run = page.locator(`#run-${demo.id}`);
-      await expect(run.getByRole('heading', { name: demo.question })).toBeVisible();
-      await expect(run.locator('.run-headline')).toHaveText(demo.result.headline);
+      await expect(run.getByRole('heading', { name: `${demo.skill} ${demo.title}` })).toBeVisible();
+      await expect(run.locator('.result-head')).toHaveText(demo.result.headline);
       await expect(run.locator('.steps > li')).toHaveCount(demo.steps.length);
     }
   });
@@ -89,14 +97,16 @@ test.describe('recorded runs without JavaScript', () => {
 for (const demo of demos) {
   test(`/runs/${demo.id} shows the result, every recorded step and every caveat`, async ({ page }) => {
     await page.goto(`/runs/${demo.id}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(demo.question);
-    await expect(page.locator('.run-headline')).toHaveText(demo.result.headline);
-    await expect(page.locator('.log > li')).toHaveCount(stepCount(demo.folder));
-    await expect(page.getByRole('heading', { name: 'The report, as the agent wrote it' })).toBeVisible();
-    const about = page.locator('section', { has: page.getByRole('heading', { name: 'About this recording' }) });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(demo.title);
+    await expect(page.locator('#run-prompt')).toHaveText(demo.prompt);
+    await expect(page.locator('.result-head')).toHaveText(demo.result.headline);
+    await expect(page.locator('.rp-log > li')).toHaveCount(stepCount(demo.folder));
+    await expect(page.locator('#record').getByRole('heading', { level: 2 })).toHaveText(/^The reports?, as (the agent wrote it|they were written)$/);
+    const caveats = page.locator('#caveats');
     for (const caveat of demo.caveats) {
+      await expect(caveats.getByRole('heading', { name: caveat.title })).toBeVisible();
       // The caveat is Markdown; compare its words without code-span backticks.
-      await expect(about).toContainText(caveat.text.replaceAll('`', ''));
+      await expect(caveats).toContainText(caveat.text.replaceAll('`', ''));
     }
   });
 }

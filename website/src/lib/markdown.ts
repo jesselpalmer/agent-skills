@@ -117,17 +117,25 @@ function languageOf(pre: Element): string | undefined {
   return undefined;
 }
 
-/** A command line's text with a <wbr> after each slash where softBreaks (lib/text.ts) allows a break. */
-function softBreakNodes(line: string): ElementContent[] {
-  return line.split(/(?<=[A-Za-z0-9_.~-]\/)(?=[A-Za-z0-9_.~-]{6,})/).flatMap((piece, i): ElementContent[] => [
-    ...(i > 0 ? [{ type: 'element' as const, tagName: 'wbr', properties: {}, children: [] }] : []),
-    { type: 'text', value: piece },
-  ]);
+/**
+ * What a shell block holds, named by its opening words so that no two Copy buttons on a page
+ * share a name: "the npx skills add command", or "the 3 commands from git clone". The words stop
+ * at the first path, quote or variable.
+ */
+function commandsName(lines: readonly string[]): string {
+  const words: string[] = [];
+  for (const word of (lines[0] ?? '').split(' ')) {
+    if (words.length === 3 || /[/~'"$]/.test(word)) break;
+    words.push(word);
+  }
+  const head = words.join(' ');
+  return lines.length > 1 ? `the ${lines.length} commands from ${head}` : `the ${head} command`;
 }
 
 /**
  * Wrap a shell block the way CommandBlock.astro does: one line per command after a "$" that is
- * neither read out nor copied, and a Copy button that scripts/site.ts wires up. A block of several
+ * neither read out nor copied, each shell word unbreakable, and a Copy button that scripts/site.ts
+ * wires up. A block of several
  * commands gets a head row labelled Terminal, so its "$" is never mistaken for Codex's $name.
  */
 function copyable(pre: Element): Element {
@@ -142,10 +150,10 @@ function copyable(pre: Element): Element {
     properties: { className: ['cmd-line'] },
     children: [
       { type: 'element' as const, tagName: 'span', properties: { className: ['ps'], ariaHidden: 'true' }, children: [{ type: 'text' as const, value: '$ ' }] },
-      ...softBreakNodes(line),
+      ...codeBreakNodes(line),
     ],
   }));
-  const what = lines.length > 1 ? 'these commands' : 'this command';
+  const what = commandsName(lines);
   pre.properties = { dataName: what.replace(/^t/, 'T') };
   const button: Element = {
     type: 'element',
@@ -174,6 +182,45 @@ function codeBreakNodes(text: string): ElementContent[] {
       { type: 'element', tagName: 'span', properties: { className: [pieceClass(piece)] }, children: [{ type: 'text', value: piece }] },
     ]),
   ]);
+}
+
+/** A table of this many columns or fewer is laid out as rows of named cells on small screens. */
+const NAMED_COLUMNS = 5;
+/** A table this wide is shown as rows of named cells until the page is 1200 px wide (site.css). */
+const WIDE_COLUMNS = 4;
+/** Characters: a shorter cell sits on the same line as its column's name. */
+const SHORT_CELL = 28;
+
+const cellsOf = (row: Element) => row.children.filter((child): child is Element => child.type === 'element' && (child.tagName === 'td' || child.tagName === 'th'));
+const rowsOf = (part: Element | undefined) => (part?.children ?? []).filter((child): child is Element => child.type === 'element' && child.tagName === 'tr');
+const partOf = (table: Element, tagName: string) => table.children.find((child): child is Element => child.type === 'element' && child.tagName === tagName);
+
+/**
+ * Lay a table out as the design does: columns where there is room, and below that rows of named
+ * cells (site.css). Each body cell starts with its column's name, which shows only where the
+ * header row is hidden, and which the page's Markdown copy leaves out. A table with more columns
+ * than that layout reads well with is left as it is, for scrollable to wrap. Returns whether the
+ * table was laid out.
+ */
+function namedCells(table: Element): boolean {
+  const head = partOf(table, 'thead');
+  const body = partOf(table, 'tbody');
+  const columns = Math.max(0, ...[...rowsOf(head), ...rowsOf(body)].map((row) => cellsOf(row).length));
+  if (columns > NAMED_COLUMNS) return false;
+  const names = rowsOf(head).flatMap(cellsOf);
+  const named = names.some((name) => textOf(name).trim() !== '');
+  table.properties['className'] = ['md-table', ...(named ? ['md-named'] : []), ...(columns >= WIDE_COLUMNS ? ['md-wide'] : [])];
+  if (!named) return true;
+  for (const row of rowsOf(body)) {
+    cellsOf(row).forEach((cell, k) => {
+      const name = names[k];
+      if (cell.tagName !== 'td' || name === undefined || textOf(name).trim() === '') return;
+      if (textOf(cell).trim().length <= SHORT_CELL) cell.properties['className'] = ['md-in'];
+      const label: Element = { type: 'element', tagName: 'span', properties: { className: ['md-th'], dataMd: 'skip' }, children: structuredClone(name.children) };
+      cell.children = [label, { type: 'text', value: ' ' }, ...cell.children];
+    });
+  }
+  return true;
 }
 
 /**
@@ -237,7 +284,7 @@ function rehypeRepoLinks(options: PluginOptions) {
     const labels = new Map<string, number>();
     visit(tree, 'element', (node: Element, index, parent) => {
       if (node.tagName !== 'table' || parent === undefined || index === undefined) return;
-      parent.children[index] = scrollable(node, labels);
+      if (!namedCells(node)) parent.children[index] = scrollable(node, labels);
       return 'skip';
     });
     visit(tree, 'element', (node: Element, index, parent) => {

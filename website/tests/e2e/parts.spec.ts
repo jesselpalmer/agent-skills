@@ -1,93 +1,69 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { parse } from 'yaml';
 
-/** The parts list, the reach filter, the prompt syntax switch and Fig. 1's key. */
+/** The parts list, its reach filter, the agent choice for example prompts, and Fig. 1's key. */
 const catalog = parse(readFileSync('src/data/skills.yaml', 'utf8')) as { skills: Record<string, { reach: string }> };
 const names = Object.keys(catalog.skills);
-const publishing = names.filter((name) => catalog.skills[name]?.reach === 'publishes');
+const withReach = (reach: string) => names.filter((name) => catalog.skills[name]?.reach === reach);
+const publishing = withReach('publishes');
+const reach = (page: Page, value: string) => page.locator(`.reach-filter input[value="${value}"]`);
+const rows = (page: Page) => page.locator('.parts-wrap .row');
 
 test.describe('the parts list', () => {
-  test('filters by reach, says how many show, and resets with Show all', async ({ page }) => {
+  test('filters by reach, keeps the count true and says what changed', async ({ page }) => {
     await page.goto('/skills');
-    const rows = page.locator('.part');
-    const status = page.locator('[data-parts-status]');
-    await expect(rows.filter({ visible: true })).toHaveCount(names.length);
-    const toggle = page.getByRole('button', { name: /^Can push and merge/ });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(rows.filter({ visible: true })).toHaveCount(publishing.length);
-    await expect(status).toHaveText(`Showing ${publishing.length} of ${names.length} skills.`);
+    await expect(rows(page).filter({ visible: true })).toHaveCount(names.length);
+    await expect(page.locator('.parts-n')).toHaveText(String(names.length));
+    await reach(page, 'publishes').check();
+    await expect(rows(page).filter({ visible: true })).toHaveCount(publishing.length);
     for (const name of publishing) await expect(page.locator(`#part-${name}`)).toBeVisible();
+    await expect(page.locator('.parts-n')).toHaveText(String(publishing.length));
+    await expect(page.locator('#site-live')).toHaveText(`Showing ${publishing.length} of ${names.length} skills.`);
     // A job with nothing left to show loses its heading too.
-    await expect(page.locator('.parts-group[data-job="decide"]')).toBeHidden();
-    await page.getByRole('button', { name: 'Show all' }).click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await expect(rows.filter({ visible: true })).toHaveCount(names.length);
-    await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
+    await expect(page.locator('#job-decide')).toBeHidden();
+    // Only the chosen mark's definition shows.
+    await expect(page.locator('.rf-def[data-for="publishes"]')).toBeVisible();
+    await expect(page.locator('.rf-def[data-for="reads"]')).toBeHidden();
+    await reach(page, 'all').check();
+    await expect(rows(page).filter({ visible: true })).toHaveCount(names.length);
+    await expect(page.locator('.parts-n')).toHaveText(String(names.length));
   });
 
-  test('shows the skills of every reach that is pressed, and hides them again when it is released', async ({ page }) => {
-    await page.goto('/skills');
-    const rows = page.locator('.part');
-    const reading = names.filter((name) => catalog.skills[name]?.reach === 'reads');
-    const readsOnly = page.getByRole('button', { name: /^Reads only/ });
-    const pushes = page.getByRole('button', { name: /^Can push and merge/ });
-    await readsOnly.click();
-    await pushes.click();
-    await expect(rows.filter({ visible: true })).toHaveCount(reading.length + publishing.length);
-    await expect(page.locator('[data-parts-status]')).toHaveText(`Showing ${reading.length + publishing.length} of ${names.length} skills.`);
-    await readsOnly.click();
-    await expect(readsOnly).toHaveAttribute('aria-pressed', 'false');
-    await expect(rows.filter({ visible: true })).toHaveCount(publishing.length);
-    await pushes.click();
-    await expect(rows.filter({ visible: true })).toHaveCount(names.length);
-    await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
-  });
-
-  test('each row is one tab stop that opens its datasheet', async ({ page }) => {
+  test('each row is one tab stop that opens its sheet', async ({ page }) => {
     await page.goto('/skills');
     const row = page.locator('#part-deliver');
     await row.locator('summary').focus();
     await page.keyboard.press('Enter');
-    await expect(row.locator('details')).toHaveAttribute('open', '');
-    await expect(row.getByText('Can push and merge.', { exact: true })).toBeVisible();
-    await expect(row.getByRole('link', { name: 'Full page for deliver' })).toBeVisible();
+    await expect(row).toHaveAttribute('open', '');
+    await expect(row.getByRole('link', { name: /^Full page for deliver/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Copy the install command for deliver' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(row.getByRole('link', { name: /^Full page for deliver/ })).toBeFocused();
   });
 
-  test("the syntax switch rewrites the list's example prompts and what Copy copies, and nothing else", async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /\$name Codex/ }).click();
-    await expect(page.getByRole('button', { name: /\$name Codex/ })).toHaveAttribute('aria-pressed', 'true');
-    const prompts = await page.locator('[data-parts] [data-agent-prompt]').all();
-    expect(prompts.length).toBeGreaterThan(17);
-    for (const prompt of prompts) await expect(prompt).toHaveText(/^\$[a-z]/);
-    const sheet = page.locator('#part-ci [data-command][data-kind="agent"]');
-    await expect(sheet.locator('button')).toHaveAttribute('data-copy', /^\$ci /);
-    // Only the prefix changes: the prompt keeps the pieces it wraps between.
-    await expect(sheet.locator('.nw').first()).toHaveText('$ci');
-    // The cover shows both forms already, and the band's examples stay as written.
-    await expect(page.locator('.cover [data-agent-prompt]')).toHaveText(/^\/ci /);
-    await expect(page.locator('.cover [data-command][data-kind="agent"] button')).toHaveAttribute('data-copy', /^\/ci /);
-    for (const prompt of await page.locator('.stops [data-agent-prompt]').all()) await expect(prompt).toHaveText(/^\//);
-  });
-
-  test('a link to a row that a filter hides clears the filter and opens the row', async ({ page }) => {
+  test('a link to a job that the filter hides clears the filter and shows it', async ({ page }) => {
     await page.goto('/skills');
-    await page.getByRole('button', { name: /Reads only/ }).click();
-    await expect(page.locator('#part-deliver')).toBeHidden();
-    await page.getByRole('list', { name: 'Key to Fig. 1' }).getByRole('link', { name: 'deliver', exact: true }).click();
-    await expect(page.locator('#part-deliver')).toBeVisible();
-    await expect(page.locator('#part-deliver details')).toHaveAttribute('open', '');
-    await expect(page.locator('[data-parts-status]')).toHaveText(/^Showing all \d+ skills\.$/);
-    await expect(page.getByRole('button', { name: 'Show all' })).toBeDisabled();
+    await reach(page, 'publishes').check();
+    await expect(page.locator('#job-decide')).toBeHidden();
+    await page.locator('.fig1-key a[href="#job-decide"]').click();
+    await expect(page.locator('#job-decide')).toBeVisible();
+    await expect(page.locator('#job-decide')).toBeInViewport();
+    await expect(reach(page, 'all')).toBeChecked();
+    await expect(page.locator('.parts-n')).toHaveText(String(names.length));
   });
 
-  test("Fig. 1's key entries never overlap, at any width", async ({ page }) => {
+  test('a link to a row opens it', async ({ page }) => {
+    await page.goto('/skills#part-coverage');
+    await expect(page.locator('#part-coverage')).toHaveAttribute('open', '');
+    await expect(page.locator('#part-coverage')).toBeInViewport();
+  });
+
+  test("Fig. 1's key entries and legend never overlap, at any width", async ({ page }) => {
     await page.goto('/');
     for (const width of [320, 390, 640, 1000, 1180, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const overlaps = await page.locator('.pail-key > li').evaluateAll((items) => {
+      const overlaps = await page.locator('.fig1-key, .fig1-legend > li').evaluateAll((items) => {
         const boxes = items.map((item) => item.getBoundingClientRect());
         const found: string[] = [];
         boxes.forEach((a, i) =>
@@ -101,25 +77,55 @@ test.describe('the parts list', () => {
       expect(overlaps, `key entries that overlap at ${width}px`).toEqual([]);
     }
   });
+});
 
-  test("a link to a row opens it, including from Fig. 1's key", async ({ page }) => {
-    await page.goto('/skills#part-coverage');
-    await expect(page.locator('#part-coverage details')).toHaveAttribute('open', '');
+test.describe('the agent choice for example prompts', () => {
+  test('rewrites every example prompt and what Copy copies, on every page, and is remembered', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Clipboard permissions are Chromium-only in Playwright.');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
-    await page.getByRole('list', { name: 'Key to Fig. 1' }).getByRole('link', { name: 'prune', exact: true }).click();
-    await expect(page).toHaveURL('/#part-prune');
-    await expect(page.locator('#part-prune details')).toHaveAttribute('open', '');
+    await page.locator('.proc .syn-in[value="dollar"]').check();
+    await expect(page.locator('#site-live')).toHaveText('Example prompts now start with a dollar sign, for Codex.');
+    await expect(page.locator('#cover-first')).toHaveText(/^\$prune\b/, { useInnerText: true });
+    await page.getByRole('button', { name: 'Copy step 3, the first prompt' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\$prune\b/);
+    // Every prompt that is not a record of what was typed follows the choice.
+    await expect(page.locator('.prompt .syn-slash').filter({ visible: true })).toHaveCount(0);
+    // The choice holds on the next page, where it has no switch, and after a reload.
+    await page.goto('/skills');
+    await page.locator('#part-ci summary').click();
+    const prompt = page.locator('#part-ci .prompt-line').first();
+    await expect(prompt.locator('.prompt')).toHaveText(/^\$ci\b/, { useInnerText: true });
+    await prompt.getByRole('button').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\$ci\b/);
+    await page.goto('/skills/ci');
+    await expect(page.locator('.syn-in[value="dollar"]')).toBeChecked();
+    await page.reload();
+    await expect(page.locator('.prompt .syn-dollar').first()).toBeVisible();
+    // A record of what was typed stays as it was typed.
+    await page.goto('/runs/ci');
+    await expect(page.locator('#run-prompt')).toHaveText(/^\/ci\b/);
   });
 });
 
 test.describe('the parts list without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('lists every skill, and every row still opens', async ({ page }) => {
+  test('lists every skill, still filters, and every row opens', async ({ page }) => {
     await page.goto('/skills');
-    await expect(page.locator('.part')).toHaveCount(names.length);
-    await expect(page.locator('[data-parts-tools]')).toBeHidden();
+    await expect(rows(page)).toHaveCount(names.length);
+    await expect(page.locator('.parts-count')).toBeHidden();
+    await reach(page, 'publishes').check();
+    await expect(rows(page).filter({ visible: true })).toHaveCount(publishing.length);
+    await reach(page, 'all').check();
     await page.locator('#part-ci summary').click();
-    await expect(page.locator('#part-ci details')).toHaveAttribute('open', '');
+    await expect(page.locator('#part-ci')).toHaveAttribute('open', '');
+  });
+
+  test('the agent choice switches the prompts on its page', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('.proc .syn-in[value="name"]').check();
+    await expect(page.locator('#cover-first')).toHaveText(/^Use the prune skill: /, { useInnerText: true });
+    await expect(page.locator('.prompt .syn-slash').filter({ visible: true })).toHaveCount(0);
   });
 });

@@ -119,6 +119,8 @@ const html = {
   claudeLead: await quote('The installer links skills into folders on the computer', 3),
   claudeApps: await readmeHtml('Claude apps and cloud sessions'),
   skillsCli: await readmeHtml('Install with the skills CLI'),
+  plugin: await readmeHtml('Install as a Claude Code plugin'),
+  pluginChecked: await readmeParagraphHtml('The `codepail` plugin was checked separately'),
   update: await readmeListItemHtml('Updating an earlier installation', 'Linked to this checkout.'),
   uninstall: await readmeHtml('Uninstall'),
 };
@@ -133,7 +135,7 @@ const option = (flag: string) => installerOption(flag);
     heading="Get started"
     groups={[
       { label: 'First run', items: [['#install', 'Install and first run'], ['#check', 'Check it worked'], ['#options', 'Installer options'], ['#disk', 'What lands on disk'], ['#stop', 'Set a stopping point']] },
-      { label: 'Reference', items: [['#compatibility', 'Compatibility'], ['#claude-apps-and-cloud-sessions', 'Claude apps and cloud sessions'], ['#skills-cli', 'With the skills CLI'], ['#update', 'Updating'], ['#uninstall', 'Removing']] },
+      { label: 'Reference', items: [['#compatibility', 'Compatibility'], ['#claude-apps-and-cloud-sessions', 'Claude apps and cloud sessions'], ['#skills-cli', 'With the skills CLI'], ['#plugin', 'As a Claude Code plugin'], ['#update', 'Updating'], ['#uninstall', 'Removing']] },
     ]}
   >Three steps: look at what the installer would do, install, then try a read-only skill. The first command changes nothing.</DocHead>
 
@@ -186,15 +188,15 @@ const option = (flag: string) => installerOption(flag);
     <div class="flow">
       <Figure number={1} id="fig1" class="fig-out">
         <OutputBlock text={dry.output} label={`$ ${dry.command}`} note={CAPTURE_NOTE} />
-        <Fragment slot="caption">What <code>{dry.command}</code> prints. Nothing is written.</Fragment>
+        <Fragment slot="caption">What <Code text={dry.command} /> prints. Nothing is written.</Fragment>
       </Figure>
       <p><Fragment set:html={html.lists} /> Each line after that is one link. Here <code>{ci.name}</code> brings the {numberWord(ci.installs.length)} skills it needs, so there are {numberWord(perFolder)} links in each of {numberWord(folders)} folders. The second folder is there because the home folder in the capture had a <code>~/.claude</code> folder.</p>
       <Disclosure id="dry-all">
-        <Fragment slot="summary"><span class="label">Output</span> See what step 1, <code>{dryAll.command}</code>, prints: {dryAll.output.split('\n').length} lines for all {count} skills</Fragment>
+        <Fragment slot="summary"><span class="label">Output</span> See what step 1, <Code text={dryAll.command} />, prints: {dryAll.output.split('\n').length} lines for all {count} skills</Fragment>
         <OutputBlock text={dryAll.output} label={`$ ${dryAll.command}`} />
       </Disclosure>
       <Disclosure id="real-run">
-        <Fragment slot="summary"><span class="label">Output</span> See the real run of <code>{real.command}</code></Fragment>
+        <Fragment slot="summary"><span class="label">Output</span> See the real run of <Code text={real.command} /></Fragment>
         <OutputBlock text={real.output} label={`$ ${real.command}`} />
       </Disclosure>
       <Disclosure id="rerun">
@@ -203,8 +205,8 @@ const option = (flag: string) => installerOption(flag);
       </Disclosure>
       <h3 id="where">Which folder each agent reads</h3>
       <p set:html={html.shared} />
-      <table class="tbl tbl-folders" role="table">
-        <caption>Where the installer links, by agent. From the <Ext href={`${sourceUrl('README.md')}#install`}>README, Install</Ext>. Being listed here does not mean an agent was checked: <a href="#compatibility">see Compatibility</a>.</caption>
+      <p class="tbl-cap" id="folders-cap">Where the installer links, by agent. From the <Ext href={`${sourceUrl('README.md')}#install`}>README, Install</Ext>. Being listed here does not mean an agent was checked: <a href="#compatibility">see Compatibility</a>.</p>
+      <table class="tbl tbl-folders" role="table" aria-labelledby="folders-cap">
         <thead role="rowgroup"><tr role="row">{folderTable.header.map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
         <tbody role="rowgroup">{folderRows.map((cells) => <tr role="row">{cells.map((cell, i) => i === 0 ? <th role="rowheader" scope="row" set:html={cell} /> : <td role="cell" data-label={folderTable.header[i]} set:html={cell} />)}</tr>)}</tbody>
       </table>
@@ -231,8 +233,8 @@ const option = (flag: string) => installerOption(flag);
   <Section id="compatibility" label="Compatibility" heading={`Checked in ${numberWord(byStatus('verified').length)} agents, partly in ${numberWord(byStatus('partial').length)}.`} lead={`The checks were run on ${listJoin(dates)}, with the agent versions shown.`}>
     <div class="flow">
       <p>Checked means three things were done in that agent: {appear.join(' or ')} skills appeared, the read-only skill <code>{listJoin(ran)}</code> ran, and the tool that starts independent reviewers was found. The README records only these three checks for each agent.</p>
-      <table class="tbl tbl-compat" role="table">
-        <caption>End-to-end checks in each agent, from the <Ext href={`${sourceUrl('README.md')}#compatibility`}>README, Compatibility</Ext>. The three groups are this site’s reading of the checks: the README lists results and uses no group names. The Call a skill column is from the README’s table of how to run a skill, not from the checks.</caption>
+      <p class="tbl-cap" id="compat-cap">End-to-end checks in each agent, from the <Ext href={`${sourceUrl('README.md')}#compatibility`}>README, Compatibility</Ext>. The three groups are this site’s reading of the checks: the README lists results and uses no group names. The Call a skill column is from the README’s table of how to run a skill, not from the checks.</p>
+      <table class="tbl tbl-compat" role="table" aria-labelledby="compat-cap">
         <thead role="rowgroup"><tr role="row">{['Agent', 'Call a skill', 'Skills appear', 'Read-only skill runs', 'Subagent tool'].map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
         {
           (['verified', 'partial', 'unchecked'] as const).map((status) => (
@@ -274,6 +276,14 @@ const option = (flag: string) => installerOption(flag);
 
   <Section id="skills-cli" label="Other ways" heading="With the skills CLI">
     <div class="flow md" set:html={html.skillsCli} />
+  </Section>
+
+  <Section id="plugin" label="Other ways" heading="As a Claude Code plugin">
+    <div class="flow">
+      <div class="md" set:html={html.plugin} />
+      <h3 id="plugin-checked">What was checked</h3>
+      <div class="md" set:html={html.pluginChecked} />
+    </div>
   </Section>
 
   <Section id="update" label="Updating" heading="Updating" lead="Skills are links into your clone, so they change only when you pull.">

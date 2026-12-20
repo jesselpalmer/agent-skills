@@ -174,8 +174,8 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       </table>
       <Disclosure id="reach-all">
         <Fragment slot="summary"><span class="label">Table</span> See what each of the {repo.skills.length} skills does by default, and everything it can change</Fragment>
-        <table class="tbl tbl-reach" id="reach-table" role="table">
-          <caption>What each of the {repo.skills.length} skills does when you run it by name and add no limits, and everything its instructions let it change. Some of those changes happen only when you ask: each skill’s page says when. The number is the skill’s place in the <a href="/#skills">list on the home page</a>.</caption>
+        <p class="tbl-cap" id="reach-table-cap">What each of the {repo.skills.length} skills does when you run it by name and add no limits, and everything its instructions let it change. Some of those changes happen only when you ask: each skill’s page says when. The number is the skill’s place in the <a href="/#skills">list on the home page</a>.</p>
+        <table class="tbl tbl-reach" id="reach-table" role="table" aria-labelledby="reach-table-cap">
           <thead role="rowgroup"><tr role="row">{['Skill', 'By default', 'What it can change'].map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
           {
             levels.map((level) => (
@@ -196,7 +196,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <blockquote class="warn" cite={`${sourceUrl('README.md')}#L${warningLine}`}><Fragment set:html={warning} /><footer class="solo"><Ext href={`${sourceUrl('README.md')}#L${warningLine}`}>README, line {warningLine}, at commit <code>{shortCommit()}</code></Ext></footer></blockquote>
       <h3 id="authority">What starts a full run</h3>
       <p>{repo.authority.text}</p>
-      {authority.map((evidence) => <p>The words behind that, in the instructions of <code>deliver</code>: “<Md text={evidence.quote} file={evidence.source} />” <Ext href={evidence.link.href}><code>{evidence.source.replace(/^skills\//, '')}</code>{evidence.link.where !== undefined && `, ${evidence.link.where}`}</Ext></p>)}
+      {authority.map((evidence) => <p>The words behind that, in the instructions of <code>deliver</code>: “<Md text={evidence.quote} file={evidence.source} />” <Ext href={evidence.link.href}><Code text={evidence.source.replace(/^skills\//, '')} />{evidence.link.where !== undefined && `, ${evidence.link.where}`}</Ext></p>)}
       <h3 id="merge">What a merge needs</h3>
       <p>A full run merges only when the checks permit it. This is the rule it is given, with its exceptions:</p>
       <div class="merge-rules">
@@ -206,7 +206,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
           <div><p class="mr-head">{capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent</p><ul class="plain">{rules.noConsent.map((c) => <li><b>{c.case}.</b> {c.text}</li>)}</ul></div>
           <div><p class="mr-head">{capitalize(numberWord(rules.consent.length))} need your explicit say-so</p><ul class="plain">{rules.consent.map((c) => <li><b>{c.case}.</b> {c.text}</li>)}</ul></div>
         </div>
-        <p>Add <code class="say">{repo.greenCi.phrase}</code> to any prompt. {rules.strict.effect} <Ext href={mergeRulesUrl(repo)}>The merge rules in <code>{rules.source.replace(/^skills\//, '')}</code></Ext></p>
+        <p>Add <code class="say">{repo.greenCi.phrase}</code> to any prompt. {rules.strict.effect} <Ext href={mergeRulesUrl(repo)}>The merge rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
       </div>
       <h3 id="say">Words that stop a run earlier</h3>
       <p>Add one of these to the prompt:</p>
@@ -259,7 +259,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <p>Add <code>--dry-run</code> to any installer command and it prints every link it would make, then stops. <a href="/start#disk">More of the installer’s output, in Get started</a></p>
       <Figure number={1} id="fig-dry-run" class="fig-out">
         <OutputBlock text={dryRun.output} label={`$ ${dryRun.command}`} note={CAPTURE_NOTE} />
-        <Fragment slot="caption">What <code>{dryRun.command}</code> prints. Nothing is written.</Fragment>
+        <Fragment slot="caption">What <Code text={dryRun.command} /> prints. Nothing is written.</Fragment>
       </Figure>
       <p>Three independent reviewers also went through the file, and an audit measured what its tests miss. <a href="#findings">What they found</a></p>
     </div>
@@ -270,7 +270,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <dl class="sheet">
         <div><dt>Status</dt><dd><p>{releaseStatus()} Every link from this site into the repository points at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>, so what you read here is what that commit holds.</p></dd></div>
         <div><dt>Skills</dt><dd><p><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext> holds {skillFiles.length} files: {fileCounts.map((k, i) => <>{i === 0 ? '' : i === fileCounts.length - 1 ? ' and ' : ', '}{k.count === 1 ? 'one' : k.count} {k.name.includes('/') || k.name.endsWith('.md') ? <code>{k.name}</code> : k.name}</>)}. The <code>SKILL.md</code> files come to {about(totalWords)} words, from {Math.min(...words).toLocaleString('en-US')} to {Math.max(...words).toLocaleString('en-US')} each.</p></dd></div>
-        <div><dt>Helper script</dt><dd><p><Ext href={sourceUrl(helper.path)}><code>{helper.path}</code></Ext>, {plural(helper.lines, 'line')}, is the only code a skill carries. Its first line: “{helper.docstring}” Every command it starts is <code>git</code>, and the deletion itself is <code>git branch -d</code>.</p></dd></div>
+        <div><dt>Helper script</dt><dd><p><Ext href={sourceUrl(helper.path)}><Code text={helper.path} /></Ext>, {plural(helper.lines, 'line')}, is the only code a skill carries. Its first line: “{helper.docstring}” Every command it starts is <code>git</code>, and the deletion itself is <code>git branch -d</code>.</p></dd></div>
         <div><dt>Installer</dt><dd><p><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext>, {plural(installer.lines, 'line')}.</p></dd></div>
         <div><dt>Tests</dt><dd><p><Ext href={sourceUrl('tests', 'tree')}><code>tests/</code></Ext> holds {tests} tests. Installer tests use temporary homes, and skill tests check each <code>SKILL.md</code> against the Agent Skills specification. Run them from the repository root:</p><CommandBlock lines={testsCommand} what="the command that runs the tests" /></dd></div>
         <div><dt>CI</dt><dd><p><Ext href={sourceUrl('.github/workflows/ci.yml')}><code>ci.yml</code></Ext>. The README: “<Fragment set:html={ciSays} />”</p></dd></div>
@@ -305,13 +305,13 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
   </Section>
 
   <Section id="findings" label="Findings" heading="What the recorded runs found in the installer">
-    <Fragment slot="lead">Two of the {numberWord(runs.demos.length)} recorded runs examined this project’s own installer at commit <code>{recorded}</code>, on {recording.platform}. Their findings are listed here in full, not only what passed.</Fragment>
+    <Fragment slot="lead">Two of the {numberWord(runs.demos.length)} recorded runs examined this project’s own installer at commit <Code text={recorded} />, on {recording.platform}. Their findings are listed here in full, not only what passed.</Fragment>
     <div class="flow">
       <h3 id="findings-panel">The <code>panel</code> review of <code>install.py</code></h3>
       <p>Asked: “{asked(panel)}” {panel.result.headline} {panel.result.summary}</p>
       <p class="quiet">{panel.setup}</p>
       <p>The {numberWord(found.findings.length)} findings, in the words of the lead’s report. It adds: “{found.checked}”</p>
-      <ol class="steps-list findings">{found.findings.map((f) => <li><span class="f-title"><Md text={f.title} /></span>{f.note !== undefined && <> <span class="f-note">{f.note}</span></>}<span class="f-at solo"><Ext href={atRecording(f.ref)}><code>{refText(f.ref)}</code></Ext></span></li>)}</ol>
+      <ol class="steps-list findings">{found.findings.map((f) => <li><span class="f-title"><Md text={f.title} /></span>{f.note !== undefined && <> <span class="f-note">{f.note}</span></>}<span class="f-at solo"><Ext href={atRecording(f.ref)}><Code text={refText(f.ref)} /></Ext></span></li>)}</ol>
       <p>Not verified, by the report’s own account:</p>
       <ul class="marks">{found.unverified.map((item) => <li><Md text={item} /></li>)}</ul>
       <p class="solo"><a href="/runs/panel">The report and the log of the <code>panel</code> run</a></p>
@@ -323,11 +323,11 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <p>These {numberWord(gaps.gaps.length)} are gaps in the tests, not faults in the installer. Each is a change someone could make to <code>install.py</code> that breaks it and still passes the whole suite.</p>
       <p>How the report says each was confirmed: “{gaps.confirmed}”</p>
       <p>The {numberWord(gaps.gaps.length)} regressions that no test catches, in the report’s words:</p>
-      <ol class="steps-list findings">{gaps.gaps.map((g) => <li><span class="f-title"><Md text={g.title} /></span><span class="f-at solo"><Ext href={atRecording(g.ref)}><code>{refText(g.ref)}</code></Ext></span></li>)}</ol>
+      <ol class="steps-list findings">{gaps.gaps.map((g) => <li><span class="f-title"><Md text={g.title} /></span><span class="f-at solo"><Ext href={atRecording(g.ref)}><Code text={refText(g.ref)} /></Ext></span></li>)}</ol>
       <p>Not verified, by the report’s own account:</p>
       <ul class="marks">{gaps.unverified.map((item) => <li><Md text={item} /></li>)}</ul>
       <p class="solo"><a href="/runs/coverage">The report and the log of the <code>coverage</code> run</a></p>
-      <div class="note"><p>Both lists describe <code>install.py</code> at commit <code>{recorded}</code>, and each link opens that commit. Whether each item has since been fixed or filed as an issue: <span class="todo">[maintainer to confirm]</span></p></div>
+      <div class="note"><p>Both lists describe <code>install.py</code> at commit <Code text={recorded} />, and each link opens that commit. Whether each item has since been fixed or filed as an issue: <span class="todo">[maintainer to confirm]</span></p></div>
     </div>
   </Section>
 </Base>

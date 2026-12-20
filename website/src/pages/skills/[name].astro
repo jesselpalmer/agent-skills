@@ -162,7 +162,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               <>
                 <h3 class="sp-sub">When it merges</h3>
                 <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lower(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lower(c.case)))}.</p>
-                <p><a href="/#control">Where a run stops</a> <span class="sep" aria-hidden="true">·</span> <a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <code>{rules.source.replace(/^skills\//, '')}</code></Ext></p>
+                <p><a href="/#control">Where a run stops</a> <span class="sep" aria-hidden="true">·</span> <a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
               </>
             )
           }
@@ -194,7 +194,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
         <section class="sp-block" id="reports" aria-labelledby="reports-h">
           <h2 class="sp-h" id="reports-h">What it reports</h2>
           <p><Md text={catalog.output} /></p>
-          {catalog.vocabulary !== undefined && <div class="sp-terms"><p class="label">{catalog.vocabulary.label}</p><ul class="inline">{catalog.vocabulary.terms.map((term) => <li><code>{term}</code></li>)}</ul></div>}
+          {catalog.vocabulary !== undefined && <div class="sp-terms"><p class="label">{catalog.vocabulary.label}</p><ul class="inline">{catalog.vocabulary.terms.map((term) => <li><Code text={term} /></li>)}</ul></div>}
           <p class="quiet">{run !== undefined ? <>From the skill file. <a href="#run">A recorded run of this skill</a> is below.</> : 'From the skill file. No run of this skill has been recorded, so no result is shown.'}</p>
         </section>
 
@@ -244,8 +244,8 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
         <section class="sp-block" id="source" aria-labelledby="source-h">
           <h2 class="sp-h" id="source-h">Source</h2>
           <p>{capitalize(numberWord(skill.files.length))} {skill.files.length === 1 ? 'file' : 'files'} in <code>skills/{skill.name}/</code>. Your agent follows <code>SKILL.md</code>. Every link is pinned to commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>.</p>
-          <ul class="plain files">{skill.files.map((file) => <li><Ext href={sourceUrl(file.path)}><code>{file.name}</code></Ext> <span class="quiet">{plural(file.lines, 'line')}{file.name === 'SKILL.md' && `, ${plural(skill.words, 'word')}`}</span></li>)}</ul>
-          {skill.checks !== null && <p class="quiet"><Ext href={sourceUrl(skill.checks.file)}><code>{skill.checks.file}</code></Ext> holds {plural(skill.checks.scenarios.length, 'case')} that are run by hand when the skill’s instructions change. They aren’t automated tests.</p>}
+          <ul class="plain files">{skill.files.map((file) => <li><Ext href={sourceUrl(file.path)}><Code text={file.name} /></Ext> <span class="quiet">{plural(file.lines, 'line')}{file.name === 'SKILL.md' && `, ${plural(skill.words, 'word')}`}</span></li>)}</ul>
+          {skill.checks !== null && <p class="quiet"><Ext href={sourceUrl(skill.checks.file)}><Code text={skill.checks.file} /></Ext> holds {plural(skill.checks.scenarios.length, 'case')} that are run by hand when the skill’s instructions change. They aren’t automated tests.</p>}
         </section>
       </div>
     </div>

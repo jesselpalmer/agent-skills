@@ -80,7 +80,7 @@ test.describe('with JavaScript', () => {
       posthog: { token: 'phc_codepailtestbuild', host: 'https://us.i.posthog.com' },
       statcounter: { project: '0', security: '00000000' },
     });
-    await expect(page.locator('.footer-note')).toHaveText('Visits are counted by Statcounter and PostHog, without cookies.');
+    await expect(page.locator('.foot-note').filter({ hasText: 'Visits' })).toHaveText('Visits are counted by Statcounter and PostHog, without cookies.');
   });
 
   test("Statcounter's counter loads after the page, without cookies, and the policy lets its hits through", async ({ page, context }) => {
