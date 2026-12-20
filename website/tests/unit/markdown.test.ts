@@ -70,19 +70,26 @@ describe('rendering', () => {
     expect(plain.html).not.toContain('data-copy');
     const copyable = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
     expect(copyable.html).toContain('data-copy="python3 install.py"');
-    // In place from the first paint, like Command.astro's; CSS hides it when scripting is off.
-    expect(copyable.html).toMatch(/<button type="button" class="copy-button"[^>]*>Copy<\/button>/);
+    // The same markup as CommandBlock.astro: in place from the first paint, and CSS hides it until the script wires it.
+    expect(copyable.html).toMatch(/<div class="block cmd one"><pre[^>]*>.*<\/pre><button class="copy" type="button"[^>]*aria-label="Copy this command"[^>]*>Copy<\/button><\/div>/s);
     expect(copyable.html).not.toMatch(/<button[^>]*hidden/);
-    // The copy script selects exactly this element when the clipboard is unavailable.
-    expect(copyable.html).toMatch(/<code[^>]*data-copy-text/);
   });
 
-  test('each line of a shell block is its own span, for the "$" prompt CSS draws', async () => {
+  test('each line of a shell block is its own line after a "$" that is not copied', async () => {
     const markdown = '```sh\ncd codepail\npython3 install.py\n```';
     const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
-    expect(html).toContain('data-kind="shell"');
-    expect(html).toContain('<span class="line">cd codepail</span>\n<span class="line">python3 install.py</span>');
+    const line = (text: string) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${text}</span>`;
+    expect(html).toContain(line('cd codepail') + line('python3 install.py'));
     expect(html).toContain('data-copy="cd codepail\npython3 install.py"');
+    // Several commands get a head row, so the "$" reads as a terminal's.
+    expect(html).toMatch(/<div class="block cmd"><div class="block-head"><span class="label">Terminal<\/span><button class="copy"[^>]*aria-label="Copy these commands"/);
+  });
+
+  test('a long path in a shell block may wrap after a slash, and copies whole', async () => {
+    const markdown = '```sh\ncd ~/.claude/skills/coordinate\n```';
+    const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
+    expect(html).toContain('cd ~/<wbr>.claude/<wbr>skills/<wbr>coordinate');
+    expect(html).toContain('data-copy="cd ~/.claude/skills/coordinate"');
   });
 
   test('code blocks take keyboard focus, since long lines scroll, and have a name to announce', async () => {

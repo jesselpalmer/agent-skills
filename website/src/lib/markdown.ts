@@ -117,45 +117,55 @@ function languageOf(pre: Element): string | undefined {
   return undefined;
 }
 
+/** A command line's text with a <wbr> after each slash where softBreaks (lib/text.ts) allows a break. */
+function softBreakNodes(line: string): ElementContent[] {
+  return line.split(/(?<=[A-Za-z0-9_.~-]\/)(?=[A-Za-z0-9_.~-]{6,})/).flatMap((piece, i): ElementContent[] => [
+    ...(i > 0 ? [{ type: 'element' as const, tagName: 'wbr', properties: {}, children: [] }] : []),
+    { type: 'text', value: piece },
+  ]);
+}
+
 /**
- * Wrap a shell block the way the Command component does: one span per line, so CSS can draw the
- * "$" prompt that copying and selecting leave out, and a Copy button that CopyScript.astro wires up
- * (a page that shows such blocks must include it). The block's code element is what the script
- * selects when the clipboard is unavailable.
+ * Wrap a shell block the way CommandBlock.astro does: one line per command after a "$" that is
+ * neither read out nor copied, and a Copy button that scripts/site.ts wires up. A block of several
+ * commands gets a head row labelled Terminal, so its "$" is never mistaken for Codex's $name.
  */
 function copyable(pre: Element): Element {
   const command = textOf(pre).replace(/\n+$/, '');
   const code = pre.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
   if (code === undefined) throw new Error('A shell block has no code element to copy.');
-  code.properties['dataCopyText'] = '';
-  code.children = command.split('\n').flatMap((line, i) => [
-    ...(i > 0 ? [{ type: 'text' as const, value: '\n' }] : []),
-    { type: 'element' as const, tagName: 'span', properties: { className: ['line'] }, children: [{ type: 'text' as const, value: line }] },
-  ]);
-  const label = command.includes('\n') ? 'these commands' : 'this command';
-  pre.properties['ariaLabel'] = label.replace(/^t/, 'T');
-  return {
+  const lines = command.split('\n');
+  code.properties = {};
+  code.children = lines.map((line) => ({
+    type: 'element' as const,
+    tagName: 'span',
+    properties: { className: ['cmd-line'] },
+    children: [
+      { type: 'element' as const, tagName: 'span', properties: { className: ['ps'], ariaHidden: 'true' }, children: [{ type: 'text' as const, value: '$ ' }] },
+      ...softBreakNodes(line),
+    ],
+  }));
+  const what = lines.length > 1 ? 'these commands' : 'this command';
+  pre.properties = { dataName: what.replace(/^t/, 'T') };
+  const button: Element = {
+    type: 'element',
+    tagName: 'button',
+    properties: { className: ['copy'], type: 'button', dataCopy: command, ariaLabel: `Copy ${what}` },
+    children: [{ type: 'text', value: 'Copy' }],
+  };
+  if (lines.length === 1) {
+    return { type: 'element', tagName: 'div', properties: { className: ['block', 'cmd', 'one'] }, children: [pre, button] };
+  }
+  const head: Element = {
     type: 'element',
     tagName: 'div',
-    properties: { className: ['command'], dataCommand: '', dataKind: 'shell' },
-    children: [
-      pre,
-      {
-        type: 'element',
-        tagName: 'button',
-        properties: {
-          type: 'button',
-          className: ['copy-button'],
-          dataCopy: command,
-          ariaLabel: `Copy ${label}`,
-        },
-        children: [{ type: 'text', value: 'Copy' }],
-      },
-    ],
+    properties: { className: ['block-head'] },
+    children: [{ type: 'element', tagName: 'span', properties: { className: ['label'] }, children: [{ type: 'text', value: 'Terminal' }] }, button],
   };
+  return { type: 'element', tagName: 'div', properties: { className: ['block', 'cmd'] }, children: [head, pre] };
 }
 
-/** Inline code split into unbreakable pieces, as Code.astro renders it (see lib/code-breaks.ts). */
+/** Inline code split into unbreakable pieces (see lib/code-breaks.ts). */
 function codeBreakNodes(text: string): ElementContent[] {
   return codeWords(text).flatMap((pieces, i): ElementContent[] => [
     ...(i > 0 ? [{ type: 'text' as const, value: ' ' }] : []),

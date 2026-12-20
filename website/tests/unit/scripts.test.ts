@@ -16,7 +16,7 @@ describe('the recorded installer output', () => {
   test('is what install.py prints now', () => {
     const result = run('capture-installer.mjs', '--check');
     expect(result.stderr).toBe('');
-    expect(result.stdout).toBe('Installer output OK: 3 runs match.\n');
+    expect(result.stdout).toBe('Installer output OK: 4 runs match.\n');
     expect(result.status).toBe(0);
   });
 

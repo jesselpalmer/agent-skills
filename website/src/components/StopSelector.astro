@@ -1,119 +1,72 @@
 ---
 /**
- * The stopping-point selector on the oxide band. It is a native radio group: CSS shows the chosen
- * position (with :has(), no script needed), and every position stays listed where :has() isn't
- * supported. The positions, the words that choose them and what each does come from skills.yaml,
- * where each is checked against the skill or README that says it.
+ * The stopping-point selector, on the band: a native radio group with one position per stopping
+ * point. CSS shows the chosen position's panel and fills the track up to it (site.css), with no
+ * script; where :has() isn't supported every panel is listed. The true default, a full run, is
+ * chosen first and marked, and its example has no Copy button, because a prompt that would merge
+ * is shown and never offered for copying. Every phrase, quote and example is checked against the
+ * skill or README that says it (skills.yaml).
  */
-import Command from './Command.astro';
-import Md from './Md.astro';
-import Quote from './Quote.astro';
+import Ext from './Ext.astro';
+import PromptLine from './PromptLine.astro';
+import { mergeRulesUrl } from '../lib/content.ts';
 import { getRepository } from '../lib/repo/index.ts';
-import { capitalize, escapeHtml, listJoin, numberWord } from '../lib/text.ts';
-import type { Phrase, StoppingPoint } from '../lib/repo/index.ts';
+import { capitalize, listJoin, numberWord } from '../lib/text.ts';
 
 interface Props {
-  /** The id of the band's heading, for the section's label. */
-  titleId?: string;
+  /** Starts the radios' name and the ids inside, which must be unique on the page. */
+  prefix: string;
 }
 
-const { titleId = 'stops-title' } = Astro.props;
+const { prefix } = Astro.props;
 const repo = getRepository();
 const points = repo.stoppingPoints;
-// global.css has rules for this many positions: the marker's place and which panel shows.
-const MAX_POSITIONS = 6;
-if (points.length > MAX_POSITIONS) {
-  throw new Error(`skills.yaml has ${points.length} stopping points; global.css styles at most ${MAX_POSITIONS}.`);
-}
-const stages = repo.stages;
-const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
-// A bare run goes all the way, so the full run is chosen first.
-const initial = points.length - 1;
-const split = (prompt: string) => {
-  const [skill = '', ...rest] = prompt.split(' ');
-  return { skill, args: rest.join(' ') };
-};
-// Built as one string, so no space can fall between a phrase and the punctuation after it.
-const code = (phrases: readonly Phrase[]) => phrases.map((p) => `<code>${escapeHtml(p.phrase)}</code>`);
-const saysLine = (point: StoppingPoint) => {
-  if (point.say.length === 0) return 'Say nothing: this is what a bare run does.';
-  const also = point.alsoSaidAs && point.alsoSaidAs.length > 0 ? ` (or ${code(point.alsoSaidAs).join(', ')})` : '';
-  return `Say ${listJoin(code(point.say), 'or')}${also}.`;
-};
+// site.css draws a track of four positions and has a rule for each one's id.
+if (points.length !== 4) throw new Error(`skills.yaml has ${points.length} stopping points; the selector in site.css is drawn for four.`);
+const full = repo.stages.length;
+const merge = repo.stages.indexOf('Merge');
+const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes').map((skill) => skill.name);
+const rules = repo.mergeRules;
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 ---
 
-<div class="band on-oxide">
-  <section class="wrap sect stops" aria-labelledby={titleId} id="control">
-    <p class="sect-label label label-14">Control</p>
-    <div>
-      <div class="sect-head">
-        <h2 id={titleId}>You set the stopping point.</h2>
-        <p class="lead">
-          {capitalize(numberWord(publishing.length))} skills can go all the way to a merge. Each stops where you tell
-          it to, and reports.
-        </p>
-      </div>
-      <fieldset class="stops-form">
-        <legend class="visually-hidden">Where a run of {publishing.map((s) => s.name).join(', ')} stops</legend>
-        <ol class="stops-track" style={`--count: ${points.length}`}>
-          {
-            points.map((point, i) => (
-              <li>
-                <label class="stop-option">
-                  <input type="radio" name="stop" value={point.id} checked={i === initial} aria-describedby={`stop-${point.id}-says`} />
-                  <span>{point.label}</span>
-                  {point.say.length === 0 ? (
-                    <span class="stop-says stop-says-none" id={`stop-${point.id}-says`}>
-                      Say nothing
-                    </span>
-                  ) : (
-                    <span class="stop-says" id={`stop-${point.id}-says`}>
-                      {point.say.map((p) => p.phrase).join(', ')}
-                    </span>
-                  )}
-                </label>
-              </li>
-            ))
-          }
-        </ol>
-      </fieldset>
-      <div class="stop-panels">
-        {
-          points.map((point) => (
-            <section class="stop-panel" data-stop={point.id} aria-labelledby={`stop-${point.id}`}>
-              <div>
-                <h3 id={`stop-${point.id}`}>{point.label}</h3>
-                <p class="says-line" set:html={saysLine(point)} />
-                <p>
-                  <Md text={point.summary} />
-                </p>
-                <Command kind="agent" {...split(point.example.prompt)} label={`the example for ${point.label}`} />
-                <ul class="small stop-evidence">
-                  {point.evidence.map((e) => (
-                    <li>
-                      <Quote evidence={e} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <ul class="stages" aria-label={`What a run that stops at ${point.label} does`}>
-                {stages.map((stage, i) => (
-                  <li class={i < point.stages ? 'does' : 'not'}>
-                    <span class="label">{i < point.stages ? 'Does' : 'Does not'}</span>
-                    <span class="stage-text">{stage}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
-        }
-      </div>
-      <div class="stops-note">
-        <p>
-          With any of them, you can add <code>{repo.greenCi.phrase}</code>. <Md text={repo.greenCi.summary} /> Branch
-          protections and required approvals still apply.
-        </p>
-      </div>
-    </div>
-  </section>
+<div class="selector">
+  <fieldset class="stops">
+    <legend class="label">Where the run stops</legend>
+    <div class="track"><span class="track-fill" aria-hidden="true"></span>{points.map((point, i) => <label class={`stop stop-${i + 1}`}><input type="radio" name={`${prefix}-stop`} value={point.id} checked={point.stages === full} /><span class="stop-name">{point.label}</span>{point.stages === full && <span class="stop-default label">Default</span>}</label>)}</div>
+  </fieldset>
+  <div class="pos-panels">
+    {
+      points.map((point) => {
+        const [skill = '', ...rest] = point.example.prompt.split(' ');
+        // A prompt that goes as far as a merge is shown, never offered for copying.
+        const copy = merge === -1 || point.stages <= merge;
+        return (
+          <div class="pos" data-pos={point.id}>
+            <div class="pos-say">
+              <h3 class="pos-name">{point.label}</h3>
+              <p class="pos-words">{point.say.length === 0 ? 'Add no stopping words.' : <>Say {point.say.map((p, i) => <>{i === 0 ? '' : i === point.say.length - 1 ? ' or ' : ', '}<code class="say">{p.phrase}</code></>)}.</>}</p>
+              <p>{point.summary}{point.note !== undefined && ` ${point.note}`}</p>
+              <span class="label">{copy ? 'For example' : 'A full run looks like this'}</span>
+              <PromptLine skill={skill} text={rest.join(' ')} id={`${prefix}-stop-${point.id}-ex`} copy={copy} what={`the example for ${point.label.toLowerCase()}`} />
+            </div>
+            <ul class="stages" aria-label="What a run does at this stopping point">{repo.stages.map((stage, n) => <li class={n < point.stages ? 'yes' : 'no'}><span class="yn label">{n < point.stages ? 'Does' : 'Does not'}</span><span>{stage}</span></li>)}</ul>
+            {
+              point.stages === full && (
+                <div class="merge-rules merge-brief">
+                  <h4 class="label">When the checks permit a merge</h4>
+                  <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lower(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lower(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
+                  <p><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <code>{rules.source.replace(/^skills\//, '')}</code></Ext></p>
+                </div>
+              )
+            }
+          </div>
+        );
+      })
+    }
+  </div>
+  <div class="sel-notes">
+    <p>This applies to the {numberWord(publishing.length)} skills that can push and merge: {publishing.map((name, i) => <>{i === 0 ? '' : i === publishing.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}. {repo.authority.text}</p>
+    <p>{repo.notASandbox.text}</p>
+  </div>
 </div>

@@ -11,9 +11,16 @@ import { afterEach, describe, expect, test } from 'vitest';
 const script = path.resolve('scripts', 'check-links.mjs');
 const repo = 'https://github.com/jesselpalmer/codepail';
 
-/** A built page with the canonical URL check-links expects, unless the test passes another. */
-function page(urlPath: string, body: string, canonical = `https://codepail.dev${urlPath}`): string {
-  return `<!doctype html><html lang="en"><head><title>t</title><link rel="canonical" href="${canonical}"></head><body>${body}</body></html>`;
+/** Where a page's Markdown copy is: /index.md for the home page, the path plus .md for the others. */
+const copyOf = (urlPath: string) => (urlPath === '/' ? '/index.md' : `${urlPath}.md`);
+
+/**
+ * A built page with the canonical URL check-links expects, unless the test passes another, and the
+ * link to its Markdown copy, unless the test passes null.
+ */
+function page(urlPath: string, body: string, canonical = `https://codepail.dev${urlPath}`, markdown: string | null = copyOf(urlPath)): string {
+  const alternate = markdown === null ? '' : `<link rel="alternate" type="text/markdown" href="${markdown}">`;
+  return `<!doctype html><html lang="en"><head><title>t</title><link rel="canonical" href="${canonical}">${alternate}</head><body>${body}</body></html>`;
 }
 
 function sitemap(paths: string[]): string {
@@ -41,7 +48,10 @@ function cleanFiles(): Record<string, string> {
     ),
     'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="/">Home</a>'),
     // The 404 page is served at any path, so its canonical URL is not compared with its own.
-    'dist/404.html': page('/404', '<a href="/">Home</a>', 'https://codepail.dev/'),
+    'dist/404.html': page('/404', '<a href="/">Home</a>', 'https://codepail.dev/', null),
+    'dist/index.md': `# Home\n\n[Skills](https://codepail.dev/skills.md#ci), [top](https://codepail.dev/index.md#top) and [Install](${repo}/blob/main/README.md#install).\n\n\`[not a link](nowhere)\`\n`,
+    'dist/skills.md': '# Skills\n\n```text\n[not a link](nowhere)\n```\n',
+    'dist/llms.txt': '# Codepail\n\n- [Home](https://codepail.dev/index.md): the home page\n- [Elsewhere](https://example.com/)\n',
     'dist/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     'dist/sitemap-0.xml': sitemap(['/', '/skills']),
     'repo/README.md': [
@@ -90,7 +100,7 @@ describe('check-links', () => {
   test('passes a site whose links all resolve, and counts them', () => {
     const { status, output } = run();
     expect(status, output).toBe(0);
-    expect(output).toContain('Links OK: 3 pages, 9 internal links, 4 links to repository files. 1 other external links');
+    expect(output).toContain('Links OK: 3 pages, 11 internal links, 4 links to repository files, 5 links in 3 Markdown and text files. 1 other external links');
   });
 
   test('stops when there is no build', () => {
@@ -100,6 +110,9 @@ describe('check-links', () => {
       'dist/404.html': null,
       'dist/favicon.svg': null,
       'dist/sitemap-0.xml': null,
+      'dist/index.md': null,
+      'dist/skills.md': null,
+      'dist/llms.txt': null,
     });
     expect(status).toBe(1);
     expect(output).toContain('Run npm run build first');
@@ -170,7 +183,45 @@ describe('check-links', () => {
   test('reports a file that names the old repository', () => {
     // Built in two parts, like check-links.mjs, so this file does not name it either.
     const old = ['jesselpalmer', 'agent-skills'].join('/');
-    const output = problems({ 'dist/app.js': `fetch("https://github.com/${old}")` });
+    const output = problems({ 'dist/app.js': `fetch("https://github.com/${old}")`, 'dist/skills.md': `# Skills\n\nSee ${old}.\n` });
     expect(output).toContain(`app.js: names the old repository ${old}`);
+    expect(output).toContain(`skills.md: names the old repository ${old}`);
+  });
+});
+
+describe('check-links on the Markdown copies', () => {
+  test('reports a page that announces no copy, a copy the build lacks, and a 404 page that announces one', () => {
+    const output = problems({
+      'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="/">Home</a>', undefined, null),
+      'dist/index.md': null,
+      'dist/404.html': page('/404', '<a href="/">Home</a>', 'https://codepail.dev/', '/404.md'),
+      'dist/404.md': '# Not found\n',
+    });
+    expect(output).toContain('/skills: has no <link rel="alternate" type="text/markdown">');
+    expect(output).toContain('/: its Markdown copy /index.md is not in the build');
+    expect(output).toContain('/404: announces a Markdown copy');
+    expect(output).toContain('/skills.md: no page announces this Markdown copy');
+  });
+
+  test('reports links in copies and llms.txt that lead nowhere, or that only work on this site', () => {
+    const output = problems({
+      'dist/index.md': [
+        '# Home',
+        '',
+        '[gone](https://codepail.dev/gone.md)',
+        '[no id](https://codepail.dev/skills.md#nope)',
+        '[relative](/skills.md)',
+        `[missing file](${repo}/blob/main/missing.md)`,
+        '[script](javascript:alert(1))',
+      ].join('\n'),
+      'dist/llms.txt': '# Codepail\n\n- [Gone](https://codepail.dev/runs/gone.md)\n- [Page](https://codepail.dev/nowhere)\n',
+    });
+    expect(output).toContain('/index.md: https://codepail.dev/gone.md points to /gone.md, which is no page\'s Markdown copy');
+    expect(output).toContain('/index.md: https://codepail.dev/skills.md#nope points to an id that /skills does not have');
+    expect(output).toContain('/index.md: /skills.md should be an absolute URL');
+    expect(output).toContain('/index.md: https://github.com/jesselpalmer/codepail/blob/main/missing.md points to missing.md, which is not in the repository');
+    expect(output).toContain('/index.md: javascript:alert(1 is not a web link');
+    expect(output).toContain('/llms.txt: https://codepail.dev/runs/gone.md points to /runs/gone.md');
+    expect(output).toContain('/llms.txt: https://codepail.dev/nowhere points to /nowhere, which the build does not have');
   });
 });

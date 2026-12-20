@@ -1,0 +1,34 @@
+---
+/**
+ * Shell commands on a panel, each line after a "$ " that is neither read out nor copied. With a
+ * label the block has a head row, label at the left and Copy at the right; without one, Copy sits
+ * beside the commands. Label a terminal block "Terminal", so its "$" is never mistaken for Codex's
+ * $name. Long paths and URLs may wrap after a slash; the copied text is unchanged.
+ */
+import CopyButton from './CopyButton.astro';
+import { softBreaks } from '../lib/text.ts';
+
+interface Props {
+  lines: string | readonly string[];
+  label?: string | undefined;
+  copy?: boolean;
+  /** What the commands are, for the Copy button's name and the block's name when it scrolls. */
+  what: string;
+  class?: string | undefined;
+}
+
+const { lines: given, label, copy = true, what, class: className } = Astro.props;
+const lines = typeof given === 'string' ? [given] : given;
+const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${softBreaks(line)}</span>`).join('');
+---
+
+{
+  label !== undefined ? (
+    <div class:list={['block cmd', className]}>
+      <div class="block-head"><span class="label">{label}</span>{copy && <CopyButton text={lines.join('\n')} what={what} />}</div>
+      <pre data-name={what}><code set:html={body} /></pre>
+    </div>
+  ) : (
+    <div class:list={['block cmd one', className]}><pre data-name={what}><code set:html={body} /></pre>{copy && <CopyButton text={lines.join('\n')} what={what} />}</div>
+  )
+}

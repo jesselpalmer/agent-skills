@@ -1,0 +1,72 @@
+---
+/**
+ * Install and first run, in three numbered steps on one panel. The first thing to copy is a dry run
+ * that changes nothing; the second installs; the third is a read-only prompt, with the page's agent
+ * switch beside it. The commands are the README's Install block, with the installer's own options.
+ */
+import CopyButton from './CopyButton.astro';
+import Md from './Md.astro';
+import Prompt from './Prompt.astro';
+import SyntaxSwitch from './SyntaxSwitch.astro';
+import { tryPrompt } from '../lib/content.ts';
+import { getRepository, skillByName } from '../lib/repo/index.ts';
+import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
+import { softBreaks } from '../lib/text.ts';
+
+interface Props {
+  /** Starts the ids on the page, and names the agent switch. */
+  prefix: string;
+}
+
+const { prefix } = Astro.props;
+const repo = getRepository();
+// The first prompt must change nothing, which is what the step's note promises.
+const first = skillByName(repo, 'prune');
+if (first.catalog.reach !== 'reads' && first.catalog.reach !== 'asks') {
+  throw new Error(`The cover's first prompt runs ${first.name}, which is no longer read-only by default. Pick a read-only skill.`);
+}
+const install = readmeCommandLines('Install');
+const steps = [
+  {
+    id: 'look',
+    label: 'Look first',
+    lines: [...install.slice(0, -1), installerCommand('--dry-run')],
+    note: 'Clone it somewhere you plan to keep: the skills are links into this folder. The dry run prints every link it would make and changes nothing.',
+  },
+  {
+    id: 'install',
+    label: 'Install',
+    lines: [installerCommand()],
+    note: `Links all ${repo.skills.length}. To link one, add its name: \`${installerCommand(first.name)}\`.`,
+  },
+];
+const html = (lines: readonly string[]) => lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${softBreaks(line)}</span>`).join('');
+const promptId = `${prefix}-first`;
+const tryIt = tryPrompt(repo, first);
+---
+
+<ol class="proc" aria-label="Install and first run, in three steps">
+  {
+    steps.map((step, i) => (
+      <li class={`proc-step proc-${step.id}`}>
+        <span class="proc-n" aria-hidden="true">{i + 1}</span>
+        <div class="proc-main">
+          <p class="proc-head"><span class="label">{step.label}</span> <span class="proc-where">Terminal</span></p>
+          <pre data-name={`Step ${i + 1}: ${step.label}`}><code set:html={html(step.lines)} /></pre>
+          <p class="proc-note"><Md text={step.note} /></p>
+        </div>
+        <CopyButton text={step.lines.join('\n')} what={`step ${i + 1}, ${step.label.toLowerCase()}`} />
+      </li>
+    ))
+  }
+  <li class="proc-step proc-try">
+    <span class="proc-n" aria-hidden="true">{steps.length + 1}</span>
+    <div class="proc-main">
+      <p class="proc-head"><span class="label">Try it</span> <span class="proc-where">Your agent</span></p>
+      <p class="proc-prompt"><Prompt skill={tryIt.skill} text={tryIt.text} id={promptId} /></p>
+      <p class="proc-note">Restart your agent first. This one is read-only: it reports what could be removed and deletes nothing.</p>
+      <SyntaxSwitch prefix={prefix} />
+    </div>
+    <CopyButton from={promptId} what={`step ${steps.length + 1}, the first prompt`} />
+  </li>
+</ol>

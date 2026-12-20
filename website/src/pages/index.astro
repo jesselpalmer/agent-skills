@@ -1,39 +1,49 @@
 ---
-import Code from '../components/Code.astro';
-import AgentsSummary from '../components/AgentsSummary.astro';
-import Command from '../components/Command.astro';
-import InstallerLine from '../components/InstallerLine.astro';
-import Output from '../components/Output.astro';
-import PailFigure from '../components/PailFigure.astro';
+import AgentsSheet from '../components/AgentsSheet.astro';
+import Disclosure from '../components/Disclosure.astro';
+import Ext from '../components/Ext.astro';
+import Fig1 from '../components/Fig1.astro';
+import Figure from '../components/Figure.astro';
+import OutputBlock from '../components/OutputBlock.astro';
 import PartsList from '../components/PartsList.astro';
-import RunPanel from '../components/RunPanel.astro';
-import SourceExcerpt from '../components/SourceExcerpt.astro';
+import Procedure from '../components/Procedure.astro';
+import ReachGlyph from '../components/ReachGlyph.astro';
+import RunResult from '../components/RunResult.astro';
+import RunSteps from '../components/RunSteps.astro';
+import Section from '../components/Section.astro';
+import SkillExcerpt from '../components/SkillExcerpt.astro';
 import StopSelector from '../components/StopSelector.astro';
 import Base from '../layouts/Base.astro';
 import { getDemos } from '../lib/demos.ts';
-import { installerRun } from '../lib/installer-output.ts';
-import { getRepository, skillByName } from '../lib/repo/index.ts';
-import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
-import { about, capitalize, numberWord, plural } from '../lib/text.ts';
-import { repoUrl, site, sourceUrl } from '../site.ts';
+import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
+import { countWords, getRepository } from '../lib/repo/index.ts';
+import { requirementsLine } from '../lib/readme-content.ts';
+import { about, capitalize, listJoin, numberWord, plural } from '../lib/text.ts';
+import { releaseStatus, repoUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const { recording, demos } = getDemos();
-const ci = skillByName(repo, 'ci');
-const installLines = readmeCommandLines('Install');
-const skillCount = repo.skills.length;
-// The instructions and any documents beside them are Markdown; the words are theirs.
-const markdown = repo.skills.flatMap((skill) => skill.files.filter((file) => file.words !== null));
-const words = markdown.reduce((sum, file) => sum + (file.words ?? 0), 0);
-const scripts = repo.skills.flatMap((skill) =>
-  skill.files.filter((file) => file.kind === 'script').map((file) => ({ skill: skill.name, ...file })),
-);
-// "plus one 77-line helper script in prune", for each script, written out here so the sentence has
-// no stray spaces from line breaks in the markup.
-const scriptParts = scripts.map((file, i) => ({ ...file, lead: i === 0 ? ', plus one ' : ' and one ' }));
-const byReach = new Map(repo.reach.map((level) => [level.id, repo.skills.filter((s) => s.catalog.reach === level.id).length]));
+const count = repo.skills.length;
+const checked = repo.readme.compatibility.filter((row) => row.status === 'verified');
+const publishers = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
+const inReach = (id: string) => repo.skills.filter((skill) => skill.catalog.reach === id).length;
+const words = repo.skills.reduce((sum, skill) => sum + skill.words, 0);
+const startupWords = repo.skills.reduce((sum, skill) => sum + countWords(skill.description), 0);
+// Every skill has an agents/openai.yaml; the sentence gives its length when they all share one.
+const agentFiles = repo.skills.map((skill) => skill.files.find((file) => file.kind === 'agent entry'));
+const agentLines = [...new Set(agentFiles.map((file) => file?.lines))];
+const agentLength = agentFiles.every((file) => file !== undefined) && agentLines.length === 1 && agentLines[0] !== undefined ? `${numberWord(agentLines[0])}-line ` : 'short ';
+const scripts = repo.skills.flatMap((skill) => skill.files.filter((file) => file.kind === 'script').map((file) => ({ skill: skill.name, ...file })));
 const dryRun = installerRun('dry-run-ci');
-const uninstall = readmeCommandLines('Uninstall');
+const dryLines = dryRun.output.split('\n').length;
+const short = recording.commit.slice(0, 7);
+const strip = [
+  { label: 'Format', text: 'Plain Markdown, no runtime' },
+  { label: 'Installer', link: sourceUrl('install.py'), linkText: 'One Python file', text: ', no network requests' },
+  { label: 'Needs', text: requirementsLine() },
+  { label: 'Status', text: releaseStatus() },
+  { label: 'License', link: sourceUrl('LICENSE'), linkText: site.license, text: '' },
+];
 ---
 
 <Base
@@ -43,189 +53,87 @@ const uninstall = readmeCommandLines('Uninstall');
       '@type': 'SoftwareSourceCode',
       name: site.name,
       description: site.description,
+      url: `${site.url}/`,
       codeRepository: repoUrl,
       license: 'https://opensource.org/licenses/MIT',
+      programmingLanguage: ['Markdown', 'Python'],
       author: { '@type': 'Person', name: site.author.name, url: site.author.github },
     },
   ]}
 >
-  <div class="wrap cover">
-    <div class="cover-grid">
-      <div>
-        <p class="label label-14">A toolbox of agent skills for software engineers</p>
-        <h1>Skills for the rest of the job.</h1>
-        <p class="lead">
-          Your coding agent already writes code. {site.name} adds {skillCount} skills for the work around it: decide what
-          to do next, take one change through tests and review, find out why CI is red, see what the tests miss, ship
-          the release. Install one or all of them.
-        </p>
-        <div class="cover-install">
-          <span class="label" id="install-label">Install</span>
-          <Command lines={installLines} label="the install commands" />
-          <ul class="cover-hints">
-            <li>
-              Look first: <Code text={installerCommand('--dry-run')} /> prints every link and changes nothing.
-            </li>
-            <li>
-              Just one: <Code text={installerCommand(ci.name)} /> links {ci.name} and the {numberWord(ci.installs.length)}
-              skills it needs.
-            </li>
-          </ul>
+  <section class="cover" aria-labelledby="cover-h">
+    <div class="wrap">
+      <div class="cover-grid">
+        <div class="cover-text">
+          <p class="label cover-label" data-md="skip">{site.tagline.replace(/\.$/, '')}</p>
+          <h1 id="cover-h">Skills for the rest of the job.</h1>
+          <p class="lead">Your coding agent already writes code. {site.name} adds {count} skills for the work around it: decide what to do next, take one change through tests and review, find out why CI is red, see what the tests miss, ship the release.</p>
+          <p class="cover-agents"><span class="label">Checked in</span> {listJoin(checked.map((row) => row.name))}. <a href="#agents">Other agents</a></p>
+          <div class="cover-install" id="install"><Procedure prefix="cover" /></div>
+          <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>local only</code> or <code>leave PRs open</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
         </div>
-        <div class="cover-then">
-          <span class="label">Then, in your agent</span>
-          <Command kind="agent" skill={ci.name} args={ci.readme.exampleArgs} label="the example prompt" />
-          <p class="small">
-            Codex: <code>${ci.name} …</code>. Gemini CLI: ask for the {ci.name} skill by name.
-          </p>
-        </div>
+        <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
       </div>
-      <PailFigure linkTo="row" />
-    </div>
-    <ul class="spec-strip" aria-label="Facts">
-      <li>{skillCount} skills</li>
-      <li>Plain Markdown, no runtime</li>
-      <li>Installer: <a href={sourceUrl('install.py')}>one Python file</a>, no network requests</li>
-      <li>macOS or Linux, Git, Python 3.9 or later</li>
-      <li><a href={sourceUrl('LICENSE')}>MIT</a></li>
-      <li>Made by <a href="/about">{site.author.name}</a></li>
-    </ul>
-  </div>
-
-  <section class="wrap sect" id="runs" aria-labelledby="runs-title">
-    <p class="sect-label label label-14">Runs</p>
-    <div class="sect-head">
-      <h2 id="runs-title">{capitalize(numberWord(demos.length))} real runs. Nothing staged.</h2>
-      <p class="lead">
-        Each ran on {site.name}'s own repository at commit <code>{recording.commit.slice(0, 7)}</code>. Commands and
-        output are real. Cuts are marked.
-      </p>
-    </div>
-    <div class="sect-wide">
-      <div class="runs" data-tabs>
-        <div class="tablist" role="tablist" aria-label="Recorded runs" data-tablist hidden>
-          {
-            demos.map((demo, i) => (
-              <button type="button" role="tab" id={`tab-${demo.id}`} aria-controls={`run-${demo.id}`} aria-selected={i === 0 ? 'true' : 'false'} data-tab>
-                <span class="tab-skill">{demo.skill}</span> <span class="tab-question">{demo.question}</span>
-              </button>
-            ))
-          }
-        </div>
-        {demos.map((demo) => <RunPanel demo={demo} recording={recording} />)}
-      </div>
+      <dl class="strip" aria-label={`${site.name} at a glance`}>
+        {strip.map((item) => <div><dt>{item.label}</dt><dd>{item.link !== undefined && <Ext href={item.link}>{item.linkText}</Ext>}{item.text}</dd></div>)}
+        <div><dt>Made by</dt><dd><a href="#site-made">{site.author.name}</a></dd></div>
+      </dl>
     </div>
   </section>
 
-  <section class="wrap sect" id="skills" aria-labelledby="skills-title">
-    <p class="sect-label label label-14">Skills</p>
-    <div class="sect-head">
-      <h2 id="skills-title">{skillCount} skills, {numberWord(repo.jobs.length)} jobs.</h2>
-      <p class="lead">
-        Each is a Markdown file your agent reads. The mark beside it says how far a bare run can reach, meaning a run
-        where you add no limits.
-      </p>
+  <Section id="runs" label="Runs" heading={`${capitalize(numberWord(demos.length))} recorded runs on ${site.name}\u2019s own code.`}>
+    <Fragment slot="lead">Each ran on {site.name}’s own repository at commit <code>{short}</code>: {recording.model} in a cloud session on {recording.platform}, given the skill file and the prompt. The reports are shown as the agents wrote them, with what they could not verify.</Fragment>
+    <div class="runs tabbed" slot="wide">
+      <div class="tabs" role="tablist" aria-label="Recorded runs">
+        {demos.map((demo, i) => <button class="tab" type="button" role="tab" id={`run-${demo.id}-tab`} aria-controls={`run-${demo.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}><code>{demo.skill}</code><span class="tab-q">{demo.title}</span></button>)}
+      </div>
+      {
+        demos.map((demo) => (
+          <section class="run" id={`run-${demo.id}`} aria-labelledby={`run-${demo.id}-h`}>
+            <h3 class="run-title" id={`run-${demo.id}-h`}><code>{demo.skill}</code> {demo.title}</h3>
+            <div class="run-grid">
+              <RunResult demo={demo} prefix={`run-${demo.id}`} heading="h4" />
+              <RunSteps demo={demo} recording={recording} prefix={`run-${demo.id}`} />
+            </div>
+          </section>
+        ))
+      }
+      <p class="runs-note quiet">Commands are shown as each agent logged them. Output appears only where the recording has it: the ci run’s was replayed afterwards from the API responses and logs the run saved, the panel run’s comes from the lead’s log and the reviewers’ reports, and the coverage run’s log kept none. No time or token figures were recorded, and no run of a skill that pushes or merges has been recorded yet. Each run’s page says what was logged and what was not.</p>
     </div>
-    <div class="sect-wide">
-      <PartsList groupHeading="h3" />
-    </div>
-  </section>
+  </Section>
 
-  <StopSelector />
+  <Section id="skills" label="Skills" heading={`${count} skills, ${numberWord(repo.jobs.length)} jobs.`} lead="Each is a Markdown file your agent reads. Open a row for a prompt to try and the command that installs just that skill.">
+    <div slot="wide"><PartsList prefix="home" groupHeading="h3" /></div>
+  </Section>
 
-  <section class="wrap sect" id="before-you-install" aria-labelledby="trust-title">
-    <p class="sect-label label label-14">Trust</p>
-    <div class="sect-head">
-      <h2 id="trust-title">Read it before you run it.</h2>
-    </div>
-    <div class="sect-wide">
+  <Section id="control" label="Control" heading="You set the stopping point." lead={`${capitalize(numberWord(publishers.length))} skills can go all the way to a merge when you run them by name. Each one stops where you tell it to, and reports.`} class="band">
+    <div slot="wide"><StopSelector prefix="home" /></div>
+  </Section>
+
+  <Section id="trust" label="Trust" heading="Read it before you run it." lead={`Everything ${site.name} installs is text you can open. This is the start of one skill, exactly as your agent reads it.`}>
+    <div slot="wide">
       <div class="trust-grid">
-        <SourceExcerpt path={ci.path} lines={10} />
-        <dl class="sheet">
-          <dt class="label">What you install</dt>
-          <dd>
-            {markdown.length} Markdown files, {about(words)} words{scriptParts.map((file) => <>{file.lead}{file.lines}-line helper script in <a href={sourceUrl(file.path)}>{file.skill}</a></>)}.
-            No runtime, no background process, no telemetry.
-          </dd>
-          <dt class="label">What the installer does</dt>
-          <dd>
-            <a href={sourceUrl('install.py')}><code>install.py</code></a>, {plural(repo.installer.lines, 'line')},
-            standard library only. It makes no network requests. It creates folders and symbolic links
-            (<InstallerLine line={repo.installer.mkdirLine} /> and <InstallerLine line={repo.installer.symlinkLine} />), and
-            never deletes, renames or replaces.
-          </dd>
-          <dt class="label">What can change your repository</dt>
-          <dd>
-            Nothing at install time. In use, {byReach.get('reads')} skills only read, {byReach.get('asks')} read unless
-            you ask for more, {byReach.get('local')} change local files, and {byReach.get('publishes')} can push and merge.
-          </dd>
-          <dt class="label">How you stay in control</dt>
-          <dd>
-            <a href="#control">Stopping words</a>, your agent's own permission prompts, and your repository's branch
-            protections.
-          </dd>
-          <dt class="label">Updating</dt>
-          <dd>
-            Skills are links into your clone, so they change only when you pull. Run <Code text="git pull --ff-only" />,
-            then rerun the installer with the skill names and options you used before.
-          </dd>
-          <dt class="label">Removing</dt>
-          <dd>
-            From the checkout, this removes only the links that point into it:
-            <Command lines={uninstall} label="the command that removes the links" />
-          </dd>
-          <dt class="label">Tested on itself</dt>
-          <dd>
-            The <a href="/runs/panel">panel</a> and <a href="/runs/coverage">coverage</a> runs above were made on this
-            installer, and their findings are published as they came out.
-          </dd>
+        <SkillExcerpt id="excerpt" skill="ci" lines={10} />
+        <dl class="sheet trust-sheet">
+          <div><dt>What you install</dt><dd>{count} <code>SKILL.md</code> files, {about(words)} words in all. Each has a {agentLength}<code>agents/openai.yaml</code> that gives Codex a display name and default prompt{scripts.map((file, i) => <>{i === 0 ? ', and ' : ' and '}<code>{file.skill}</code> has one {file.lines}-line Python helper</>)}. No runtime, no background process, no telemetry.</dd></div>
+          <div><dt>What your agent loads</dt><dd>When it starts, your agent loads only each skill’s name and description: {plural(startupWords, 'word')} for all {count}. It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls. <Ext href="https://agentskills.io/specification#progressive-disclosure">How the format loads skills</Ext></dd></div>
+          <div><dt>What the installer does</dt><dd><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext> is {plural(repo.installer.lines, 'line')} of standard-library Python. It makes no network requests and starts no other program. It creates folders{repo.installer.mkdirLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.mkdirLine}`}>line {repo.installer.mkdirLine}</Ext>)</>} and symbolic links{repo.installer.symlinkLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.symlinkLine}`}>line {repo.installer.symlinkLine}</Ext>)</>}, and never deletes, renames or replaces.</dd></div>
+          <div><dt>What can change your repository</dt><dd>Nothing at install time. In use, {inReach('reads')} skills are read-only, {inReach('asks')} are read-only unless asked, {inReach('local')} change local files and {inReach('publishes')} can push and merge. Those are instructions to your agent, not a sandbox. <a href="/trust">How the limits work, and what enforces them</a></dd></div>
+          <div><dt>Updating</dt><dd>Skills are links into your clone, so they change only when you pull. Run <code>git pull --ff-only</code>. Then rerun the installer with the same skill names and options you used before.</dd></div>
+          <div><dt>Removing</dt><dd>The installer only adds links, so removing them uninstalls the skills, and your checkout stays as it is. <a href="/start#uninstall">The command is in Get started</a></dd></div>
         </dl>
       </div>
-      <figure class="fig fig-wide" aria-labelledby="fig-2-caption">
-        <Output source={`$ ${dryRun.command}`} text={dryRun.output} note="Output is complete and unedited." />
-        <figcaption id="fig-2-caption">
-          <span class="label">Fig. 2</span>What <Code text={dryRun.command} /> prints: every link it would make. It
-          changes nothing. Captured from this commit's installer in an empty home folder that has a
-          <code>~/.claude</code> folder, so Claude Code counts as detected. Your paths will differ.
-        </figcaption>
-      </figure>
+      <Disclosure id="dry-run">
+        <Fragment slot="summary"><span class="label">Fig. 2</span> See what <code>{dryRun.command}</code> prints: {dryLines} lines, nothing written</Fragment>
+        <Figure number={2} id="fig2" class="fig-2">
+          <OutputBlock text={dryRun.output} label={`$ ${dryRun.command}`} note={CAPTURE_NOTE} />
+          <Fragment slot="caption">What <code>{dryRun.command}</code> prints. Nothing is written.</Fragment>
+        </Figure>
+      </Disclosure>
     </div>
-  </section>
+  </Section>
 
-  <section class="wrap sect" id="agents" aria-labelledby="agents-title">
-    <p class="sect-label label label-14">Agents</p>
-    <div class="sect-head">
-      <h2 id="agents-title">Checked, agent by agent.</h2>
-    </div>
-    <div class="sect-wide">
-      <AgentsSummary />
-    </div>
-  </section>
-
-  <section class="wrap sect" id="colophon" aria-labelledby="colophon-title">
-    <p class="sect-label label label-14">Colophon</p>
-    <div class="colophon">
-      <h2 class="visually-hidden" id="colophon-title">Colophon</h2>
-      <p class="maker">Made and maintained by {site.author.name}.</p>
-      <ul class="inline-links">
-        <li><a href={site.author.github}>GitHub</a></li>
-        <li>
-          {
-            site.author.website ? (
-              <a href={site.author.website}>Personal site</a>
-            ) : (
-              <span class="placeholder">Personal site: link to come</span>
-            )
-          }
-        </li>
-        <li><a href="/about">About</a></li>
-      </ul>
-      <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
-      <p>Warranty: none. <a href={sourceUrl('LICENSE')}>MIT licensed</a>.</p>
-    </div>
-  </section>
-  <script>
-    import { enableTabs } from '../scripts/tabs.ts';
-    enableTabs();
-  </script>
+  <Section id="agents" label="Agents" heading={`Checked in ${numberWord(checked.length)} agents, partly in ${numberWord(repo.readme.compatibility.filter((row) => row.status === 'partial').length)}.`}>
+    <AgentsSheet tableHref="/start#compatibility" />
+  </Section>
 </Base>

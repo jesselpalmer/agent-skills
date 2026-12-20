@@ -22,6 +22,11 @@ export function readText(root: string, relative: string): string {
   return readFileSync(path.join(root, relative), 'utf8');
 }
 
+/** A file's bytes, unchanged, for files the site serves as they are. */
+export function readBytes(root: string, relative: string): Buffer {
+  return readFileSync(path.join(root, relative));
+}
+
 export function exists(root: string, relative: string): boolean {
   return existsSync(path.join(root, relative));
 }

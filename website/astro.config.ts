@@ -4,6 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
 import type { AstroIntegration } from 'astro';
 import type { Plugin } from 'vite';
+import { writeMarkdownCopies } from './src/lib/agents/copies.ts';
 import { pagesWithPlaceholders } from './src/lib/release.ts';
 import { markRepositoryChanged } from './src/lib/repo/version.ts';
 import { site } from './src/site.ts';
@@ -70,6 +71,24 @@ function releaseCheck(): AstroIntegration {
   };
 }
 
+/**
+ * For agents: once the pages are built, each one that announces a Markdown copy in its head gets
+ * one beside it, made from the built page, and llms-full.txt collects the copies llms.txt lists
+ * (src/lib/agents/copies.ts). The dev server doesn't make them; build and serve to see them.
+ */
+function markdownCopies(): AstroIntegration {
+  return {
+    name: 'codepail:markdown-copies',
+    hooks: {
+      'astro:build:done': ({ dir, logger }) => {
+        const { pages, fullText } = writeMarkdownCopies(fileURLToPath(dir), new URL(site.url));
+        if (!fullText) throw new Error('The build has no llms.txt, so llms-full.txt could not be made.');
+        logger.info(`Wrote the Markdown copy of ${pages} pages, and llms-full.txt.`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: site.url,
   // Pages are built as skills/ci.html and live at /skills/ci rather than /skills/ci/; vercel.json
@@ -81,7 +100,7 @@ export default defineConfig({
   // Astro 7 applies JSX whitespace rules by default, which drops the space between a line of prose
   // and a link that starts the next line. Lossless compression keeps prose as written.
   compressHTML: true,
-  integrations: [sitemap(), repositoryIntegration(), releaseCheck()],
+  integrations: [sitemap(), repositoryIntegration(), releaseCheck(), markdownCopies()],
   devToolbar: { enabled: false },
   // 0 keeps Vite from inlining small scripts and files, which script-src 'self' would block.
   vite: {

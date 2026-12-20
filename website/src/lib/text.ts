@@ -32,3 +32,12 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+/**
+ * HTML for a command, path or URL that may wrap after a slash when a line is too narrow for it.
+ * Only a slash between two names breaks, and only before six or more characters, so short paths
+ * stay whole. Copying is unaffected: <wbr> adds no character.
+ */
+export function softBreaks(text: string): string {
+  return escapeHtml(text).replace(/(?<=[A-Za-z0-9_.~-])\/(?=[A-Za-z0-9_.~-]{6,})/g, '/<wbr>');
+}

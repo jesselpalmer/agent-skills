@@ -11,7 +11,11 @@ export interface InstallerRun {
   readonly output: string;
 }
 
-export type InstallerRunName = 'dry-run-ci' | 'install-ci' | 'rerun-ci';
+export type InstallerRunName = 'dry-run-all' | 'dry-run-ci' | 'install-ci' | 'rerun-ci';
+
+/** How the saved runs were made (scripts/capture-installer.mjs), for the note under each one shown. */
+export const CAPTURE_NOTE =
+  'Captured by running `install.py` from this commit in a new home folder, shown as `/home/you`, that already had a `~/.claude` folder, so Claude Code counts as detected. The output is complete and unedited. Your paths will differ.';
 
 export function installerRun(name: InstallerRunName, websiteRoot = process.cwd()): InstallerRun {
   const file = path.join(websiteRoot, 'src', 'data', 'installer', `${name}.txt`);

@@ -1,249 +1,290 @@
 ---
-import Command from '../components/Command.astro';
-import CopyScript from '../components/CopyScript.astro';
+/**
+ * Get started: three steps to a first run, how to check it worked, the installer's options, what
+ * lands on disk, how to set a stopping point, then reference: compatibility, Claude apps, the
+ * skills CLI, updating and removing. Sentences in the README's words are quoted from it, so the
+ * build stops if the README changes them.
+ */
+import Code from '../components/Code.astro';
+import CommandBlock from '../components/CommandBlock.astro';
+import Disclosure from '../components/Disclosure.astro';
+import DocHead from '../components/DocHead.astro';
+import Ext from '../components/Ext.astro';
+import Figure from '../components/Figure.astro';
 import Md from '../components/Md.astro';
-import Output from '../components/Output.astro';
-import TableScroll from '../components/TableScroll.astro';
+import OutputBlock from '../components/OutputBlock.astro';
+import Procedure from '../components/Procedure.astro';
+import Prompt from '../components/Prompt.astro';
+import PromptLine from '../components/PromptLine.astro';
+import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
-import { installerRun } from '../lib/installer-output.ts';
+import { stopPhrase } from '../lib/content.ts';
+import { installerOption } from '../lib/installer-options.ts';
+import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { renderInline } from '../lib/markdown.ts';
+import { readmeAnchors, readmeHtml, readmeListItemHtml, readmeParagraphHtml, readmeSentences, readmeSentencesHtml, installerCommand } from '../lib/readme-content.ts';
+import { readText } from '../lib/repo/files.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
-import {
-  readmeAnchors,
-  readmeAroundTable,
-  readmeHtml,
-  readmeListItemHtml,
-  readmeParagraphHtml,
-  readmeSentenceHtml,
-} from '../lib/readme-content.ts';
-import { capitalize, numberWord } from '../lib/text.ts';
-import { sourceUrl } from '../site.ts';
+import type { CheckStatus } from '../lib/repo/readme.ts';
+import { readmeSection } from '../lib/repo/readme.ts';
+import { codeSpans, findTable, parseTables } from '../lib/repo/tables.ts';
+import { capitalize, listJoin, numberWord } from '../lib/text.ts';
+import { issuesUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const names = new Set(repo.skills.map((skill) => skill.name));
-const md = (text: string) => renderInline(text, 'README.md', names, { anchors: readmeAnchors });
+const inline = (text: string) => renderInline(text, 'README.md', names, { anchors: readmeAnchors });
+const readme = readText(repo.root, 'README.md');
 const prune = skillByName(repo, 'prune');
 const ci = skillByName(repo, 'ci');
+const publishers = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
+const count = repo.skills.length;
+const quote = readmeSentencesHtml;
 
-const needs = await readmeParagraphHtml('On macOS or Linux');
-const reviewsNeed = await readmeParagraphHtml('Reviews need an agent');
-// Step 1 shows what you need and step 5 how to reload, so step 2 leaves those paragraphs out.
-const installer = await readmeHtml('Install', {
-  subsections: false,
-  omit: ['On macOS or Linux', 'Reviews need an agent', 'Restart your agent'],
-});
-const reload = await readmeParagraphHtml('Restart your agent');
-const anyAgent = await readmeSentenceHtml('Every agent can also choose a skill');
-const skillsCli = await readmeHtml('Install with the skills CLI');
-const claudeApps = await readmeHtml('Claude apps and cloud sessions');
-const uninstall = await readmeHtml('Uninstall');
-const update = await readmeListItemHtml('Updating an earlier installation', 'Linked to this checkout.');
-const compatibilityText = await readmeAroundTable('Compatibility');
-const dryRun = installerRun('dry-run-ci');
-const install = installerRun('install-ci');
-const rerun = installerRun('rerun-ci');
+// What you need
+const platforms = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(readmeSection(readme, 'Install', { subsections: false }));
+if (platforms?.[1] === undefined || platforms[2] === undefined) throw new Error('README.md\'s Install section should start "On <systems>, use Python <version> or later."');
+const windows = /windows/i.test(readme);
+const rows = repo.readme.compatibility;
+const byStatus = (status: CheckStatus) => rows.filter((row) => row.status === status);
+const statusLabels = { verified: 'Checked', partial: 'Partly checked', unchecked: 'Not yet checked' } as const satisfies Record<CheckStatus, string>;
+const statusMeans = {
+  verified: 'All three checks have a result.',
+  partial: 'The skills appeared. At least one other check has no result.',
+  unchecked: 'Nothing has been checked in these agents. They read the same skill format, so the skills are expected to work. That is an expectation, not a result.',
+} as const satisfies Record<CheckStatus, string>;
+const dates = [...new Set(rows.flatMap((row) => (row.checked === null ? [] : [row.checked])))].sort();
+const ran = [...new Set(byStatus('verified').map((row) => codeSpans(row.readOnlyRun)[0] ?? row.readOnlyRun))];
+const appear = [...new Set(byStatus('verified').map((row) => row.skillsAppear.toLowerCase()))];
 
-const invocation = await Promise.all(repo.readme.invocation.map(async (row) => ({ ...row, cell: await md(row.cell) })));
-const compatibility = await Promise.all(
-  repo.readme.compatibility.map(async (row) => ({
+// How each agent calls a skill, from the README's "How to run a skill" table: the longest agent
+// name there that the checked agent's name starts with.
+const callOf = (agent: string) => {
+  const match = repo.readme.invocation
+    .flatMap((row) => row.agents.map((name) => ({ name, style: row.style })))
+    .filter(({ name }) => agent === name || agent.startsWith(`${name} `))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  if (match === undefined) throw new Error(`README: "${agent}" is in the compatibility table but not in "How to run a skill".`);
+  return match.style;
+};
+const compat = await Promise.all(
+  rows.map(async (row) => ({
     ...row,
-    skillsAppear: await md(row.skillsAppear),
-    readOnlyRun: await md(row.readOnlyRun),
-    subagentTool: await md(row.subagentTool),
+    call: callOf(row.name),
+    skillsAppearHtml: await inline(row.skillsAppear),
+    readOnlyRunHtml: await inline(row.readOnlyRun),
+    subagentToolHtml: await inline(row.subagentTool),
   })),
 );
-const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;
-const compatibilityColumns = ['Agent', 'Status', 'Skills appear', 'Read-only skill runs', 'Subagent tool', 'Checked'] as const;
-const captured = 'Captured from this commit’s installer in an empty home folder that has a ~/.claude folder. Output is complete and unedited.';
+
+// What lands on disk
+const dryAll = installerRun('dry-run-all');
+const dry = installerRun('dry-run-ci');
+const real = installerRun('install-ci');
+const again = installerRun('rerun-ci');
+const dryLines = dry.output.split('\n');
+const folders = dryLines.filter((line) => line.startsWith('Skills folder')).length;
+const links = dryLines.filter((line) => line.startsWith('Would link')).length;
+const perFolder = links / folders;
+if (!Number.isInteger(perFolder) || perFolder !== ci.installs.length + 1) throw new Error(`The captured dry run of ci should have ${ci.installs.length + 1} links in each folder.`);
+const folderTable = findTable(parseTables(readmeSection(readme, 'Install', { subsections: false })), ['Agent', 'Skills folder', 'When the installer links there'], 'README.md');
+const folderRows = await Promise.all(folderTable.rows.map((cells) => Promise.all(cells.map((cell) => inline(cell)))));
+
+// Stopping points
+const full = repo.stages.length;
+const earlier = repo.stoppingPoints.filter((point) => point.stages < full);
+const fullRun = repo.stoppingPoints.find((point) => point.stages === full);
+const local = repo.stoppingPoints.find((point) => point.id === 'local-only');
+const leave = repo.stoppingPoints.find((point) => point.id === 'leave-open');
+if (fullRun === undefined || local === undefined || leave === undefined) throw new Error('skills.yaml: Get started needs the full run and the local-only and leave-open stopping points.');
+const split = (prompt: string) => {
+  const space = prompt.indexOf(' ');
+  return { skill: prompt.slice(0, space), text: prompt.slice(space + 1) };
+};
+
+const html = {
+  reviews: await quote('Reviews need an agent', 2),
+  delivery: await quote('Implementation needs Git worktrees'),
+  reload: await quote('Restart your agent, or reload'),
+  claude: await quote('If you installed Claude Code after running the installer'),
+  missing: await quote('If they are missing, rerun the installer with'),
+  safe: await quote('Rerunning is safe'),
+  example: await quote(`For example, \`${installerCommand('deliver')}\``),
+  several: await quote('You can give multiple names'),
+  anywhere: await quote('The installer works from any directory'),
+  lists: await quote('The installer lists each folder it will use'),
+  shared: await quote('The installer always links into the shared', 2),
+  prompts: await readmeParagraphHtml('Agents that ask before running commands'),
+  twice: await readmeParagraphHtml('Codex lists a skill twice'),
+  claudeLead: await quote('The installer links skills into folders on the computer', 3),
+  claudeApps: await readmeHtml('Claude apps and cloud sessions'),
+  skillsCli: await readmeHtml('Install with the skills CLI'),
+  update: await readmeListItemHtml('Updating an earlier installation', 'Linked to this checkout.'),
+  uninstall: await readmeHtml('Uninstall'),
+};
+readmeSentences('To check another agent, restart it and ask it to list its skills.');
+readmeSentences('Then run `prune` in a Git repository and confirm it returns a read-only inventory.');
+const option = (flag: string) => installerOption(flag);
 ---
 
-<Base
-  title="Get started"
-  description="Install Codepail's agent skills for Claude Code, Codex, Gemini CLI, GitHub Copilot, Antigravity and other agents: what you need, what lands on disk, how to run a skill, and how to update or remove them."
->
-  <div class="wrap">
-    <header class="page-head">
-      <p class="label label-14">Get started</p>
-      <h1>Install, run, and stay in control.</h1>
-      <p class="lead">
-        Six steps. The installer only adds links to the skills folders your agents read, and <code>--dry-run</code>
-        shows every one before it makes them.
-      </p>
-      <nav aria-label="On this page" class="toc">
-        <ul>
-          <li><a href="#need">Steps</a></li>
-          <li><a href="#compatibility">Compatibility</a></li>
-          <li><a href="#other-ways">Other ways to install</a></li>
-          <li><a href="#update">Updating</a></li>
-          <li><a href="#uninstall">Removing</a></li>
-        </ul>
-      </nav>
-    </header>
+<Base title="Get started" description={`Install ${site.name} in three steps that start with a dry run, try a read-only skill and check it worked. With the installer’s options, which agents were checked, updating and removing.`} class="page-start">
+  <DocHead
+    label="Install and first run"
+    heading="Get started"
+    groups={[
+      { label: 'First run', items: [['#install', 'Install and first run'], ['#check', 'Check it worked'], ['#options', 'Installer options'], ['#disk', 'What lands on disk'], ['#stop', 'Set a stopping point']] },
+      { label: 'Reference', items: [['#compatibility', 'Compatibility'], ['#claude-apps-and-cloud-sessions', 'Claude apps and cloud sessions'], ['#skills-cli', 'With the skills CLI'], ['#update', 'Updating'], ['#uninstall', 'Removing']] },
+    ]}
+  >Three steps: look at what the installer would do, install, then try a read-only skill. The first command changes nothing.</DocHead>
 
-    <ol class="steps-page">
-      <li>
-        <span class="label step-number">Step 1</span>
-        <h2 id="need">What you need</h2>
-        <div class="markdown" set:html={needs} />
-        <p>Git, to clone the repository, and a coding agent that reads <code>SKILL.md</code> skills.</p>
-        <div class="markdown" set:html={reviewsNeed} />
-      </li>
-      <li>
-        <span class="label step-number">Step 2</span>
-        <h2 id="install">Install</h2>
-        <div class="markdown" set:html={installer} />
-      </li>
-      <li>
-        <span class="label step-number">Step 3</span>
-        <h2 id="on-disk">What lands on disk</h2>
-        <p>
-          Links, and nothing else. This is what the installer prints for <code>{ci.name}</code>, which needs
-          {numberWord(ci.installs.length)} other skills: first with <code>--dry-run</code>, then for real, then run again.
-        </p>
-        <figure class="fig" aria-labelledby="fig-2-caption">
-          <Output source={`$ ${dryRun.command}`} text={dryRun.output} note="Output is complete and unedited." />
-          <figcaption id="fig-2-caption">
-            <span class="label">Fig. 2</span>A dry run lists every link and changes nothing. {captured}
-          </figcaption>
-        </figure>
-        <Output source={`$ ${install.command}`} text={install.output} note="The same run without --dry-run: each link is made." />
-        <Output source={`$ ${rerun.command}`} text={rerun.output} note="Run again, it finds the links in place and leaves them as they are." />
-      </li>
-      <li>
-        <span class="label step-number">Step 4</span>
-        <h2 id="run-a-skill">Run a skill</h2>
-        <p>Type the skill's name with your agent's prefix, then what you want.</p>
-        <TableScroll label="how to run a skill in each agent">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col" class="label">Agent</th>
-                <th scope="col" class="label">How to run a skill</th>
-              </tr>
-            </thead>
-            <tbody>
-              {
-                invocation.map((row) => (
-                  <tr>
-                    <th scope="row">{row.agents.join(', ')}</th>
-                    <td set:html={row.cell} />
-                  </tr>
-                ))
-              }
-            </tbody>
-          </table>
-        </TableScroll>
-        <p set:html={anyAgent} />
-      </li>
-      <li>
-        <span class="label step-number">Step 5</span>
-        <h2 id="check">Check it worked</h2>
-        <div class="markdown" set:html={reload} />
-        <p>Then, in any Git repository, run <code>{prune.name}</code>:</p>
-        <Command kind="agent" skill={prune.name} args={prune.readme.exampleArgs} label={`the example prompt for ${prune.name}`} />
-        <p>Expect a report and no changes.</p>
-        <dl class="sheet">
-          <dt class="label">A bare run</dt>
-          <dd><Md text={prune.catalog.bare} /></dd>
-        </dl>
-      </li>
-      <li>
-        <span class="label step-number">Step 6</span>
-        <h2 id="stop">Set a stopping point</h2>
-        <p>
-          {capitalize(numberWord(repo.skills.filter((s) => s.catalog.reach === 'publishes').length))} skills can go all
-          the way to a merge. Add words to a request to stop sooner:
-        </p>
-        <dl class="sheet">
-          {
-            repo.stoppingPoints.map((point) => (
-              <>
-                <dt class="label">{point.label}</dt>
-                <dd>
-                  {point.say.length === 0 ? 'Say nothing: a bare run.' : point.say.map((p, i) => <>{i > 0 && ', '}<code>{p.phrase}</code></>)}{' '}
-                  <span class="small">
-                    <Md text={point.summary} />
-                  </span>
-                </dd>
-              </>
-            ))
-          }
-        </dl>
-        <p><a href="/#control">See what each stopping point does and doesn't do</a></p>
-      </li>
-    </ol>
+  <Section id="install" label="Install" heading="Three steps to a first run">
+    <div class="flow">
+      <Procedure prefix="start" />
+      <div class="note"><p><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i === 0 ? '' : i === publishers.length - 1 ? ' and ' : ', '}<code>{skill.name}</code></>)}. The prompt in step 3 uses a read-only skill. <a href="#stop">Set a stopping point</a> before you run one of the {numberWord(publishers.length)}.</p></div>
+      <h3 id="need">What you need</h3>
+      <dl class="sheet">
+        <div><dt>System</dt><dd>{platforms[1]}.{!windows && ' Windows is not covered by the README.'}</dd></div>
+        <div><dt>Tools</dt><dd>Git, and {platforms[2]}. The installer uses only the standard library.</dd></div>
+        <div><dt>An agent</dt><dd>A coding agent that reads <code>SKILL.md</code> skills. {capitalize(numberWord(byStatus('verified').length))} have been checked, {numberWord(byStatus('partial').length)} partly and {numberWord(byStatus('unchecked').length)} not yet. <a href="#compatibility">See which agents were checked</a></dd></div>
+        <div><dt>For reviews</dt><dd set:html={html.reviews} /></div>
+        <div><dt>For delivery</dt><dd set:html={html.delivery} /></div>
+      </dl>
+    </div>
+  </Section>
 
-    <section class="sect" aria-labelledby="compatibility">
-      <p class="sect-label label label-14">Agents</p>
-      <div class="markdown">
-        <h2 id="compatibility">Compatibility</h2>
-        <p>
-          <strong>Verified</strong> means the skills appeared in that agent, a read-only skill ran end to end, and the
-          agent's tool for starting independent reviewers was found. <strong>Partly checked</strong> means the skills
-          appeared but not every check was completed there. Other agents that read <code>SKILL.md</code> skills haven't
-          been checked. Every skill follows the Agent Skills specification, so they are expected to work.
-        </p>
-        <Fragment set:html={compatibilityText.before} />
-        <TableScroll label="compatibility checks by agent">
-          {/* Explicit roles keep the table's semantics when phones show each agent as a block. */}
-          <table class="compat-table" role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                {compatibilityColumns.map((column) => <th scope="col" role="columnheader" class="label">{column}</th>)}
-              </tr>
-            </thead>
+  <Section id="check" label="Check" heading="Check it worked">
+    <Fragment slot="lead">Step 3 runs <code>{prune.name}</code> in a Git repository. Here is what to expect, and what to do if the skill is not found.</Fragment>
+    <div class="flow">
+      <dl class="sheet">
+        <div><dt>You should see</dt><dd><Md text={prune.catalog.output} /></dd></div>
+        <div><dt>It may ask first</dt><dd>Your agent may ask before it runs Git commands, even in a read-only skill. <a href="#permission-prompts">What the README says about permission prompts</a></dd></div>
+        <div><dt>Why this prompt</dt><dd>Read-only, and the same check the README uses for each agent.</dd></div>
+      </dl>
+      <h3 id="not-found">If the skill is not found</h3>
+      <dl class="sheet">
+        <div><dt>Reload</dt><dd set:html={html.reload} /></div>
+        <div><dt>List them</dt><dd>Ask your agent to list its skills. Each installed skill should be there by name.</dd></div>
+        <div><dt>Claude Code</dt><dd><Fragment set:html={html.claude} /> Add the skill names you installed with: with no names, the installer links all {count}.</dd></div>
+        <div><dt>Another agent</dt><dd set:html={html.missing} /></div>
+        <div><dt>Either way</dt><dd set:html={html.safe} /></div>
+      </dl>
+    </div>
+  </Section>
+
+  <Section id="options" label="Options" heading="Installer options">
+    <Fragment slot="lead">Each option below is described in the words of the installer’s own <code class="nw">--help</code> text.</Fragment>
+    <div class="flow">
+      <dl class="sheet opts">
+        <div><dt>One skill</dt><dd><CommandBlock lines={installerCommand(prune.name)} what={`the command that installs only ${prune.name}`} /><p class="quiet">{prune.installs.length === 0 ? 'Links this skill and nothing else.' : `Also links ${listJoin(prune.installs)}.`} A skill that needs others brings them with it. <Fragment set:html={html.example} /> <Fragment set:html={html.several} /></p></dd></div>
+        {([['Look first', '--dry-run'], ['Name an agent', '--agent'], ['Any other folder', '--into'], ['Skip detection', '--no-detect']] as const).map(([label, flag]) => { const o = option(flag); return <div><dt>{label}</dt><dd><code class="say">{o.flag}{o.metavar !== null && ` ${o.metavar}`}</code> <span class="quiet opt-text">{o.help}</span></dd></div>; })}
+        <div><dt>From anywhere</dt><dd set:html={html.anywhere} /></div>
+      </dl>
+    </div>
+  </Section>
+
+  <Section id="disk" label="On disk" heading="What lands on disk" lead="Symbolic links, and the folders that hold them. Nothing is copied.">
+    <div class="flow">
+      <Figure number={1} id="fig1" class="fig-out">
+        <OutputBlock text={dry.output} label={`$ ${dry.command}`} note={CAPTURE_NOTE} />
+        <Fragment slot="caption">What <code>{dry.command}</code> prints. Nothing is written.</Fragment>
+      </Figure>
+      <p><Fragment set:html={html.lists} /> Each line after that is one link. Here <code>{ci.name}</code> brings the {numberWord(ci.installs.length)} skills it needs, so there are {numberWord(perFolder)} links in each of {numberWord(folders)} folders. The second folder is there because the home folder in the capture had a <code>~/.claude</code> folder.</p>
+      <Disclosure id="dry-all">
+        <Fragment slot="summary"><span class="label">Output</span> See what step 1, <code>{dryAll.command}</code>, prints: {dryAll.output.split('\n').length} lines for all {count} skills</Fragment>
+        <OutputBlock text={dryAll.output} label={`$ ${dryAll.command}`} />
+      </Disclosure>
+      <Disclosure id="real-run">
+        <Fragment slot="summary"><span class="label">Output</span> See the real run of <code>{real.command}</code></Fragment>
+        <OutputBlock text={real.output} label={`$ ${real.command}`} />
+      </Disclosure>
+      <Disclosure id="rerun">
+        <Fragment slot="summary"><span class="label">Output</span> See the same command run a second time: every link is already in place</Fragment>
+        <OutputBlock text={again.output} label={`$ ${again.command}`} note="The second run, in the same home folder." />
+      </Disclosure>
+      <h3 id="where">Which folder each agent reads</h3>
+      <p set:html={html.shared} />
+      <table class="tbl tbl-folders" role="table">
+        <caption>Where the installer links, by agent. From the <Ext href={`${sourceUrl('README.md')}#install`}>README, Install</Ext>. Being listed here does not mean an agent was checked: <a href="#compatibility">see Compatibility</a>.</caption>
+        <thead role="rowgroup"><tr role="row">{folderTable.header.map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
+        <tbody role="rowgroup">{folderRows.map((cells) => <tr role="row">{cells.map((cell, i) => i === 0 ? <th role="rowheader" scope="row" set:html={cell} /> : <td role="cell" data-label={folderTable.header[i]} set:html={cell} />)}</tr>)}</tbody>
+      </table>
+    </div>
+  </Section>
+
+  <Section id="stop" label="Control" heading="Set a stopping point">
+    <div class="flow">
+      <p>{capitalize(numberWord(publishers.length))} skills can go all the way to a merge: {publishers.map((skill, i) => <>{i === 0 ? '' : i === publishers.length - 1 ? ' and ' : ', '}<code>{skill.name}</code></>)}. <Md text={fullRun.summary} /></p>
+      <p>To stop earlier, say where in the same prompt:</p>
+      <ul class="plain says">{earlier.map((point) => <li><Code class="say" text={stopPhrase(point)} /> <span class="quiet"><b>{point.label}.</b> <Md text={point.summary} /></span></li>)}</ul>
+      {earlier.filter((point) => point.say.length > 1 && point.note !== undefined).map((point) => <p class="quiet">{point.note}</p>)}
+      <p>Two of them in a whole prompt:</p>
+      <dl class="sheet stop-ex">
+        {[local, leave].map((point) => { const p = split(point.example.prompt); return <div><dt>{point.label}</dt><dd><PromptLine skill={p.skill} text={p.text} id={`stop-${point.id}`} what={`the ${point.label.toLowerCase()} example`} /></dd></div>; })}
+      </dl>
+      <ul class="plain links">
+        <li><a href="/#control">Try each stopping point on the home page</a></li>
+        <li><a href="/trust#publish">When a full run merges, and what your repository still enforces</a></li>
+      </ul>
+    </div>
+  </Section>
+
+  <Section id="compatibility" label="Compatibility" heading={`Checked in ${numberWord(byStatus('verified').length)} agents, partly in ${numberWord(byStatus('partial').length)}.`} lead={`The checks were run on ${listJoin(dates)}, with the agent versions shown.`}>
+    <div class="flow">
+      <p>Checked means three things were done in that agent: {appear.join(' or ')} skills appeared, the read-only skill <code>{listJoin(ran)}</code> ran, and the tool that starts independent reviewers was found. The README records only these three checks for each agent.</p>
+      <table class="tbl tbl-compat" role="table">
+        <caption>End-to-end checks in each agent, from the <Ext href={`${sourceUrl('README.md')}#compatibility`}>README, Compatibility</Ext>. The three groups are this site’s reading of the checks: the README lists results and uses no group names. The Call a skill column is from the README’s table of how to run a skill, not from the checks.</caption>
+        <thead role="rowgroup"><tr role="row">{['Agent', 'Call a skill', 'Skills appear', 'Read-only skill runs', 'Subagent tool'].map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
+        {
+          (['verified', 'partial', 'unchecked'] as const).map((status) => (
             <tbody role="rowgroup">
-              {
-                compatibility.map((row) => (
-                  <tr role="row" data-status={row.status}>
-                    <th scope="row" role="rowheader">{row.agent}</th>
-                    <td role="cell" class="status" data-label={compatibilityColumns[1]}>{statusLabel[row.status]}</td>
-                    <td role="cell" data-label={compatibilityColumns[2]} set:html={row.skillsAppear} />
-                    <td role="cell" data-label={compatibilityColumns[3]} set:html={row.readOnlyRun} />
-                    <td role="cell" data-label={compatibilityColumns[4]} set:html={row.subagentTool} />
-                    <td role="cell" data-label={compatibilityColumns[5]}>{row.checked ?? 'Not yet'}</td>
-                  </tr>
-                ))
-              }
+              <tr role="row" class="tbl-group" id={`compat-${status}`}><th role="rowheader" scope="rowgroup" colspan="5"><span class="tbl-group-name">{statusLabels[status]}</span> <span class="tbl-group-text">{statusMeans[status]}</span></th></tr>
+              {compat.filter((row) => row.status === status).map((row) => (
+                <tr role="row">
+                  <th role="rowheader" scope="row"><b>{row.name}</b>{row.version !== null && <> <span class="quiet">{row.version}</span></>}</th>
+                  <td role="cell" data-label="Call a skill">{row.call === 'name' ? <><span class="quiet">Ask by name:</span> <Prompt skill={prune.name} fixed="name" /></> : <Prompt skill={prune.name} fixed={row.call === 'slash' ? '/' : '$'} />}</td>
+                  <td role="cell" data-label="Skills appear" set:html={row.skillsAppearHtml} />
+                  <td role="cell" data-label="Read-only skill runs" set:html={row.readOnlyRunHtml} />
+                  <td role="cell" data-label="Subagent tool" set:html={row.subagentToolHtml} />
+                </tr>
+              ))}
             </tbody>
-          </table>
-        </TableScroll>
-        <Fragment set:html={compatibilityText.after} />
-      </div>
-    </section>
+          ))
+        }
+      </table>
+      <h3 id="compat-notes">Notes from the checks</h3>
+      <dl class="sheet notes">
+        <div id="permission-prompts"><dt>Permission prompts</dt><dd set:html={html.prompts} /></div>
+        <div><dt>Listed twice</dt><dd set:html={html.twice} /></div>
+      </dl>
+      <p class="quiet">Both notes are in the README’s words. <Ext href={`${sourceUrl('README.md')}#compatibility`}>The other notes from these checks, in the README</Ext></p>
+      <h3 id="check-another">Check another agent</h3>
+      <ol class="steps-list">
+        <li>Restart it and ask it to list its skills.</li>
+        <li set:html={html.missing} />
+        <li>Run <code>{prune.name}</code> in a Git repository and confirm it returns a read-only inventory.</li>
+        <li>Report the result in an <Ext href={issuesUrl}>issue</Ext>.</li>
+      </ol>
+    </div>
+  </Section>
 
-    <section class="sect" aria-labelledby="other-ways">
-      <p class="sect-label label label-14">Other ways</p>
-      <div class="markdown">
-        <h2 id="other-ways">Other ways to install</h2>
-        <h3 id="install-with-the-skills-cli">With the skills CLI</h3>
-        <Fragment set:html={skillsCli} />
-        <h3 id="claude-apps-and-cloud-sessions">Claude apps and cloud sessions</h3>
-        <Fragment set:html={claudeApps} />
-      </div>
-    </section>
+  <Section id="claude-apps-and-cloud-sessions" label="Claude apps" heading="Claude apps and cloud sessions">
+    <Fragment slot="lead"><Fragment set:html={html.claudeLead} /></Fragment>
+    <div class="flow md" set:html={html.claudeApps} />
+  </Section>
 
-    <section class="sect" aria-labelledby="update">
-      <p class="sect-label label label-14">Updating</p>
-      <div class="markdown">
-        <h2 id="update">Updating</h2>
-        <Fragment set:html={update} />
-        <p>
-          Upgrading from an older version, or from a copy you changed? See
-          <a href={`${sourceUrl('README.md')}#updating-an-earlier-installation`}>updating an earlier installation</a> in
-          the README.
-        </p>
-      </div>
-    </section>
+  <Section id="skills-cli" label="Other ways" heading="With the skills CLI">
+    <div class="flow md" set:html={html.skillsCli} />
+  </Section>
 
-    <section class="sect" aria-labelledby="uninstall">
-      <p class="sect-label label label-14">Removing</p>
-      <div class="markdown">
-        <h2 id="uninstall">Removing</h2>
-        <Fragment set:html={uninstall} />
-      </div>
-    </section>
-  </div>
-  {/* The README blocks above have Copy buttons of their own. */}
-  <CopyScript />
+  <Section id="update" label="Updating" heading="Updating" lead="Skills are links into your clone, so they change only when you pull.">
+    <div class="flow">
+      <CommandBlock lines={['git pull --ff-only']} label="Terminal, in your clone" what="the update command" />
+      <div class="md" set:html={html.update} />
+      <p class="quiet">Coming from an earlier installation, or from skills you copied or customized? <Ext href={`${sourceUrl('README.md')}#updating-an-earlier-installation`}>The README covers those cases</Ext></p>
+    </div>
+  </Section>
+
+  <Section id="uninstall" label="Removing" heading="Removing" lead="Delete the links. There is nothing else to stop or unregister.">
+    <div class="flow md" set:html={html.uninstall} />
+  </Section>
 </Base>

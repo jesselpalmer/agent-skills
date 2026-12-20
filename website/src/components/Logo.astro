@@ -1,0 +1,13 @@
+---
+/** The logo in both brand versions, inlined; site.css shows the one for the reader's theme. */
+import { logoSvgs } from '../lib/brand.ts';
+
+interface Props {
+  height?: number;
+  class?: string;
+}
+
+const { height = 32, class: className = 'logo' } = Astro.props;
+---
+
+<Fragment set:html={logoSvgs(height, className)} />
