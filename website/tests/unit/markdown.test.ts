@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { renderInline, renderMarkdown, resolveRepoLink } from '../../src/lib/markdown.ts';
+import { commit } from '../../src/site.ts';
+
+/** Links to repository files are pinned to the commit the site was built from. */
+const at = (kind: 'blob' | 'tree', file: string) => `https://github.com/jesselpalmer/codepail/${kind}/${commit()}/${file}`;
 
 const names = new Set(['deliver', 'panel', 'prune', 'reconcile']);
 
@@ -7,27 +11,26 @@ describe('links in repository files', () => {
   test('a link to another skill goes to its page on this site', () => {
     expect(resolveRepoLink('../panel/SKILL.md', 'skills/deliver/SKILL.md', names)).toBe('/skills/panel');
     expect(resolveRepoLink('../reconcile/SKILL.md#apply', 'skills/backlog/SKILL.md', names)).toBe(
-      '/skills/reconcile#apply',
+      '/skills/reconcile#md-apply',
     );
   });
 
   test('a link to any other repository file goes to GitHub', () => {
     expect(resolveRepoLink('scripts/delete_local.py', 'skills/prune/SKILL.md', names)).toBe(
-      'https://github.com/jesselpalmer/codepail/blob/main/skills/prune/scripts/delete_local.py',
+      at('blob', 'skills/prune/scripts/delete_local.py'),
     );
-    expect(resolveRepoLink('tests/', 'README.md', names)).toBe('https://github.com/jesselpalmer/codepail/tree/main/tests/');
+    expect(resolveRepoLink('tests/', 'README.md', names)).toBe(at('tree', 'tests/'));
   });
 
-  test("a skill's own anchors stay on its page, other files' anchors go to GitHub", () => {
-    expect(resolveRepoLink('#merge', 'skills/deliver/SKILL.md', names)).toBe('#merge');
-    expect(resolveRepoLink('#compatibility', 'README.md', names)).toBe(
-      'https://github.com/jesselpalmer/codepail/blob/main/README.md#compatibility',
-    );
+  test("a skill's own anchors go to its page, other files' anchors go to GitHub", () => {
+    // The skill page prefixes the file's heading ids, so they can't clash with its own sections.
+    expect(resolveRepoLink('#merge', 'skills/deliver/SKILL.md', names)).toBe('/skills/deliver#md-merge');
+    expect(resolveRepoLink('#compatibility', 'README.md', names)).toBe(at('blob', 'README.md#compatibility'));
   });
 
   test('README anchors with a home on this site go there', () => {
-    expect(resolveRepoLink('#compatibility', 'README.md', names, { compatibility: '/install#compatibility' })).toBe(
-      '/install#compatibility',
+    expect(resolveRepoLink('#compatibility', 'README.md', names, { compatibility: '/start#compatibility' })).toBe(
+      '/start#compatibility',
     );
   });
 
@@ -40,9 +43,7 @@ describe('links in repository files', () => {
   });
 
   test('a link that starts with / resolves from the repository root, as on GitHub', () => {
-    expect(resolveRepoLink('/README.md#install', 'skills/prune/SKILL.md', names)).toBe(
-      'https://github.com/jesselpalmer/codepail/blob/main/README.md#install',
-    );
+    expect(resolveRepoLink('/README.md#install', 'skills/prune/SKILL.md', names)).toBe(at('blob', 'README.md#install'));
     expect(resolveRepoLink('/skills/panel/SKILL.md', 'README.md', names)).toBe('/skills/panel');
   });
 
@@ -72,6 +73,20 @@ describe('rendering', () => {
     expect(copyable.html).toMatch(/<button[^>]*hidden/);
     // The copy script selects exactly this element when the clipboard is unavailable.
     expect(copyable.html).toMatch(/<code[^>]*data-copy-text/);
+  });
+
+  test('each line of a shell block is its own span, for the "$" prompt CSS draws', async () => {
+    const markdown = '```sh\ncd codepail\npython3 install.py\n```';
+    const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
+    expect(html).toContain('data-kind="shell"');
+    expect(html).toContain('<span class="line">cd codepail</span>\n<span class="line">python3 install.py</span>');
+    expect(html).toContain('data-copy="cd codepail\npython3 install.py"');
+  });
+
+  test('code blocks take keyboard focus, since long lines scroll', async () => {
+    const { html } = await renderMarkdown('```text\nsome output\n```', 'README.md', names);
+    expect(html).toMatch(/<pre[^>]*tabindex="0"/);
+    expect(html).not.toContain('style=');
   });
 
   test('raw HTML passes through for project files and shows as text for recordings', async () => {

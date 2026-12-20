@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse } from 'yaml';
+import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
 import { exists, readText } from './files.ts';
 
@@ -68,34 +68,45 @@ function unique<T>(items: readonly T[], key: (item: T) => string): boolean {
   return new Set(items.map(key)).size === items.length;
 }
 
+/** Words to add to a request, checked in their source ignoring case and hyphens. */
+const phrase = z.strictObject({ phrase: z.string().min(1), source: z.string().min(1) });
+
 const catalog = z.strictObject({
   jobs: z
-    .array(z.strictObject({ id: z.string(), label: z.string(), question: z.string() }))
+    .array(z.strictObject({ id: z.string(), short: z.string().min(1), label: z.string(), question: z.string() }))
     .min(1)
     .refine((jobs) => unique(jobs, (job) => job.id), 'job ids must be unique'),
   reach: z
     .array(z.strictObject({ id: z.enum(reachIds), label: z.string(), text: z.string() }))
     .length(reachIds.length)
     .refine((levels) => unique(levels, (level) => level.id), 'each reach level must appear once'),
+  /** What a full run of a skill that can push and merge goes through, in order. */
+  stages: z.array(z.string().min(1)).min(2),
   stoppingPoints: z
     .array(
       z.strictObject({
         /** The anchor on /trust, such as /trust#local-only. */
         id: z.string().regex(/^[a-z-]+$/),
-        /** What to add to a request, checked in sayIn (or the evidence's source), ignoring case. */
-        say: z.string().optional(),
-        sayIn: z.string().optional(),
-        /** Other wordings, checked in the evidence's source, ignoring case. */
-        alsoSaidAs: z.array(z.string()).optional(),
-        summary: z.string(),
-        evidence,
+        label: z.string().min(1),
+        /** How many of `stages` a run that stops here goes through. */
+        stages: z.number().int().positive(),
+        say: z.array(phrase),
+        /** Other wordings with the same effect. */
+        alsoSaidAs: z.array(phrase).optional(),
+        summary: z.string().min(1),
+        evidence: z.array(evidence).min(1),
+        example: z.strictObject({ prompt: z.string().min(1), source: z.string().min(1) }),
       }),
     )
+    .min(2)
     .refine((points) => unique(points, (point) => point.id), 'stopping point ids must be unique'),
+  greenCi: phrase.extend({ summary: z.string().min(1), evidence: z.array(evidence).min(1) }),
   skills: z.record(z.string(), skill),
 });
 
 export type Evidence = z.infer<typeof evidence>;
+export type Phrase = z.infer<typeof phrase>;
+export type StoppingPoint = z.infer<typeof catalog>['stoppingPoints'][number];
 export type ReachId = (typeof reachIds)[number];
 export type RelationKind = (typeof relationKinds)[number];
 export type CatalogSkill = z.infer<typeof skill>;
@@ -105,7 +116,7 @@ export const CATALOG_FILE = path.join('src', 'data', 'skills.yaml');
 
 export function loadCatalog(websiteRoot = process.cwd()): Catalog {
   const file = path.join(websiteRoot, CATALOG_FILE);
-  const result = catalog.safeParse(parse(readFileSync(file, 'utf8')));
+  const result = catalog.safeParse(parseDataYaml(readFileSync(file, 'utf8'), `website/${CATALOG_FILE}`));
   if (!result.success) {
     const issues = result.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`).join('\n');
     throw new Error(`website/${CATALOG_FILE} does not match its schema:\n${issues}`);
@@ -116,6 +127,11 @@ export function loadCatalog(websiteRoot = process.cwd()): Catalog {
 /** Collapse whitespace so a quote can wrap differently from its source line. */
 export function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/** For phrases a reader types: ignore case, and treat hyphens as spaces, so "review only" matches "A review-only request". */
+function loose(text: string): string {
+  return normalize(text.toLowerCase().replace(/-/g, ' '));
 }
 
 /**
@@ -129,16 +145,32 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     if (!cache.has(file)) cache.set(file, exists(root, file) ? normalize(readText(root, file)) : null);
     return cache.get(file) ?? null;
   };
-  const check = (where: string, quote: string, file: string, ignoreCase = false) => {
+  const check = (where: string, quote: string, file: string, ignoreCase = false, hyphens = false) => {
     const text = source(file);
     if (text === null) {
       problems.push(`${where}: cites ${file}, which does not exist.`);
       return;
     }
-    const haystack = ignoreCase ? text.toLowerCase() : text;
-    const needle = ignoreCase ? normalize(quote).toLowerCase() : normalize(quote);
-    if (!haystack.includes(needle)) {
+    const prepare = (value: string) => (hyphens ? loose(value) : ignoreCase ? normalize(value).toLowerCase() : normalize(value));
+    if (!prepare(text).includes(prepare(quote))) {
       problems.push(`${where}: "${quote.slice(0, 100)}" no longer appears in ${file}.`);
+    }
+  };
+  const checkPhrase = (where: string, { phrase, source: file }: Phrase) => check(where, phrase, file, true, true);
+  // An example prompt must be a whole code span or a whole line of its file, with or without the
+  // agent's prefix, so a prompt cut short (as a YAML comment cuts "Fix issue #42") fails.
+  const checkPrompt = (where: string, prompt: string, file: string) => {
+    if (!exists(root, file)) {
+      problems.push(`${where}: cites ${file}, which does not exist.`);
+      return;
+    }
+    const raw = readText(root, file);
+    const whole = new Set([
+      ...[...raw.matchAll(/`([^`\n]+)`/g)].map((m) => normalize(m[1] ?? '')),
+      ...raw.split('\n').map((line) => normalize(line)),
+    ]);
+    if (!['', '/', '$'].some((prefix) => whole.has(normalize(`${prefix}${prompt}`)))) {
+      problems.push(`${where}: "${prompt.slice(0, 100)}" is not a whole code span or line in ${file}.`);
     }
   };
 
@@ -153,10 +185,24 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   const jobs = new Set(data.jobs.map((job) => job.id));
   data.stoppingPoints.forEach((point, i) => {
     const at = `stoppingPoints[${i}]`;
-    check(`${at}.evidence`, point.evidence.quote, point.evidence.source);
-    if (point.say !== undefined) check(`${at}.say`, point.say, point.sayIn ?? point.evidence.source, true);
-    point.alsoSaidAs?.forEach((phrase, j) => check(`${at}.alsoSaidAs[${j}]`, phrase, point.evidence.source, true));
+    point.evidence.forEach((e, j) => check(`${at}.evidence[${j}]`, e.quote, e.source));
+    point.say.forEach((p, j) => checkPhrase(`${at}.say[${j}]`, p));
+    point.alsoSaidAs?.forEach((p, j) => checkPhrase(`${at}.alsoSaidAs[${j}]`, p));
+    checkPrompt(`${at}.example`, point.example.prompt, point.example.source);
+    const previous = data.stoppingPoints[i - 1];
+    if (previous !== undefined && point.stages <= previous.stages) {
+      problems.push(`${at}.stages: each stopping point must go further than the one before it.`);
+    }
   });
+  const last = data.stoppingPoints.at(-1);
+  if (last !== undefined && last.stages !== data.stages.length) {
+    problems.push(`stoppingPoints: the last one should go through all ${data.stages.length} stages, not ${last.stages}.`);
+  }
+  if (last !== undefined && last.say.length > 0) {
+    problems.push('stoppingPoints: the last one is the full run, which needs no words, so its say list should be empty.');
+  }
+  checkPhrase('greenCi', data.greenCi);
+  data.greenCi.evidence.forEach((e, j) => check(`greenCi.evidence[${j}]`, e.quote, e.source));
   for (const [name, entry] of Object.entries(data.skills)) {
     const at = `skills.${name}`;
     if (!jobs.has(entry.job)) problems.push(`${at}.job: "${entry.job}" is not one of the jobs.`);
@@ -169,7 +215,7 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
       if (m.sayIsVerbatim !== false) check(`${at}.modifiers[${i}].say`, m.say, m.sayIn ?? m.evidence.source, true);
     });
     entry.needsEvidence.forEach((e, i) => check(`${at}.needsEvidence[${i}]`, e.quote, e.source));
-    entry.examples.forEach((e, i) => check(`${at}.examples[${i}]`, e.prompt, e.source));
+    entry.examples.forEach((e, i) => checkPrompt(`${at}.examples[${i}]`, e.prompt, e.source));
     entry.outputEvidence.forEach((e, i) => check(`${at}.outputEvidence[${i}]`, e.quote, e.source));
     const instructions = `skills/${name}/SKILL.md`;
     entry.outputSections?.forEach((heading, i) => check(`${at}.outputSections[${i}]`, heading, instructions));

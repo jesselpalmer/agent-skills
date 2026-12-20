@@ -1,0 +1,67 @@
+/*
+ * Design tokens for the "Parts Manual" design (see the design spec in the project files). Brand
+ * colours come from brand/tokens.css, which Base.astro loads first: oxide, signal, enamel, paper,
+ * iron and gray-1 to gray-4. Components use the names below, never raw hex, so a change to the
+ * brand is an edit in brand/.
+ *
+ * gray-3 is the smallest text colour allowed (5.1:1 on paper, 4.8:1 on enamel); gray-2 and gray-1
+ * never carry text. Signal is for small solid shapes on light surfaces only.
+ */
+:root {
+  /* What components use */
+  --bg: var(--paper);
+  --surface: var(--enamel);
+  --ink: var(--iron);
+  --ink-2: var(--gray-4);
+  --ink-3: var(--gray-3);
+  --rule: var(--gray-1);
+  --rule-strong: var(--iron);
+  --accent: var(--oxide);
+  --mark: var(--signal);
+  --focus: var(--iron);
+
+  /* Type. Each face falls back to a local font adjusted to take the same space (fonts.css). */
+  --font-display: 'Besley', 'Besley Fallback', Georgia, serif;
+  --font-text: 'Archivo Variable', 'Archivo Fallback', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono Fallback', ui-monospace, Menlo, Consolas, monospace;
+
+  /* Seven sizes only. Nothing renders under 12px. */
+  --size-12: 0.75rem;
+  --size-14: 0.875rem;
+  --size-16: 1rem;
+  --size-18: 1.125rem;
+  --size-24: 1.5rem;
+  --size-36: 2.25rem;
+  --size-h1: clamp(2.75rem, 5.2vw, 4.5rem);
+  --body: var(--size-18);
+
+  /* Layout */
+  --page: 75rem;
+  --gutter: 2rem;
+  --margin-column: 10.5rem;
+  --header: 3.5rem;
+  --space-section: 4rem;
+  --line: 1.55;
+}
+
+@media (max-width: 639.98px) {
+  :root {
+    --gutter: 1.25rem;
+    --body: 1.0625rem;
+    --space-section: 3rem;
+  }
+}
+
+/* On the oxide band everything is enamel, and so is the focus ring. */
+.on-oxide {
+  --bg: var(--oxide);
+  --surface: var(--oxide);
+  --ink: var(--enamel);
+  --ink-2: var(--enamel);
+  --ink-3: var(--enamel);
+  --rule: var(--enamel);
+  --rule-strong: var(--enamel);
+  --accent: var(--enamel);
+  --mark: var(--enamel);
+  --focus: var(--enamel);
+}

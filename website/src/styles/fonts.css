@@ -1,0 +1,38 @@
+/*
+ * Self-hosted fonts, all SIL Open Font License 1.1, from Fontsource (Base.astro imports their CSS:
+ * Besley 700, Archivo with its width axis, JetBrains Mono). Each face's @font-face covers the latin
+ * subset plus others under unicode-range, so a page downloads only the subsets its text uses.
+ *
+ * The fallbacks below make a local font take the same space as each web font, so text doesn't move
+ * when the web font arrives. The numbers were measured with fontTools: size-adjust matches the
+ * average advance over a sample of the home page's English text; the overrides are the web font's
+ * typographic ascender, descender and line gap, divided by size-adjust. Metric-compatible fonts
+ * (Liberation on Linux) stand in for Times New Roman, Arial and Courier New.
+ */
+@font-face {
+  font-family: 'Besley Fallback';
+  font-weight: 700;
+  src: local('Times New Roman Bold'), local('TimesNewRomanPS-BoldMT'), local('Liberation Serif Bold'), local('LiberationSerif-Bold');
+  size-adjust: 126.6%;
+  ascent-override: 98.74%;
+  descent-override: 33.57%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Archivo Fallback';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+  size-adjust: 97.81%;
+  ascent-override: 89.76%;
+  descent-override: 21.47%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src: local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('LiberationMono');
+  size-adjust: 99.98%;
+  ascent-override: 102.02%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}

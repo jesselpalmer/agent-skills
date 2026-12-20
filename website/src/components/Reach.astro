@@ -1,0 +1,17 @@
+---
+/** A reach level: the glyph and its words, which are what a reader and a screen reader go by. */
+import ReachGlyph from './ReachGlyph.astro';
+import type { ReachId } from '../lib/repo/index.ts';
+import { getRepository } from '../lib/repo/index.ts';
+
+interface Props {
+  level: ReachId;
+  class?: string;
+}
+
+const { level, class: className } = Astro.props;
+const label = getRepository().reach.find((r) => r.id === level)?.label;
+if (label === undefined) throw new Error(`No reach level named ${level} in skills.yaml.`);
+---
+
+<span class:list={['reach', className]}><ReachGlyph level={level} /><span>{label}</span></span>

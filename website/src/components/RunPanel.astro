@@ -1,0 +1,57 @@
+---
+/**
+ * A recorded run on the home page: the result card, and beside it the prompt and the steps that
+ * led there, each opening to its command and output. Result first in source order, so phones and
+ * screen readers get the outcome before the steps.
+ */
+import RunResult from './RunResult.astro';
+import StepDetail from './StepDetail.astro';
+import type { Demo, Recording } from '../lib/demos.ts';
+import { repoUrl } from '../site.ts';
+
+interface Props {
+  demo: Demo;
+  recording: Recording;
+}
+
+const { demo, recording } = Astro.props;
+---
+
+<section class="run" id={`run-${demo.id}`} aria-labelledby={`run-${demo.id}-title`}>
+  <h3 class="run-title" id={`run-${demo.id}-title`}>
+    {demo.question} <span class="muted">A <code>{demo.skill}</code> run.</span>
+  </h3>
+  <div class="run-grid">
+    <RunResult demo={demo} heading="h4" />
+    <div class="run-steps">
+      <p class="label">You type</p>
+      <p class="run-prompt">{demo.prompt}</p>
+      <p class="label run-steps-label">What it did, {demo.picked.length} of {demo.steps.length} steps</p>
+      <ol class="steps">
+        {
+          demo.picked.map((picked) => (
+            <li>
+              <details>
+                <summary>
+                  <span class="step-n">{picked.step.n}</span>
+                  <span class="step-name">{picked.name}</span>
+                  <span class="step-found">{picked.found}</span>
+                </summary>
+                <div class="step-body">
+                  <StepDetail step={picked.step} />
+                </div>
+              </details>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="run-links">
+        <a href={`/runs/${demo.id}`}>Full log, {demo.steps.length} steps</a>
+      </p>
+      <p class="run-recorded">
+        Recorded {recording.date} with {recording.model} on {recording.platform}, on {demo.where}, at commit
+        <a href={`${repoUrl}/commit/${recording.commit}`}><code>{recording.commit.slice(0, 7)}</code></a>.
+      </p>
+    </div>
+  </div>
+</section>

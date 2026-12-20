@@ -1,0 +1,35 @@
+---
+/**
+ * Recorded output: what a command printed or the start of a file, labelled with where it came from
+ * and how it was cut. Long lines scroll inside the block, which is focusable so keyboard users can
+ * scroll it.
+ */
+interface Props {
+  /** What the block holds, as a wide-caps label, such as "Command" or "Output". */
+  label?: string | undefined;
+  /** The command or file it came from, shown as code. Give a label, a source or both. */
+  source?: string | undefined;
+  /** Short facts beside the label, such as "lines 1 to 10 of 53". */
+  meta?: string | undefined;
+  text: string;
+  /** "Output is complete and unedited", or how it was cut. */
+  note?: string | undefined;
+}
+
+const { label, source, meta, text, note } = Astro.props;
+if (label === undefined && source === undefined) throw new Error('An output block needs a label or a source.');
+const name = [label, source].filter(Boolean).join(' ');
+---
+
+<div class="output">
+  <div class="output-head">
+    <span class="output-title">
+      {label && <span class="label">{label}</span>}
+      {source && <code class="output-source">{source}</code>}
+    </span>
+    {meta && <span class="small muted">{meta}</span>}
+    <slot name="head" />
+  </div>
+  <pre tabindex="0" aria-label={source ? `Output of ${source}` : name}><code>{text}</code></pre>
+  {note && <p class="output-note">{note}</p>}
+</div>

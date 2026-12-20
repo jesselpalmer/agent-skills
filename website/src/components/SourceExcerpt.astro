@@ -1,0 +1,25 @@
+---
+/** The opening lines of a repository file, numbered as on GitHub, with a link to them there. */
+import { readText } from '../lib/repo/files.ts';
+import { getRepository, countLines } from '../lib/repo/index.ts';
+import { linesUrl } from '../site.ts';
+
+interface Props {
+  path: string;
+  lines: number;
+}
+
+const { path, lines: count } = Astro.props;
+const text = readText(getRepository().root, path);
+const total = countLines(text);
+const shown = text.split('\n').slice(0, Math.min(count, total));
+---
+
+<div class="output excerpt">
+  <div class="output-head">
+    <code class="output-source">{path}</code>
+    <span class="small muted">lines 1 to {shown.length} of {total}</span>
+  </div>
+  <pre tabindex="0" aria-label={`The first ${shown.length} lines of ${path}`}><code>{shown.map((line, i) => <span class="excerpt-line"><span class="excerpt-n" aria-hidden="true">{i + 1}</span><span class="excerpt-text">{line === '' ? ' ' : line}</span></span>)}</code></pre>
+  <p class="output-note"><a href={linesUrl(path, 1, shown.length)}>Open these lines on GitHub</a></p>
+</div>

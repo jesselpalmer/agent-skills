@@ -1,9 +1,13 @@
 # The recorded skill runs the site shows. The runs themselves are in src/data/demos/<folder>/,
 # copied unchanged from the recording (see src/data/demos/README.md for how they were made).
 #
-# Every prompt and caveat quote here is checked against src/data/demos/README.md on each build,
-# and every highlighted step must exist. Highlights are the steps the home page plays; each run's
-# own page shows every step.
+# Everything here is checked against the recording on each build:
+# - prompts and caveat quotes against src/data/demos/README.md, word for word;
+# - each result line against the run's report.md. A line that is not the report's own words (after
+#   Markdown is removed) must at least carry only numbers that the report contains;
+# - each step's `found` line against that step in steps.json, the same way: every number in it must
+#   appear in the step's recorded summary, command or output.
+# The home page shows the result card and the listed steps; each run's own page shows every step.
 recording:
   model: Claude Fable 5.2
   date: 2026-12-20
@@ -13,10 +17,55 @@ demos:
   - id: ci
     folder: ci
     skill: ci
+    question: Why did CI fail on this PR?
     title: Diagnose a failed CI run
     prompt: '/ci Diagnose the failures on PR #21.'
-    reportSections: [Cause]
-    highlights: [1, 4, 8, 9, 10, 12, 20, 22, 25, 35, 40, 43]
+    where: 'PR #21, which added Codepail''s CI workflow'
+    touched: Read-only. 44 steps, no reruns, no edits, nothing written to GitHub.
+    result:
+      headline: 'Nothing is failing on PR #21 now.'
+      summary: "The only failure in the PR's history is the test (macos-latest, 3.9) job in the first CI run, on an earlier commit. The next commit fixed it."
+      facts:
+        - label: Cause
+          text: "A test assumption that does not hold on Apple's Python."
+        - label: Confidence
+          text: high
+        - label: Cause type
+          text: Product, in the tests.
+        - label: Ruled out
+          items:
+            - Flake. The same extra folder turned up in both tests, each with its own temporary home, and never again once bytecode writing was off.
+            - Infrastructure. The runner completed the job normally.
+            - Cost. Neither the annotations nor the log mention billing or a spending limit.
+        - label: Not verified
+          items:
+            - What was in Library. unittest cut the diff short, so the log never lists the 74 entries, and the run has no artifacts.
+            - Whether main at a28549f fails the same way. No CI ran on it.
+            - "The other seven apps' settings."
+        - label: Next step
+          text: 'None. The fix is in the PR head and on main, and both are green. Rerunning CI #1 would only test the old commit again.'
+    steps:
+      - n: 4
+        name: Read the PR
+        found: 'PR #21 merged at 08:17 UTC with 7 commits.'
+      - n: 8
+        name: List every workflow run
+        found: 'Only CI #1 failed, on an earlier commit. The later PR runs and all three runs on main passed.'
+      - n: 9
+        name: Find the job that failed
+        found: 'Of 5 jobs, only test (macos-latest, 3.9) failed.'
+      - n: 12
+        name: "Read the failed job's log"
+        found: 8 failures across two installer tests, then FAILED (failures=8, skipped=1).
+      - n: 20
+        name: Read the next commit
+        found: It changes only tests/test_install.py, to set PYTHONDONTWRITEBYTECODE=1 for installer runs.
+      - n: 22
+        name: Compare the same commit across the matrix
+        found: "Only the job on Xcode's Python 3.9.6 failed. The same interpreter passed on the later commits."
+      - n: 34
+        name: Confirm main carries the fix
+        found: main at 73644a0 has the same workflow and the same test fix as the PR head.
     caveats:
       - text: The agent logged each command and what it established, not the raw output. The output shown under some steps was produced afterwards by replaying the same commands over the responses and logs the run saved.
         quote: The agent logged each command and what it established, not raw output.
@@ -27,10 +76,45 @@ demos:
   - id: coverage
     folder: coverage-installer
     skill: coverage
+    question: What do the tests miss?
     title: Find test gaps that matter
     prompt: '/coverage Audit only. What could break in install.py without failing a test?'
-    reportSections: []
-    highlights: [1, 17, 18, 26, 33, 42, 47, 52, 53, 65]
+    where: "Codepail's installer, install.py, and its tests"
+    touched: Audit only. Every check ran in a disposable copy, and nothing in the checkout was edited.
+    result:
+      headline: The tests run every line of install.py. Nine regressions still pass all 82 tests.
+      summary: 229 of 229 statements and 100 of 100 branches are covered. Of 646 one-line changes, 577 fail a test and 69 pass the whole suite.
+      facts:
+        - label: Top gaps
+          items:
+            - The installer stops working when it is run through a symlinked path (install.py:21).
+            - --agent all skips Claude Code and still reports success (install.py:387).
+            - An existing read-only skills folder is no longer refused before links are made (install.py:319).
+        - label: More
+          text: Six smaller gaps follow in the full report, each with the assertion that would catch it.
+        - label: Not verified
+          items:
+            - macOS and case-insensitive disks. The two letter-case tests were skipped in every run.
+            - Python 3.9 and 3.15. CI uses these versions.
+    steps:
+      - n: 18
+        name: Run the suite in a disposable copy
+        found: 'Baseline: 82 tests pass, 6 skipped.'
+      - n: 26
+        name: Measure line and branch coverage
+        found: 'install.py: 229 statements and 100 branches, 0 missed. Line coverage has nothing more to say.'
+      - n: 33
+        name: Change the code and see whether a test notices
+        found: 637 one-line variants of install.py generated.
+      - n: 36
+        name: Run the tests against every variant
+        found: 646 variants, in 696 seconds.
+      - n: 42
+        name: Count the variants no test noticed
+        found: 577 fail a test. 69 pass.
+      - n: 47
+        name: Run three survivors next to the original
+        found: With --agent all, one variant skips ~/.claude/skills and still exits 0. The original links both.
     caveats:
       - text: The agent wrote the first 66 entries of its log from its session record after they ran, and they could not be compared with a recording. Later entries re-check the numbers against saved files.
         quote: The agent says entries 1 to 66 of its log were written from its session record after they ran, and could not be compared with a recording afterwards.
@@ -39,10 +123,54 @@ demos:
   - id: panel
     folder: panel
     skill: panel
+    question: Can I trust this installer?
     title: Get an independent review
     prompt: "/panel Review install.py. Can it replace or remove anything it didn't create?"
-    reportSections: ["Can it replace or remove anything it didn't create?"]
-    highlights: [1, 2, 3, 4, 5, 6, 7, 10, 14]
+    where: "Codepail's installer, install.py"
+    touched: Read-only. Three fresh reviewers, each in its own sandbox. Nothing in the checkout changed.
+    result:
+      headline: 'Verdict: FINDINGS.'
+      summary: No reviewer found a way to make the installer replace, remove or change anything it did not create. Six low-severity issues remain.
+      facts:
+        - label: The answer
+          items:
+            - The only calls in the file that change the disk are mkdir (install.py:337) and an exclusive symlink_to (install.py:339). There is no delete, rename, chmod or file write.
+            - Across 15,450 randomised home folders and 7,000 simultaneous runs, no existing entry was removed or modified, and every "Nothing changed." was true.
+        - label: Reviewers
+          items:
+            - 'General: FINDINGS (5 low)'
+            - 'Permission boundary: FINDINGS (1 low)'
+            - 'Failures and races: FINDINGS (1 low)'
+        - label: Top finding
+          text: A linked skills folder is written through without saying where it leads. Raised by all three reviewers.
+        - label: Not verified
+          items:
+            - macOS and case-insensitive disks. The two tests for them skip on Linux, where every review ran.
+            - Python 3.9 and 3.15, the versions in the CI matrix. Reviews used 3.11 to 3.13.
+        - label: Next step
+          text: A clean verdict would need the six findings resolved and a pass on macOS. I changed nothing, and this verdict grants no permission to act.
+    steps:
+      - n: 2
+        name: Pin the exact version under review
+        found: install.py, the README and the tests, all at commit 73644a0.
+      - n: 4
+        name: Start three fresh reviewers in parallel
+        found: None of them sees this conversation, a hypothesis, or another review.
+      - n: 5
+        name: 'Reviewer: general'
+        found: 82 tests pass on Python 3.11 to 3.13. Five low-severity findings.
+      - n: 6
+        name: 'Reviewer: permission boundary'
+        found: 10,300 layouts of folders and links fuzzed. One low-severity finding.
+      - n: 7
+        name: 'Reviewer: failures and races'
+        found: 7,000 simultaneous installs. One low-severity finding.
+      - n: 10
+        name: Check the finding all three raised
+        found: Confirmed. A skills folder that is a link is written through, and the run prints only ~/.claude/skills.
+      - n: 14
+        name: Reconcile
+        found: 'Findings merged, suggestions separated, gaps recorded. Verdict: FINDINGS.'
     caveats:
       - text: The lead in this run was an agent session that was already running, following `skills/panel/SKILL.md`, rather than a fresh agent. The three reviewers were fresh subagents.
         quote: The lead was the design thread's own session, following `skills/panel/SKILL.md`.

@@ -1,0 +1,46 @@
+---
+/** A recorded run's result card: the outcome first, then the facts the run established. */
+import Md from './Md.astro';
+import type { Demo } from '../lib/demos.ts';
+
+interface Props {
+  demo: Demo;
+  /** The headline's level: h4 under a run's heading on the home page, h3 under a skill page's
+   * "Example result", h2 on the run's own page. */
+  heading: 'h2' | 'h3' | 'h4';
+  /** An id for the headline, for a section that it names. */
+  headingId?: string | undefined;
+}
+
+const { demo, heading: Headline, headingId } = Astro.props;
+const file = 'website/src/data/demos.yaml';
+---
+
+<div class="run-result">
+  <p class="label">Result</p>
+  <Headline class="run-headline" id={headingId}>{demo.result.headline}</Headline>
+  <p class="summary">{demo.result.summary}</p>
+  <dl class="sheet">
+    {
+      demo.result.facts.map((fact) => (
+        <>
+          <dt class="label">{fact.label}</dt>
+          <dd>
+            {'text' in fact ? (
+              <Md text={fact.text} file={file} />
+            ) : (
+              <ul>
+                {fact.items.map((item) => (
+                  <li>
+                    <Md text={item} file={file} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </dd>
+        </>
+      ))
+    }
+  </dl>
+  <p class="run-touched"><strong>What it touched.</strong> {demo.touched}</p>
+</div>

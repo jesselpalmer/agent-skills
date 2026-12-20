@@ -139,7 +139,7 @@ test('the main navigation reaches every section and marks where you are', async 
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const [name, path] of [
     ['Skills', '/skills'],
-    ['Install', '/install'],
+    ['Get started', '/start'],
     ['Trust', '/trust'],
     ['About', '/about'],
   ] as const) {
@@ -147,8 +147,54 @@ test('the main navigation reaches every section and marks where you are', async 
     await expect(page).toHaveURL(path);
     await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
   }
-  await page.goto('/skills/ci');
-  await expect(nav.getByRole('link', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'true');
+  // Runs live on the home page; a run's own page marks Runs as the section you are in.
+  await nav.getByRole('link', { name: 'Runs', exact: true }).click();
+  await expect(page).toHaveURL('/#runs');
+  await expect(page.locator('#runs')).toBeInViewport();
+  for (const [path, item] of [
+    ['/skills/ci', 'Skills'],
+    ['/runs/ci', 'Runs'],
+  ] as const) {
+    await page.goto(path);
+    await expect(nav.getByRole('link', { name: item, exact: true })).toHaveAttribute('aria-current', 'true');
+  }
+});
+
+test.describe('the menu on narrow screens', () => {
+  test.use({ viewport: { width: 600, height: 800 } });
+
+  test('opens from the Menu button, closes on Escape and on a link to this page', async ({ page }) => {
+    await page.goto('/');
+    const menu = page.locator('#site-menu');
+    await expect(menu).toBeHidden();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(menu.getByRole('link', { name: 'Get started' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await menu.getByRole('link', { name: 'Runs' }).click();
+    await expect(page).toHaveURL('/#runs');
+    await expect(menu).toBeHidden();
+  });
+
+  test('works without JavaScript', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 600, height: 800 } });
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.locator('#site-menu').getByRole('link', { name: 'Trust' }).click();
+    await expect(page).toHaveURL('/trust');
+    await context.close();
+  });
+
+  test('holds GitHub too on the narrowest screens', async ({ page }) => {
+    await page.setViewportSize({ width: 340, height: 700 });
+    await page.goto('/');
+    const menu = page.locator('#site-menu');
+    await expect(page.locator('.nav-github')).toBeHidden();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(menu.getByRole('link', { name: 'GitHub' })).toBeVisible();
+  });
 });
 
 test('the catalog links to every skill page', async ({ page }) => {
@@ -156,7 +202,8 @@ test('the catalog links to every skill page', async ({ page }) => {
   const links = page.locator('main a[href^="/skills/"]');
   const hrefs = new Set(await links.evaluateAll((elements) => elements.map((a) => a.getAttribute('href'))));
   expect([...hrefs].sort()).toEqual(pages.filter((p) => p.startsWith('/skills/')).sort());
-  await page.getByRole('link', { name: 'ci', exact: true }).click();
+  await page.locator('#part-ci summary').click();
+  await page.locator('#part-ci').getByRole('link', { name: 'Full page for ci' }).click();
   await expect(page).toHaveURL('/skills/ci');
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Skills' }).click();
   await expect(page).toHaveURL('/skills');
@@ -173,7 +220,7 @@ test.describe('copy buttons', () => {
     const expected = await button.getAttribute('data-copy');
     await button.click();
     await expect(button).toHaveText('Copied');
-    await expect(page.getByRole('status')).toHaveText('Copied to the clipboard.');
+    await expect(page.locator('#copy-status')).toHaveText('Copied to the clipboard.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
     await expect(button).toHaveText('Copy', { timeout: 5000 });
   });
@@ -184,14 +231,14 @@ test.describe('copy buttons', () => {
     'is missing, as on http': () => Object.defineProperty(navigator, 'clipboard', { value: undefined }),
   };
   for (const [situation, setUp] of Object.entries(clipboards)) {
-    for (const path of ['/', '/skills/ci', '/install']) {
+    for (const path of ['/', '/skills/ci', '/start']) {
       test(`on ${path}, selects exactly the command when the clipboard ${situation}`, async ({ page }) => {
         await page.addInitScript(setUp);
         await page.goto(path);
         const button = page.locator('[data-command]').first().getByRole('button');
         await button.click();
         await expect(button).toHaveText(/^Press (Ctrl|Command)\+C$/);
-        await expect(page.getByRole('status')).toHaveText(/^Copy failed\. The command is selected; press (Ctrl|Command)\+C to copy it\.$/);
+        await expect(page.locator('#copy-status')).toHaveText(/^Copy failed\. The command is selected; press (Ctrl|Command)\+C to copy it\.$/);
         const selected = await page.evaluate(() => window.getSelection()?.toString());
         expect(selected).toBe(await button.getAttribute('data-copy'));
         expect(selected).not.toMatch(/^\$/);
@@ -199,8 +246,8 @@ test.describe('copy buttons', () => {
     }
   }
 
-  test('every README shell block on the install page copies exactly what it shows', async ({ page }) => {
-    await page.goto('/install');
+  test('every README shell block on Get started copies exactly what it shows', async ({ page }) => {
+    await page.goto('/start');
     const boxes = page.locator('[data-command]');
     expect(await boxes.count()).toBeGreaterThanOrEqual(4);
     for (const box of await boxes.all()) {
