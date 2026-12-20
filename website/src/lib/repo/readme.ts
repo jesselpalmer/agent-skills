@@ -147,8 +147,8 @@ export function parseReadme(markdown: string): Readme {
  * The Markdown under one heading, up to the next heading of the same or a higher level. The site
  * shows some README sections word for word, so they cannot drift from the README.
  */
-export function readmeSection(markdown: string, heading: string, options: { subsections?: boolean } = {}): string {
-  const { subsections = true } = options;
+export function readmeSection(markdown: string, heading: string, options: { subsections?: boolean; file?: string } = {}): string {
+  const { subsections = true, file = 'README.md' } = options;
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let depth = 0;
   let start = -1;
@@ -171,10 +171,10 @@ export function readmeSection(markdown: string, heading: string, options: { subs
     }
   }
   if (start === -1) {
-    throw new Error(`README.md has no "${heading}" section. The website shows it, so keep the heading or update the site.`);
+    throw new Error(`${file} has no "${heading}" section. The website shows it, so keep the heading or update the site.`);
   }
   const section = lines.slice(start, end).join('\n').trim();
-  if (section === '') throw new Error(`README.md's "${heading}" section has no text of its own for the website to show.`);
+  if (section === '') throw new Error(`${file}'s "${heading}" section has no text of its own for the website to show.`);
   return section;
 }
 

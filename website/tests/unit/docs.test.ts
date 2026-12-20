@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
-import { installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
+import { guideCommands, guideSentences, installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
 import { invocationsFor } from '../../src/lib/invocation.ts';
 import { cloneUrl, site } from '../../src/site.ts';
 
@@ -41,6 +41,17 @@ describe('commands the site offers match the README', () => {
     for (const row of repo.readme.invocation) {
       expect(readme).toContain(row.cell);
     }
+  });
+
+  test('the test command on the Trust page is the one in the contributing guide, without its comment', () => {
+    expect(guideCommands('Run the checks')).toContain('python3 -m unittest discover -s tests -v');
+    expect(guideCommands('Run the checks').filter((line) => line.includes('#'))).toEqual([]);
+  });
+
+  test('a sentence the contributing guide no longer has stops the build, naming the guide', () => {
+    expect(guideSentences('Run the tests from the repository root.')).toBe('Run the tests from the repository root.');
+    expect(() => guideSentences('No contributing guide says this')).toThrow(/^CONTRIBUTING\.md should have one sentence/);
+    expect(() => guideCommands('No such heading')).toThrow(/^CONTRIBUTING\.md has no "No such heading" section/);
   });
 
   test("every README example starts with its skill's name", () => {
