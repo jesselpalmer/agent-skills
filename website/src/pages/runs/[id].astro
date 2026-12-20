@@ -1,0 +1,161 @@
+---
+import type { GetStaticPaths } from 'astro';
+import Md from '../../components/Md.astro';
+import RunResult from '../../components/RunResult.astro';
+import StepDetail from '../../components/StepDetail.astro';
+import Base from '../../layouts/Base.astro';
+import { demoById, getDemos } from '../../lib/demos.ts';
+import { renderMarkdown } from '../../lib/markdown.ts';
+import { getRepository } from '../../lib/repo/index.ts';
+import { repoUrl, site, sourceUrl } from '../../site.ts';
+
+export const getStaticPaths = (() => getDemos().demos.map((demo) => ({ params: { id: demo.id }, props: { id: demo.id } }))) satisfies GetStaticPaths;
+
+interface Props {
+  id: string;
+}
+
+const all = getDemos();
+const { recording } = all;
+const demo = demoById(all, Astro.props.id);
+const others = all.demos.filter((d) => d.id !== demo.id);
+const names = new Set(getRepository().skills.map((skill) => skill.name));
+const report = await renderMarkdown(demo.report, `website/src/data/demos/${demo.folder}/report.md`, names, {
+  headingOffset: 2,
+  idPrefix: 'report-',
+});
+const fileLabel: Record<string, string> = {
+  'steps.json': 'Every step, as shown on this page',
+  'report.md': 'The report',
+  'actions.md': "The agent's own log of the run",
+  'lead-notes.md': "The lead's notes, written before the reviewers started",
+  'reviewer-1-general.md': 'Reviewer 1 (general)',
+  'reviewer-2-boundary.md': 'Reviewer 2 (permission boundary)',
+  'reviewer-3-failures.md': 'Reviewer 3 (failures and races)',
+};
+const recordingFile = 'website/src/data/demos/README.md';
+---
+
+<Base title={`${demo.question} A recorded ${demo.skill} run`} description={`A real ${demo.skill} run on ${site.name}'s own repository, result first, then every step: ${demo.prompt}`}>
+  <div class="wrap">
+    <nav aria-label="Breadcrumb">
+      <ol class="breadcrumb">
+        <li><a href="/#runs">Runs</a></li>
+        <li><a href={`/runs/${demo.id}`} aria-current="page">{demo.title}</a></li>
+      </ol>
+    </nav>
+    <header class="page-head">
+      <p class="label label-14">Recorded run · <code>{demo.skill}</code></p>
+      <h1>{demo.question}</h1>
+      <p class="lead">
+        A real run of <a href={`/skills/${demo.skill}`}><code>{demo.skill}</code></a>, recorded {recording.date} with
+        {recording.model} on {recording.platform}, on {demo.where}, at commit
+        <a href={`${repoUrl}/commit/${recording.commit}`}><code>{recording.commit.slice(0, 7)}</code></a>.
+      </p>
+    </header>
+
+    <div class="run-page">
+      <section class="sect" aria-labelledby="result-headline">
+        <p class="sect-label label label-14">Run</p>
+        <div class="run-page-result">
+          <p class="label">You type</p>
+          <p class="run-prompt">{demo.prompt}</p>
+          <RunResult demo={demo} heading="h2" headingId="result-headline" />
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="every-step">
+        <p class="sect-label label label-14">Log</p>
+        <div>
+          <div class="sect-head">
+            <h2 id="every-step">Every step, in order</h2>
+            <p class="lead">
+              All {demo.steps.length} steps the agent logged, in its own words, with the command and output where the
+              recording has them.
+            </p>
+          </div>
+          <ol class="log">
+            {
+              demo.steps.map((step) => (
+                <li id={`step-${step.n}`}>
+                  <span class="step-n">{step.n}</span>
+                  <div class="log-body">
+                    {step.role === 'reviewer' && step.perspective && (
+                      <p class="small">
+                        <strong>Reviewer: {step.perspective}.</strong> {step.verdict && <>Verdict: {step.verdict}.</>}
+                      </p>
+                    )}
+                    <p class="log-summary">
+                      <Md text={step.summary} file={recordingFile} />
+                    </p>
+                    {(step.command || step.excerpt || step.note) && (
+                      <details>
+                        <summary>{step.excerpt ? 'Command and output' : step.command ? 'Command' : 'Note'}</summary>
+                        <StepDetail step={{ ...step, role: undefined, perspective: undefined }} summary={false} />
+                      </details>
+                    )}
+                  </div>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="about-recording">
+        <p class="sect-label label label-14">Notes</p>
+        <div class="prose">
+          <h2 id="about-recording">About this recording</h2>
+          <ul>
+            {
+              demo.caveats.map((caveat) => (
+                <li>
+                  <Md text={caveat.text} file="website/src/data/demos.yaml" />
+                </li>
+              ))
+            }
+          </ul>
+          <p>The recording's files are kept in the repository, unchanged:</p>
+          <ul>
+            {
+              demo.files.map((file) => (
+                <li>
+                  <a href={sourceUrl(file)}>{fileLabel[file.split('/').pop() ?? ''] ?? file}</a>
+                </li>
+              ))
+            }
+            <li><a href={sourceUrl(recordingFile)}>How the runs were recorded</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="full-report">
+        <p class="sect-label label label-14">Report</p>
+        <div>
+          <h2 id="full-report">The report, as the agent wrote it</h2>
+          <div class="markdown report" set:html={report.html} />
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="other-runs">
+        <p class="sect-label label label-14">More</p>
+        <div class="prose">
+          <h2 id="other-runs">Other recorded runs</h2>
+          <ul>
+            {
+              others.map((other) => (
+                <li>
+                  <a href={`/runs/${other.id}`}>{other.question}</a> <span class="muted">A <code>{other.skill}</code> run.</span>
+                </li>
+              ))
+            }
+          </ul>
+          <p>
+            Install <code>{demo.skill}</code> with <code>python3 install.py {demo.skill}</code>, or see
+            <a href="/start">Get started</a>.
+          </p>
+        </div>
+      </section>
+    </div>
+  </div>
+</Base>

@@ -16,6 +16,8 @@
     "screenshots": "SCREENSHOTS=1 playwright test screenshots",
     "check:links": "node scripts/check-links.mjs",
     "check:external": "node scripts/check-external-links.mjs",
+    "capture:installer": "node scripts/capture-installer.mjs",
+    "sync:brand": "node scripts/sync-brand.mjs",
     "lighthouse": "lhci autorun",
     "lighthouse:summary": "node scripts/lighthouse-summary.mjs",
     "verify": "npm run check && npm test && npm run build && npm run check:links && npm run test:e2e"
@@ -23,6 +25,9 @@
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",
     "@astrojs/sitemap": "3.7.8",
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource/besley": "5.3.1",
     "astro": "7.5.2",
     "github-slugger": "2.0.0",
     "unist-util-visit": "5.2.0",

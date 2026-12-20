@@ -1,25 +1,20 @@
 ---
-import TableScroll from '../components/TableScroll.astro';
-import Base from '../layouts/Base.astro';
+import Command from '../components/Command.astro';
 import Md from '../components/Md.astro';
 import Quote from '../components/Quote.astro';
+import Reach from '../components/Reach.astro';
 import SkillLinks from '../components/SkillLinks.astro';
+import TableScroll from '../components/TableScroll.astro';
+import Base from '../layouts/Base.astro';
+import { getDemos } from '../lib/demos.ts';
 import { getRepository } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
-import {
-  deliveryWarningHtml,
-  readmeHtml,
-  readmeParagraphHtml,
-} from '../lib/readme-content.ts';
-import { issuesUrl, repoUrl, sourceUrl } from '../site.ts';
+import { deliveryWarningHtml, readmeCommandLines, readmeHtml, readmeParagraphHtml } from '../lib/readme-content.ts';
+import { capitalize, numberWord, plural } from '../lib/text.ts';
+import { issuesUrl, linesUrl, repoUrl, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
-const byReach = repo.reach.map((level) => ({
-  ...level,
-  skills: repo.skills.filter((skill) => skill.catalog.reach === level.id),
-}));
-const readOnly = repo.skills.filter((skill) => skill.catalog.canModify.length === 0);
-const changing = repo.skills.filter((skill) => skill.catalog.canModify.length > 0);
+const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
 const howTheyWork = await readmeHtml('How the skills work together', { subsections: false });
 const permissionPrompts = await readmeParagraphHtml('Agents that ask before running commands');
 const warning = await deliveryWarningHtml();
@@ -27,186 +22,328 @@ const evidenceRule = await readmeParagraphHtml('Implementation runs require');
 const sameChecks = await readmeParagraphHtml('Both use the same per-item checks.');
 const reviews = await readmeHtml('Independent reviews');
 const bugReports = await readmeParagraphHtml('For a bug report');
+const installerChecks = await readmeParagraphHtml('Before adding any link');
+const uninstall = readmeCommandLines('Uninstall');
+const { demos } = getDemos();
+const findings = demos.filter((demo) => demo.skill === 'panel' || demo.skill === 'coverage');
 
 // Files other than the instructions and Codex's picker entry, with the first line of a script's
 // docstring when it has one.
 const extraFiles = repo.skills.flatMap((skill) =>
   skill.files
-    .filter((file) => file !== 'SKILL.md' && file !== 'agents/openai.yaml')
+    .filter((file) => file.name !== 'SKILL.md' && file.name !== 'agents/openai.yaml')
     .map((file) => {
-      const path = `skills/${skill.name}/${file}`;
-      const docstring = /^"""(.+?)(?:"""|\n)/.exec(readText(repo.root, path))?.[1]?.trim() ?? null;
-      return { skill: skill.name, path, docstring };
+      const docstring = /^"""(.+?)(?:"""|\n)/.exec(readText(repo.root, file.path))?.[1]?.trim() ?? null;
+      return { skill: skill.name, path: file.path, lines: file.lines, docstring };
     }),
 );
-const skillLink = (name: string, section = '') => `/skills/${name}${section}`;
+const sections = [
+  ['how-a-skill-works', 'How a skill works'],
+  ['changes', 'What each skill can change'],
+  ['push-and-merge', `The ${numberWord(publishing.length)} that can push and merge`],
+  ['control', 'How you stay in control'],
+  ['installer', 'What the installer does'],
+  ['source', 'Reading the source'],
+  ['update-remove', 'Updating and removing'],
+  ['report', 'Reporting a problem'],
+  ['findings', 'What our own skills found'],
+] as const;
 ---
 
 <Base
   title="Trust"
-  description="What each Codepail skill can change, how you choose where a run stops, how reviews work, and how to read the source or remove the skills."
+  description="What each Codepail skill can change, the four that can push and merge, how you choose where a run stops, what the installer does, and how to read the source or remove the skills."
 >
-  <header class="page-header">
-    <h1>Trust</h1>
-    <p class="lead">
-      Every Codepail skill is plain text you can read before you run it. This page shows what each skill can change,
-      how you choose where a run stops, and how to remove the skills again.
-    </p>
-  </header>
+  <div class="wrap">
+    <header class="page-head">
+      <p class="label label-14">Trust</p>
+      <h1>Read it before you run it.</h1>
+      <p class="lead">
+        Every skill is plain text your agent reads, and every claim on this page links to the line that makes it true.
+        Here is what each skill can change, where a run stops, and what the installer does to your disk.
+      </p>
+      <nav aria-label="On this page" class="toc">
+        <ul>{sections.map(([id, label]) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
+      </nav>
+    </header>
 
-  <section aria-labelledby="how-a-skill-runs">
-    <h2 id="how-a-skill-runs">How a skill runs</h2>
-    <p>
-      A skill is a <code>SKILL.md</code> file of instructions, plus a short <code>agents/openai.yaml</code> that names it
-      in Codex's skill picker. Your agent reads the instructions when you run the skill, or when your request matches
-      the skill's description, and carries them out with the tools and permissions it already has. A skill adds no
-      tools, servers or background processes, so your agent's own approval prompts still apply.
-    </p>
-    <div class="markdown" set:html={permissionPrompts} />
-    <h3 id="skills-call-skills">When one skill uses another</h3>
-    <div class="markdown" set:html={howTheyWork} />
-  </section>
+    <section class="sect" aria-labelledby="how-a-skill-works">
+      <p class="sect-label label label-14">Skills</p>
+      <div class="prose">
+        <h2 id="how-a-skill-works">How a skill works</h2>
+        <p>
+          A skill is a <code>SKILL.md</code> file of instructions, plus a short <code>agents/openai.yaml</code> that names
+          it in Codex's skill picker. Your agent reads the instructions when you run the skill, or when your request
+          matches the skill's description, and carries them out with the tools and permissions it already has. A skill
+          adds no tools, servers or background processes, so your agent's own approval prompts still apply.
+        </p>
+        <div class="markdown" set:html={permissionPrompts} />
+        <h3 id="skills-call-skills">When one skill uses another</h3>
+        <div class="markdown" set:html={howTheyWork} />
+      </div>
+    </section>
 
-  <section aria-labelledby="reach">
-    <h2 id="reach">What each skill can reach</h2>
-    <p>Each skill falls into one of four levels, based on what a run can do without further instructions from you.</p>
-    {
-      byReach.map((level) => (
-        <section aria-labelledby={`reach-${level.id}`} data-reach={level.id}>
-          <h3 id={`reach-${level.id}`}>{level.label}</h3>
-          <p>
-            <Md text={level.text} />
-          </p>
-          <ul class="skill-names">
-            {level.skills.map((skill) => (
-              <li>
-                <a href={skillLink(skill.name, '#skill-changes')}><code>{skill.name}</code></a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))
-    }
-  </section>
+    <section class="sect" aria-labelledby="changes">
+      <p class="sect-label label label-14">Reach</p>
+      <div>
+        <div class="sect-head">
+          <h2 id="changes">What each skill can change</h2>
+          <p class="lead">What a bare run can reach, and every change a skill can make, each in the skill's own words.</p>
+        </div>
+        <TableScroll label="what each skill can change">
+          <table class="reach-table">
+            <thead>
+              <tr>
+                <th scope="col" class="label">Skill</th>
+                <th scope="col" class="label">Reach</th>
+                <th scope="col" class="label">Can change</th>
+                <th scope="col" class="label">In the skill's words</th>
+              </tr>
+            </thead>
+            {
+              /* One row group per skill: a rowgroup header applies to every cell after it in its tbody. */
+              repo.skills.map((skill) => {
+                const changes = skill.catalog.canModify;
+                return (
+                  <tbody>
+                    {changes.length === 0 ? (
+                      <tr>
+                        <th scope="row">
+                          <span class="part-no">{skill.number}</span>{' '}
+                          <a href={`/skills/${skill.name}#changes`}>
+                            <code>{skill.name}</code>
+                          </a>
+                        </th>
+                        <td>
+                          <Reach level={skill.catalog.reach} />
+                        </td>
+                        <td>Nothing. It reports in the chat.</td>
+                        <td>
+                          <Quote evidence={skill.catalog.reachEvidence} />
+                        </td>
+                      </tr>
+                    ) : (
+                      changes.map((change, i) => (
+                        <tr>
+                          {i === 0 && (
+                            <>
+                              <th scope="rowgroup" rowspan={changes.length}>
+                                <span class="part-no">{skill.number}</span>{' '}
+                                <a href={`/skills/${skill.name}#changes`}>
+                                  <code>{skill.name}</code>
+                                </a>
+                              </th>
+                              <td rowspan={changes.length}>
+                                <Reach level={skill.catalog.reach} />
+                              </td>
+                            </>
+                          )}
+                          <td>
+                            <strong>
+                              <Md text={change.what} />.
+                            </strong>{' '}
+                            <Md text={change.when} />
+                          </td>
+                          <td>
+                            <Quote evidence={change.evidence} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                );
+              })
+            }
+          </table>
+        </TableScroll>
+      </div>
+    </section>
 
-  <section aria-labelledby="changes">
-    <h2 id="changes">Every change a skill can make</h2>
-    <p>
-      <SkillLinks names={readOnly.map((skill) => skill.name)} /> change nothing. They report in the chat. The other skills can make these changes, and only in these cases. Each
-      row quotes the skill's own instructions.
-    </p>
-    <TableScroll label="every change a skill can make">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Skill</th>
-            <th scope="col">Change</th>
-            <th scope="col">When</th>
-            <th scope="col">In the skill's words</th>
-          </tr>
-        </thead>
+    <section class="sect" aria-labelledby="push-and-merge">
+      <p class="sect-label label label-14">Publishing</p>
+      <div class="prose">
+        <h2 id="push-and-merge">The {numberWord(publishing.length)} that can push and merge</h2>
+        <p>
+          <SkillLinks names={publishing.map((s) => s.name)} />. The README says it first:
+        </p>
+        <blockquote class="warning" set:html={warning} />
+        <div class="markdown" set:html={evidenceRule} />
+        <div class="markdown" set:html={sameChecks} />
+        <h3 id="reviews">Independent reviews</h3>
+        <div class="markdown" set:html={reviews} />
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="control">
+      <p class="sect-label label label-14">Control</p>
+      <div class="prose">
+        <h2 id="control">How you stay in control</h2>
+        <p>Three things, from the words you type to the rules your repository already has.</p>
+        <h3 id="stopping-points">Stopping words</h3>
+        <dl class="sheet">
+          {
+            repo.stoppingPoints.map((point) => (
+              <>
+                <dt class="label" id={point.id}>
+                  {point.label}
+                </dt>
+                <dd>
+                  {point.say.length === 0 ? (
+                    'Say nothing: a bare run.'
+                  ) : (
+                    point.say.map((p, i) => (
+                      <>
+                        {i > 0 && ', '}
+                        <code>{p.phrase}</code>
+                      </>
+                    ))
+                  )}{' '}
+                  <Md text={point.summary} />
+                  <ul class="small">
+                    {point.evidence.map((e) => (
+                      <li>
+                        <Quote evidence={e} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            ))
+          }
+          <dt class="label">Any of them</dt>
+          <dd>
+            <code>{repo.greenCi.phrase}</code>: <Md text={repo.greenCi.summary} />
+            <ul class="small">
+              {
+                repo.greenCi.evidence.map((e) => (
+                  <li>
+                    <Quote evidence={e} />
+                  </li>
+                ))
+              }
+            </ul>
+          </dd>
+        </dl>
+        <p>
+          Each skill's page lists its own words for narrowing a run, such as
+          <a href="/skills/deps#words"><code>deps audit only</code></a>.
+        </p>
+        <h3 id="permission-prompts">Your agent's permission prompts</h3>
+        <p>
+          A skill runs with the permissions your agent already has, so an agent that asks before running commands asks
+          during a skill too.
+        </p>
+        <h3 id="protections">Your repository's rules</h3>
+        <p>
+          Branch protections and required approvals still apply: the skills that merge say to
+          <Quote evidence={repo.stoppingPoints.at(-1)!.evidence.at(-1)!} />
+        </p>
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="installer">
+      <p class="sect-label label label-14">Installer</p>
+      <div class="prose">
+        <h2 id="installer">What the installer does</h2>
+        <dl class="sheet">
+          <dt class="label">The file</dt>
+          <dd>
+            <a href={sourceUrl('install.py')}><code>install.py</code></a>, {plural(repo.installer.lines, 'line')} of
+            Python that imports only the standard library: {repo.installer.imports.map((m, i) => <>{i > 0 && ', '}<code>{m}</code></>)}.
+          </dd>
+          <dt class="label">Changes to your disk</dt>
+          <dd>
+            Two calls, and no others: it creates folders
+            (<a href={linesUrl('install.py', repo.installer.mkdirLine)}>line {repo.installer.mkdirLine}</a>) and symbolic
+            links (<a href={linesUrl('install.py', repo.installer.symlinkLine)}>line {repo.installer.symlinkLine}</a>). It
+            never deletes, renames, replaces or writes a file. The build of this site checks that, so this sentence
+            can't outlive a change to the installer.
+          </dd>
+          <dt class="label">Network</dt>
+          <dd>It makes no network requests and starts no other program.</dd>
+          <dt class="label">Before it acts</dt>
+          <dd><Fragment set:html={installerChecks} /></dd>
+          <dt class="label">See first</dt>
+          <dd><code>python3 install.py --dry-run</code> prints every link it would make and changes nothing.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="source">
+      <p class="sect-label label label-14">Source</p>
+      <div class="prose">
+        <h2 id="source">Reading the source</h2>
+        <p>
+          Each skill's page ends with the complete instructions your agent reads, linked to the file on GitHub at the
+          commit this site shows. The whole project is one <a href={repoUrl}>public repository</a> under the MIT
+          license.
+        </p>
         {
-          /* One row group per skill: a rowgroup header applies to every cell after it in its tbody. */
-          changing.map((skill) => (
-            <tbody>
-              {skill.catalog.canModify.map((change, i) => (
-                <tr>
-                  {i === 0 && (
-                    <th scope="rowgroup" rowspan={skill.catalog.canModify.length}>
-                      <a href={skillLink(skill.name, '#skill-changes')}><code>{skill.name}</code></a>
-                    </th>
-                  )}
-                  <td>
-                    <Md text={change.what} />
-                  </td>
-                  <td>
-                    <Md text={change.when} />
-                  </td>
-                  <td>
-                    <Quote evidence={change.evidence} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          ))
+          extraFiles.length > 0 && (
+            <>
+              <p>Besides instructions, the skills include this code:</p>
+              <ul>
+                {extraFiles.map((file) => (
+                  <li>
+                    <a href={sourceUrl(file.path)}>
+                      <code>{file.path}</code>
+                    </a>
+                    , {plural(file.lines, 'line')}
+                    {file.docstring && <>: {file.docstring}</>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
         }
-      </table>
-    </TableScroll>
-  </section>
+      </div>
+    </section>
 
-  <section aria-labelledby="stopping-points">
-    <h2 id="stopping-points">Where a run stops</h2>
-    <blockquote class="warning" set:html={warning} />
-    <p>Add one of these to a request to stop a delivery run earlier:</p>
-    <dl class="stopping-points">
-      {
-        repo.stoppingPoints.map((point) => (
-          <>
-            <dt id={point.id}>
-              {point.say ? <code>{point.say}</code> : 'Full delivery, the default'}
-              {point.alsoSaidAs && point.alsoSaidAs.length > 0 && (
-                <span class="also">
-                  (or {point.alsoSaidAs.map((phrase, i) => <>{i > 0 && ', '}<code>{phrase}</code></>)})
-                </span>
-              )}
-            </dt>
-            <dd>
-              <Md text={point.summary} /> <Quote evidence={point.evidence} />
-            </dd>
-          </>
-        ))
-      }
-    </dl>
-    <p>
-      Each skill page lists its own ways to narrow a run, such as
-      <a href={skillLink('deps', '#skill-limits')}><code>deps audit only</code></a>.
-    </p>
-    <div class="markdown" set:html={evidenceRule} />
-    <div class="markdown" set:html={sameChecks} />
-  </section>
+    <section class="sect" aria-labelledby="update-remove">
+      <p class="sect-label label label-14">Upkeep</p>
+      <div class="prose">
+        <h2 id="update-remove">Updating and removing</h2>
+        <p>
+          The installed skills are links into your clone, so they change only when you pull: run
+          <code>git pull --ff-only</code>, then rerun the installer. <a href="/start#update">More on updating</a>
+        </p>
+        <p>The installer only adds links, so removing them uninstalls the skills. From the checkout:</p>
+        <Command lines={uninstall} label="the command that removes the links" />
+        <p><a href="/start#uninstall">What it removes, and what it leaves</a></p>
+      </div>
+    </section>
 
-  <section aria-labelledby="reviews" class="markdown">
-    <h2 id="reviews">Independent reviews</h2>
-    <Fragment set:html={reviews} />
-  </section>
+    <section class="sect" aria-labelledby="report">
+      <p class="sect-label label label-14">Problems</p>
+      <div class="prose">
+        <h2 id="report">Reporting a problem</h2>
+        <div class="markdown" set:html={bugReports} />
+        <p>
+          Open an issue on <a href={issuesUrl}>GitHub</a>. To work on the skills themselves, start with
+          <a href={`${sourceUrl('README.md')}#development-and-feedback`}>Development and feedback</a> in the README.
+        </p>
+      </div>
+    </section>
 
-  <section aria-labelledby="source">
-    <h2 id="source">Read the source</h2>
-    <p>
-      Each skill's page ends with the complete instructions your agent reads, linked to the file on GitHub. The whole
-      project is in one <a href={repoUrl}>public repository</a> under the MIT license.
-    </p>
-    {
-      extraFiles.length > 0 && (
-        <>
-          <p>Besides instructions, the skills include this code:</p>
-          <ul>
-            {extraFiles.map((file) => (
+    <section class="sect" aria-labelledby="findings">
+      <p class="sect-label label label-14">Findings</p>
+      <div class="prose">
+        <h2 id="findings">What our own skills found in this repository</h2>
+        <p>
+          {capitalize(numberWord(findings.length))} of the recorded runs examined the installer itself. Their reports
+          are published as they came out, findings included.
+        </p>
+        <ul>
+          {
+            findings.map((demo) => (
               <li>
-                <a href={sourceUrl(file.path)}><code>{file.path}</code></a>{file.docstring && <>: {file.docstring}</>}
+                <a href={`/runs/${demo.id}`}>{demo.question}</a> <strong>{demo.result.headline}</strong> {demo.result.summary}
               </li>
-            ))}
-          </ul>
-        </>
-      )
-    }
-  </section>
-
-  <section aria-labelledby="remove">
-    <h2 id="remove">Remove the skills</h2>
-    <p>
-      The installer only adds links, so removing them uninstalls the skills. <a href="/install#uninstall">Uninstall</a>
-      shows the command, and how to remove skills installed with the skills CLI.
-    </p>
-  </section>
-
-  <section aria-labelledby="report">
-    <h2 id="report">Report a problem</h2>
-    <div class="markdown" set:html={bugReports} />
-    <p>
-      Open an issue on <a href={issuesUrl}>GitHub</a>. To work on the skills themselves, start with
-      <a href={`${sourceUrl('README.md')}#development-and-feedback`}>Development and feedback</a> in the README, which
-      covers the tests and lint checks.
-    </p>
-  </section>
+            ))
+          }
+        </ul>
+        <p><span class="placeholder">Issues for these findings: not filed yet</span></p>
+      </div>
+    </section>
+  </div>
 </Base>

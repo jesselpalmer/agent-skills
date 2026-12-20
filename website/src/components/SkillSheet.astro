@@ -1,0 +1,136 @@
+---
+/**
+ * A skill's datasheet: what a bare run does, what it can change and never does, the words that
+ * change it, how to try and install it, and its files. The parts list opens it in place; the
+ * skill's own page has the same facts at more length.
+ */
+import Command from './Command.astro';
+import Md from './Md.astro';
+import Quote from './Quote.astro';
+import SkillLinks from './SkillLinks.astro';
+import type { Skill } from '../lib/repo/index.ts';
+import { plural } from '../lib/text.ts';
+import { sourceUrl } from '../site.ts';
+
+interface Props {
+  skill: Skill;
+  /** The README's warning about full delivery, for skills that can push and merge. */
+  warningHtml: string;
+  /** The recorded run of this skill, if there is one. */
+  run?: { id: string; question: string } | undefined;
+}
+
+const { skill, warningHtml, run } = Astro.props;
+const { catalog } = skill;
+---
+
+{
+  catalog.reach === 'publishes' && (
+    <div class="part-warning">
+      <strong>Can push and merge.</strong> From the README: <Fragment set:html={warningHtml} />
+    </div>
+  )
+}
+<dl class="sheet">
+  <dt class="label">A bare run</dt>
+  <dd><Md text={catalog.bare} /></dd>
+  <dt class="label">Can change</dt>
+  <dd>
+    {
+      catalog.canModify.length === 0 ? (
+        'Nothing. It reports in the chat.'
+      ) : (
+        <ul>
+          {catalog.canModify.map((change) => (
+            <li>
+              <strong>
+                <Md text={change.what} />.
+              </strong>{' '}
+              <Md text={change.when} />
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </dd>
+  {
+    catalog.never.length > 0 && (
+      <>
+        <dt class="label">Never</dt>
+        <dd>
+          <ul>
+            {catalog.never.map((quote) => (
+              <li>
+                <Quote evidence={quote} />
+              </li>
+            ))}
+          </ul>
+        </dd>
+      </>
+    )
+  }
+  {
+    catalog.modifiers.length > 0 && (
+      <>
+        <dt class="label">Say this to change it</dt>
+        <dd>
+          <dl class="says">
+            {catalog.modifiers.map((m) => (
+              <div>
+                <dt>{m.say}</dt>
+                <dd>
+                  <Md text={m.effect} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </dd>
+      </>
+    )
+  }
+  <dt class="label">Try it</dt>
+  <dd>
+    <Command kind="agent" skill={skill.name} args={skill.readme.exampleArgs} label={`the example prompt for ${skill.name}`} />
+  </dd>
+  <dt class="label">Install just this one</dt>
+  <dd>
+    <Command lines={[`python3 install.py ${skill.name}`]} label={`the command that installs ${skill.name}`} />
+    <p class="small">
+      {
+        skill.installs.length > 0 ? (
+          <>
+            Also links <SkillLinks names={skill.installs} />, which it needs.
+          </>
+        ) : (
+          'Links nothing else.'
+        )
+      }
+    </p>
+  </dd>
+  <dt class="label">Files</dt>
+  <dd>
+    <ul class="files">
+      {
+        skill.files.map((file) => (
+          <li>
+            <a href={sourceUrl(file.path)}>
+              <code>{file.name}</code>
+            </a>
+            <span class="muted">{file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </dd>
+  {
+    run && (
+      <>
+        <dt class="label">Recorded run</dt>
+        <dd>
+          <a href={`/runs/${run.id}`}>{run.question}</a>
+        </dd>
+      </>
+    )
+  }
+</dl>
+<p class="part-full"><a href={`/skills/${skill.name}`}>Full page for <code>{skill.name}</code></a></p>

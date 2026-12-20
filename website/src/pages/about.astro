@@ -1,14 +1,16 @@
 ---
 import Base from '../layouts/Base.astro';
 import { readmeParagraphHtml } from '../lib/readme-content.ts';
-import { repoUrl, site, sourceUrl } from '../site.ts';
+import { getRepository } from '../lib/repo/index.ts';
+import { issuesUrl, repoUrl, site, sourceUrl } from '../site.ts';
 
 const intro = await readmeParagraphHtml('A toolbox of agent skills');
+const repo = getRepository();
 ---
 
 <Base
   title="About"
-  description="Codepail is an independent, open-source toolbox of agent skills for software engineers, created and maintained by Jesse Palmer."
+  description="Codepail is an independent, open-source toolbox of agent skills for software engineers, made and maintained by Jesse Palmer."
   jsonLd={[
     {
       '@context': 'https://schema.org',
@@ -18,35 +20,76 @@ const intro = await readmeParagraphHtml('A toolbox of agent skills');
       mainEntity: {
         '@type': 'Person',
         name: site.author.name,
-        url: site.author.website,
+        url: site.author.website ?? site.author.github,
         sameAs: [site.author.github],
       },
     },
   ]}
 >
-  <header class="page-header">
-    <h1>About</h1>
-    <div class="lead markdown" set:html={intro} />
-  </header>
+  <div class="wrap">
+    <header class="page-head">
+      <p class="label label-14">About</p>
+      <h1>Made by {site.author.name}.</h1>
+      <div class="lead markdown" set:html={intro} />
+    </header>
 
-  <section aria-labelledby="creator" class="creator">
-    <h2 id="creator">Created by {site.author.name}</h2>
-    <p>
-      {site.author.name} created Codepail and maintains it. It is an independent, open-source project under the MIT
-      license.
-    </p>
-    <ul class="links">
-      <li><a href={site.author.github} rel="me">GitHub</a></li>
-      <li><a href={site.author.website} rel="me">Personal website</a></li>
-    </ul>
-  </section>
+    <section class="sect" aria-labelledby="maker">
+      <p class="sect-label label label-14">Maker</p>
+      <div class="prose">
+        <h2 id="maker">{site.author.name}</h2>
+        <p>
+          {site.author.name} created {site.name} and maintains it. It is an independent, open-source project under the
+          MIT license.
+        </p>
+        <ul class="inline-links">
+          <li><a href={site.author.github} rel="me">GitHub</a></li>
+          <li>
+            {
+              site.author.website ? (
+                <a href={site.author.website} rel="me">
+                  Personal site
+                </a>
+              ) : (
+                <span class="placeholder">Personal site: link to come</span>
+              )
+            }
+          </li>
+        </ul>
+        <p><span class="placeholder">A short note from Jesse, in his words: to come</span></p>
+      </div>
+    </section>
 
-  <section aria-labelledby="this-site">
-    <h2 id="this-site">About this site</h2>
-    <p>
-      This site is built from the <a href={repoUrl}>Codepail repository</a>. Each skill page is generated from that
-      skill's own files, and the install steps and compatibility notes come from the README, so the site and the
-      skills change together. The site's own code is in the <a href={sourceUrl('website', 'tree')}>website</a> folder.
-    </p>
-  </section>
+    <section class="sect" aria-labelledby="name">
+      <p class="sect-label label label-14">Name</p>
+      <div class="prose">
+        <h2 id="name">Why Codepail</h2>
+        <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
+        <p>
+          The mark is a stacked pail, a lid and tiers under one wire handle. In the drawing on the home page each tier is
+          one of the {repo.jobs.length} jobs, holding its skills.
+        </p>
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="take-part">
+      <p class="sect-label label label-14">Take part</p>
+      <div class="prose">
+        <h2 id="take-part">License and taking part</h2>
+        <p>
+          {site.name} is MIT licensed: use it, change it and share it, with no warranty. The
+          <a href={sourceUrl('LICENSE')}>license</a> is in the repository.
+        </p>
+        <p>
+          Report a bug or ask for a change in the <a href={issuesUrl}>issues</a>. To work on the skills, start with
+          <a href={`${sourceUrl('README.md')}#development-and-feedback`}>Development and feedback</a> in the README, which
+          covers the tests and lint checks.
+        </p>
+        <p>
+          This site is built from the <a href={repoUrl}>repository</a>: each skill page from that skill's files, the
+          install steps and compatibility notes from the README, and the drawing from the skills' lengths. Its own code is
+          in the <a href={sourceUrl('website', 'tree')}><code>website</code></a> folder.
+        </p>
+      </div>
+    </section>
+  </div>
 </Base>

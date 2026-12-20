@@ -1,0 +1,247 @@
+---
+import Command from '../components/Command.astro';
+import Md from '../components/Md.astro';
+import Output from '../components/Output.astro';
+import TableScroll from '../components/TableScroll.astro';
+import Base from '../layouts/Base.astro';
+import { installerRun } from '../lib/installer-output.ts';
+import { renderInline } from '../lib/markdown.ts';
+import { getRepository, skillByName } from '../lib/repo/index.ts';
+import {
+  readmeAnchors,
+  readmeAroundTable,
+  readmeHtml,
+  readmeListItemHtml,
+  readmeParagraphHtml,
+  readmeSentenceHtml,
+} from '../lib/readme-content.ts';
+import { numberWord } from '../lib/text.ts';
+import { sourceUrl } from '../site.ts';
+
+const repo = getRepository();
+const names = new Set(repo.skills.map((skill) => skill.name));
+const md = (text: string) => renderInline(text, 'README.md', names, { anchors: readmeAnchors });
+const prune = skillByName(repo, 'prune');
+const ci = skillByName(repo, 'ci');
+
+const needs = await readmeParagraphHtml('On macOS or Linux');
+const reviewsNeed = await readmeParagraphHtml('Reviews need an agent');
+// Step 1 shows what you need and step 5 how to reload, so step 2 leaves those paragraphs out.
+const installer = await readmeHtml('Install', {
+  subsections: false,
+  omit: ['On macOS or Linux', 'Reviews need an agent', 'Restart your agent'],
+});
+const reload = await readmeParagraphHtml('Restart your agent');
+const anyAgent = await readmeSentenceHtml('Every agent can also choose a skill');
+const skillsCli = await readmeHtml('Install with the skills CLI');
+const claudeApps = await readmeHtml('Claude apps and cloud sessions');
+const uninstall = await readmeHtml('Uninstall');
+const update = await readmeListItemHtml('Updating an earlier installation', 'Linked to this checkout.');
+const compatibilityText = await readmeAroundTable('Compatibility');
+const dryRun = installerRun('dry-run-ci');
+const install = installerRun('install-ci');
+const rerun = installerRun('rerun-ci');
+
+const invocation = await Promise.all(repo.readme.invocation.map(async (row) => ({ ...row, cell: await md(row.cell) })));
+const compatibility = await Promise.all(
+  repo.readme.compatibility.map(async (row) => ({
+    ...row,
+    skillsAppear: await md(row.skillsAppear),
+    readOnlyRun: await md(row.readOnlyRun),
+    subagentTool: await md(row.subagentTool),
+  })),
+);
+const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;
+const captured = 'Captured from this commit’s installer in an empty home folder that has a ~/.claude folder. Output is complete and unedited.';
+---
+
+<Base
+  title="Get started"
+  description="Install Codepail's agent skills for Claude Code, Codex, Gemini CLI, GitHub Copilot, Antigravity and other agents: what you need, what lands on disk, how to run a skill, and how to update or remove them."
+>
+  <div class="wrap">
+    <header class="page-head">
+      <p class="label label-14">Get started</p>
+      <h1>Install, run, and stay in control.</h1>
+      <p class="lead">
+        Six steps. The installer only adds links to the skills folders your agents read, and <code>--dry-run</code>
+        shows every one before it makes them.
+      </p>
+      <nav aria-label="On this page" class="toc">
+        <ul>
+          <li><a href="#need">Steps</a></li>
+          <li><a href="#compatibility">Compatibility</a></li>
+          <li><a href="#other-ways">Other ways to install</a></li>
+          <li><a href="#update">Updating</a></li>
+          <li><a href="#uninstall">Removing</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <ol class="steps-page">
+      <li>
+        <span class="label step-number">Step 1</span>
+        <h2 id="need">What you need</h2>
+        <div class="markdown" set:html={needs} />
+        <p>Git, to clone the repository, and a coding agent that reads <code>SKILL.md</code> skills.</p>
+        <div class="markdown" set:html={reviewsNeed} />
+      </li>
+      <li>
+        <span class="label step-number">Step 2</span>
+        <h2 id="install">Install</h2>
+        <div class="markdown" set:html={installer} />
+      </li>
+      <li>
+        <span class="label step-number">Step 3</span>
+        <h2 id="on-disk">What lands on disk</h2>
+        <p>
+          Links, and nothing else. This is what the installer prints for <code>{ci.name}</code>, which needs
+          {numberWord(ci.installs.length)} other skills: first with <code>--dry-run</code>, then for real, then run again.
+        </p>
+        <figure class="fig" aria-labelledby="fig-2-caption">
+          <Output source={`$ ${dryRun.command}`} text={dryRun.output} note="Output is complete and unedited." />
+          <figcaption id="fig-2-caption">
+            <span class="label">Fig. 2</span>A dry run lists every link and changes nothing. {captured}
+          </figcaption>
+        </figure>
+        <Output source={`$ ${install.command}`} text={install.output} note="The same run without --dry-run: each link is made." />
+        <Output source={`$ ${rerun.command}`} text={rerun.output} note="Run again, it finds the links in place and leaves them as they are." />
+      </li>
+      <li>
+        <span class="label step-number">Step 4</span>
+        <h2 id="run-a-skill">Run a skill</h2>
+        <p>Type the skill's name with your agent's prefix, then what you want.</p>
+        <TableScroll label="how to run a skill in each agent">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" class="label">Agent</th>
+                <th scope="col" class="label">How to run a skill</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                invocation.map((row) => (
+                  <tr>
+                    <th scope="row">{row.agents.join(', ')}</th>
+                    <td set:html={row.cell} />
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </TableScroll>
+        <p set:html={anyAgent} />
+      </li>
+      <li>
+        <span class="label step-number">Step 5</span>
+        <h2 id="check">Check it worked</h2>
+        <div class="markdown" set:html={reload} />
+        <p>Then, in any Git repository, run <code>{prune.name}</code>:</p>
+        <Command kind="agent" skill={prune.name} args={prune.readme.exampleArgs} label={`the example prompt for ${prune.name}`} />
+        <p>
+          Expect a report and no changes: <Md text={prune.catalog.bare} />
+        </p>
+      </li>
+      <li>
+        <span class="label step-number">Step 6</span>
+        <h2 id="stop">Set a stopping point</h2>
+        <p>
+          {repo.skills.filter((s) => s.catalog.reach === 'publishes').length} skills can go all the way to a merge. Add
+          words to a request to stop sooner:
+        </p>
+        <dl class="sheet">
+          {
+            repo.stoppingPoints.map((point) => (
+              <>
+                <dt class="label">{point.label}</dt>
+                <dd>
+                  {point.say.length === 0 ? 'Say nothing: a bare run.' : point.say.map((p, i) => <>{i > 0 && ', '}<code>{p.phrase}</code></>)}{' '}
+                  <span class="small">
+                    <Md text={point.summary} />
+                  </span>
+                </dd>
+              </>
+            ))
+          }
+        </dl>
+        <p><a href="/#control">See what each stopping point does and doesn't do</a></p>
+      </li>
+    </ol>
+
+    <section class="sect" aria-labelledby="compatibility">
+      <p class="sect-label label label-14">Agents</p>
+      <div class="markdown">
+        <h2 id="compatibility">Compatibility</h2>
+        <p>
+          <strong>Verified</strong> means the skills appeared in that agent, a read-only skill ran end to end, and the
+          agent's tool for starting independent reviewers was found. <strong>Partly checked</strong> means the skills
+          appeared but not every check was completed there. Other agents that read <code>SKILL.md</code> skills are
+          expected to work, but haven't been checked.
+        </p>
+        <Fragment set:html={compatibilityText.before} />
+        <TableScroll label="compatibility checks by agent">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" class="label">Agent</th>
+                <th scope="col" class="label">Status</th>
+                <th scope="col" class="label">Skills appear</th>
+                <th scope="col" class="label">Read-only skill runs</th>
+                <th scope="col" class="label">Subagent tool</th>
+                <th scope="col" class="label">Checked</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                compatibility.map((row) => (
+                  <tr data-status={row.status}>
+                    <th scope="row">{row.agent}</th>
+                    <td class="status">{statusLabel[row.status]}</td>
+                    <td set:html={row.skillsAppear} />
+                    <td set:html={row.readOnlyRun} />
+                    <td set:html={row.subagentTool} />
+                    <td>{row.checked ?? 'Not yet'}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </TableScroll>
+        <Fragment set:html={compatibilityText.after} />
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="other-ways">
+      <p class="sect-label label label-14">Other ways</p>
+      <div class="markdown">
+        <h2 id="other-ways">Other ways to install</h2>
+        <h3 id="install-with-the-skills-cli">With the skills CLI</h3>
+        <Fragment set:html={skillsCli} />
+        <h3 id="claude-apps-and-cloud-sessions">Claude apps and cloud sessions</h3>
+        <Fragment set:html={claudeApps} />
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="update">
+      <p class="sect-label label label-14">Updating</p>
+      <div class="markdown">
+        <h2 id="update">Updating</h2>
+        <Fragment set:html={update} />
+        <p>
+          Upgrading from an older version, or from a copy you changed? See
+          <a href={`${sourceUrl('README.md')}#updating-an-earlier-installation`}>updating an earlier installation</a> in
+          the README.
+        </p>
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="uninstall">
+      <p class="sect-label label label-14">Removing</p>
+      <div class="markdown">
+        <h2 id="uninstall">Removing</h2>
+        <Fragment set:html={uninstall} />
+      </div>
+    </section>
+  </div>
+</Base>

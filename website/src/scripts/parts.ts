@@ -1,0 +1,99 @@
+/**
+ * The parts list's enhancements. Without this script the list is complete and every row opens; with
+ * it, the reach legend becomes a set of filter toggles, example prompts can be shown as /name or
+ * $name, and a link to a row (#part-ci) opens that row.
+ */
+const statusText = (shown: number, total: number) => (shown === total ? `Showing all ${total} skills.` : `Showing ${shown} of ${total} skills.`);
+
+function enableFilter(parts: HTMLElement) {
+  const keys = [...parts.querySelectorAll<HTMLElement>('[data-reach-key]')];
+  const tools = parts.querySelector<HTMLElement>('[data-parts-tools]');
+  const status = parts.querySelector<HTMLElement>('[data-parts-status]');
+  const rows = [...parts.querySelectorAll<HTMLElement>('.part[data-reach]')];
+  const groups = [...parts.querySelectorAll<HTMLElement>('.parts-group')];
+  if (keys.length === 0 || tools === null || status === null) return;
+
+  const toggles = keys.map((key) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toggle';
+    button.dataset['reach'] = key.dataset['reachKey'] ?? '';
+    button.setAttribute('aria-pressed', 'false');
+    button.append(...key.childNodes);
+    key.replaceWith(button);
+    return button;
+  });
+  const showAll = document.createElement('button');
+  showAll.type = 'button';
+  showAll.className = 'toggle';
+  showAll.textContent = 'Show all';
+  tools.prepend(showAll);
+  tools.hidden = false;
+
+  const apply = () => {
+    const chosen = new Set(toggles.filter((t) => t.getAttribute('aria-pressed') === 'true').map((t) => t.dataset['reach']));
+    let shown = 0;
+    for (const row of rows) {
+      const visible = chosen.size === 0 || chosen.has(row.dataset['reach']);
+      row.hidden = !visible;
+      if (visible) shown += 1;
+    }
+    for (const group of groups) group.hidden = group.querySelector('.part:not([hidden])') === null;
+    showAll.disabled = chosen.size === 0;
+    status.textContent = statusText(shown, rows.length);
+  };
+  for (const toggle of toggles) {
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-pressed', String(toggle.getAttribute('aria-pressed') !== 'true'));
+      apply();
+    });
+  }
+  showAll.addEventListener('click', () => {
+    for (const toggle of toggles) toggle.setAttribute('aria-pressed', 'false');
+    apply();
+  });
+  showAll.disabled = true;
+}
+
+/** Show every example prompt on the page with the chosen prefix, and copy it that way too. */
+function enableSyntax(parts: HTMLElement) {
+  const switcher = parts.querySelector<HTMLElement>('[data-syntax]');
+  if (switcher === null) return;
+  const buttons = [...switcher.querySelectorAll<HTMLButtonElement>('button[data-prefix]')];
+  const choose = (prefix: string) => {
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset['prefix'] === prefix));
+    for (const prompt of document.querySelectorAll<HTMLElement>('[data-agent-prompt]')) {
+      const text = `${prefix}${prompt.dataset['agentPrompt'] ?? ''}`;
+      const line = prompt.querySelector('.line') ?? prompt;
+      line.textContent = text;
+      const copy = prompt.closest('[data-command]')?.querySelector<HTMLButtonElement>('button[data-copy]');
+      if (copy) copy.dataset['copy'] = text;
+    }
+  };
+  for (const button of buttons) button.addEventListener('click', () => choose(button.dataset['prefix'] ?? '/'));
+  switcher.hidden = false;
+}
+
+/** Open the row a link points to, such as #part-ci from the drawing's key. */
+function openFromHash() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id.startsWith('part-')) return;
+  const details = document.getElementById(id)?.querySelector('details');
+  if (details) details.open = true;
+}
+
+export function enableParts() {
+  for (const parts of document.querySelectorAll<HTMLElement>('[data-parts]')) {
+    if (parts.dataset['enhanced'] === 'true') continue;
+    parts.dataset['enhanced'] = 'true';
+    enableFilter(parts);
+    enableSyntax(parts);
+  }
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+  // A second click on the same link changes no hash, so open the row on click as well.
+  document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#part-"]') : null;
+    if (link) document.getElementById(link.hash.slice(1))?.querySelector('details')?.setAttribute('open', '');
+  });
+}

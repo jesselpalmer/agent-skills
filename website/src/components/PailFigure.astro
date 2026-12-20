@@ -1,0 +1,94 @@
+---
+/**
+ * Fig. 1: the pail, exploded, generated from the skill data (see lib/pail.ts), with an HTML key
+ * beside it. Skill names are in the key, not in the drawing, so no text scales below 12px. From
+ * 640px up each key row sits level with its tier; on phones the key follows the drawing.
+ */
+import { getRepository } from '../lib/repo/index.ts';
+import { pailDrawing } from '../lib/pail.ts';
+import { capitalize, numberWord } from '../lib/text.ts';
+
+interface Props {
+  /** Where the key's skill links go: rows of the parts list on this page, or each skill's page. */
+  linkTo: 'row' | 'page';
+  /** Keeps ids unique if a page shows the figure more than once. */
+  id?: string;
+}
+
+const { linkTo, id = 'fig-1' } = Astro.props;
+const repo = getRepository();
+const drawing = pailDrawing(repo.jobs.map((job) => ({ number: job.number, skills: job.skills })));
+const href = (name: string) => (linkTo === 'row' ? `#part-${name}` : `/skills/${name}`);
+const total = repo.skills.length;
+---
+
+<div class="pail-frame">
+<figure class="fig pail" aria-labelledby={`${id}-caption`}>
+  <div class="pail-drawing">
+    <svg
+      class="pail-svg"
+      viewBox={`0 0 ${drawing.width} ${drawing.height}`}
+      role="img"
+      aria-labelledby={`${id}-desc`}
+      focusable="false"
+    >
+      <desc id={`${id}-desc`}>
+        A line drawing of a lunch pail taken apart along its wire frame: the handle with its grip at the top, a domed
+        lid, then {drawing.tiers.length} stacked tiers numbered 1 to {drawing.tiers.length}, one for each job. Each tier
+        holds one upright bar for each of its skills, {total} in all, drawn to the length of that skill's SKILL.md.
+      </desc>
+      <line class="centre" x1={drawing.centreX} y1="6" x2={drawing.centreX} y2={drawing.height - 4} />
+      {drawing.rods.map((rod) => <line class="line" x1={rod.x} y1={rod.y1} x2={rod.x} y2={rod.y2} />)}
+      <path class="line" d={drawing.bail} />
+      <rect class="grip" x={drawing.grip.x} y={drawing.grip.y} width={drawing.grip.width} height={drawing.grip.height} rx={drawing.grip.r} />
+      <path class="fill" d={drawing.lid} />
+      <rect class="fill" x={drawing.lidRim.x} y={drawing.lidRim.y} width={drawing.lidRim.width} height={drawing.lidRim.height} rx="2" />
+      {
+        drawing.tiers.map((tier) => (
+          <g class="tier" style={`--stacked: ${tier.stacked}px`}>
+            {tier.lugs.map((lug) => (
+              <rect class="fill" x={lug.x} y={lug.y} width={lug.width} height={lug.height} />
+            ))}
+            <path class="fill" d={tier.path} />
+            <rect class="fill" x={tier.rim.x} y={tier.rim.y} width={tier.rim.width} height={tier.rim.height} rx="2" />
+            {tier.bars.map((bar) => (
+              <rect class="bar" x={bar.x} y={bar.y} width={bar.width} height={bar.height} />
+            ))}
+            <line class="thin" x1={tier.leader.x1} y1={tier.leader.y} x2={tier.leader.x2} y2={tier.leader.y} />
+            <circle cx={tier.leader.x2} cy={tier.leader.y} r="2.25" fill="currentColor" />
+            <circle class="balloon" cx={tier.balloon.cx} cy={tier.balloon.cy} r={tier.balloon.r} />
+            <text class="balloon-number" x={tier.balloon.cx} y={tier.balloon.cy}>
+              {tier.number}
+            </text>
+          </g>
+        ))
+      }
+    </svg>
+  </div>
+  <ol class="pail-key" aria-label="Key to Fig. 1">
+    {
+      repo.jobs.map((job, i) => (
+        <li style={`--top: ${drawing.tiers[i]?.middle ?? 0}%`}>
+          <span class="key-number" aria-hidden="true">
+            {job.number}
+          </span>
+          <div>
+            <span class="key-job">{job.short}</span>
+            <ul class="key-skills">
+              {job.skills.map((skill) => (
+                <li>
+                  <a href={href(skill.name)}>{skill.name}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+  <figcaption id={`${id}-caption`}>
+    <span class="label">Fig. 1</span>Codepail, exploded. {capitalize(numberWord(repo.jobs.length))} tiers, one for each job. Each bar is one
+    <code>SKILL.md</code>, drawn to its length.
+  </figcaption>
+</figure>
+</div>

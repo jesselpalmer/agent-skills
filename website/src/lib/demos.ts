@@ -1,14 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse } from 'yaml';
+import { parseDataYaml } from './yaml-data.ts';
 import { z } from 'astro/zod';
 import { devServer, reportProblems } from './problems.ts';
 import { normalize } from './repo/catalog.ts';
 
 /**
- * Recorded skill runs. The files in src/data/demos/ are the recording, unchanged; demos.yaml
- * says which runs the site shows, which steps the home page plays, and the caveats each run
- * needs. Prompts and caveats are checked against the recording's own README.
+ * Recorded skill runs. The files in src/data/demos/ are the recording, unchanged; demos.yaml says
+ * which runs the site shows, sums up each result, names the steps the home page lists, and gives
+ * the caveats each run needs. Every one of those is checked against the recording (see
+ * checkAgainst below and the comment at the top of demos.yaml).
  */
 
 const step = z.strictObject({
@@ -25,6 +26,20 @@ const step = z.strictObject({
 
 const caveat = z.strictObject({ text: z.string().min(1), quote: z.string().min(1) });
 
+/** One row of a result card: a sentence, or a short list. */
+const fact = z.union([
+  z.strictObject({ label: z.string().min(1), text: z.string().min(1) }),
+  z.strictObject({ label: z.string().min(1), items: z.array(z.string().min(1)).min(1) }),
+]);
+
+const pickedStep = z.strictObject({
+  n: z.number().int().positive(),
+  /** What the step did, in a few words. */
+  name: z.string().min(1),
+  /** What it established, in one line. */
+  found: z.string().min(1),
+});
+
 const config = z.strictObject({
   recording: z.strictObject({
     model: z.string(),
@@ -38,31 +53,57 @@ const config = z.strictObject({
       id: z.string().regex(/^[a-z-]+$/),
       folder: z.string(),
       skill: z.string(),
+      /** The question the run answers, used as its tab label. */
+      question: z.string().min(1),
       title: z.string(),
       prompt: z.string(),
-      reportSections: z.array(z.string()),
-      highlights: z.array(z.number().int().positive()).min(1),
+      /** What the run was pointed at. */
+      where: z.string().min(1),
+      /** What the run touched, in one line. */
+      touched: z.string().min(1),
+      result: z.strictObject({
+        headline: z.string().min(1),
+        summary: z.string().min(1),
+        facts: z.array(fact).min(1),
+      }),
+      steps: z.array(pickedStep).min(1),
       caveats: z.array(caveat),
     }),
   ),
 });
 
 export type DemoStep = z.infer<typeof step>;
+export type ResultFact = z.infer<typeof fact>;
+
+/** A step the home page lists: the recorded step, with a short name and what it found. */
+export interface PickedStep {
+  readonly name: string;
+  readonly found: string;
+  readonly step: DemoStep;
+}
 export type Recording = z.infer<typeof config>['recording'];
 export type DemoConfig = z.infer<typeof config>;
 
 export interface Demo {
   readonly id: string;
   readonly skill: string;
+  readonly question: string;
   readonly title: string;
   /** The prompt as the person typed it, with the agent's prefix. */
   readonly prompt: string;
+  readonly where: string;
+  readonly touched: string;
+  readonly result: {
+    readonly headline: string;
+    readonly summary: string;
+    readonly facts: readonly ResultFact[];
+  };
+  /** Every recorded step, in order. */
   readonly steps: readonly DemoStep[];
-  readonly highlights: readonly DemoStep[];
+  /** The steps the home page lists, in run order. */
+  readonly picked: readonly PickedStep[];
   /** The report the agent showed, as Markdown. */
   readonly report: string;
-  /** The report's opening and the sections the home page shows. */
-  readonly reportSummary: string;
   readonly caveats: readonly z.infer<typeof caveat>[];
   /** Repository paths of the recording's files, for links to the raw record. */
   readonly files: readonly string[];
@@ -95,23 +136,43 @@ function parseFile<T>(schema: z.ZodType<T>, data: unknown, file: string): T {
   return result.data;
 }
 
-/** The report's text before its first ## heading (without its # title), plus the named ## sections. */
-export function reportSummary(report: string, sections: readonly string[], where: string): string {
-  const parts = report.replace(/\r\n/g, '\n').split(/^(?=## )/m);
-  const head = parts[0] ?? '';
-  const intro = head.startsWith('## ') ? '' : head.replace(/^# .*\n/, '').trim();
-  const chosen = sections.map((heading) => {
-    const section = parts.find((part) => part.startsWith(`## ${heading}\n`));
-    if (section === undefined) throw new Error(`${where} has no "## ${heading}" section for the home page.`);
-    return section.trim();
-  });
-  return [intro, ...chosen].filter((part) => part !== '').join('\n\n');
+/** Markdown as a reader sees it: no emphasis markers, code ticks or link targets, whitespace collapsed. */
+export function plainText(markdown: string): string {
+  return normalize(
+    markdown
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/`+/g, '')
+      .replace(/\*\*|__/g, ''),
+  );
+}
+
+/**
+ * Numbers in a line of text, such as 82, 3.9.6, 08:17 and 15,450. Digits inside a word, such as the
+ * 16 in a commit hash like 16f37ab, don't count.
+ */
+export function numbersIn(text: string): string[] {
+  return [...text.matchAll(/(?<![\w.,])\d+(?:[.,:]\d+)*(?![\w])/g)].map((match) => match[0]);
+}
+
+/**
+ * Problems with a line the site writes about a recording. The line passes if the source says it
+ * word for word; otherwise every number in it must appear in the source, so a summary can't
+ * invent or change a figure.
+ */
+export function checkAgainst(line: string, source: string, where: string): string[] {
+  const text = plainText(source);
+  if (text.includes(plainText(line))) return [];
+  // Whole numbers only: 69 is not in a source that says 696.
+  const known = new Set(numbersIn(text));
+  return numbersIn(line)
+    .filter((number) => !known.has(number))
+    .map((number) => `${where}: "${line.slice(0, 80)}" says ${number}, which the recording doesn't.`);
 }
 
 export function loadDemos(websiteRoot = process.cwd()): Demos {
   const folder = path.join(websiteRoot, DEMO_FOLDER);
   const configFile = path.join('src', 'data', 'demos.yaml');
-  const data = parseFile(config, parse(readFileSync(path.join(websiteRoot, configFile), 'utf8')), `website/${configFile}`);
+  const data = parseFile(config, parseDataYaml(readFileSync(path.join(websiteRoot, configFile), 'utf8'), `website/${configFile}`), `website/${configFile}`);
   const readme = normalize(readFileSync(path.join(folder, 'README.md'), 'utf8'));
   const problems: string[] = [];
   if (!readme.includes(normalize(`**${data.recording.platform} only.**`))) {
@@ -130,15 +191,20 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     if (!existsSync(path.join(websiteRoot, '..', 'skills', entry.skill, 'SKILL.md'))) {
       problems.push(`${where}: there is no skills/${entry.skill}/SKILL.md`);
     }
-    // The home page plays the highlights in order, so they must be distinct steps, in the run's order.
-    if (entry.highlights.some((n, i) => i > 0 && n <= (entry.highlights[i - 1] ?? 0))) {
-      problems.push(`${where}: highlights must be distinct step numbers in increasing order`);
+    // The home page lists the steps in order, so they must be distinct steps, in the run's order.
+    if (entry.steps.some((picked, i) => i > 0 && picked.n <= (entry.steps[i - 1]?.n ?? 0))) {
+      problems.push(`${where}: steps must be distinct step numbers in increasing order`);
     }
     const byNumber = new Map(steps.map((s) => [s.n, s]));
-    const highlights = entry.highlights.flatMap((n) => {
-      const found = byNumber.get(n);
-      if (found === undefined) problems.push(`${where}: highlight ${n} is not a step of ${entry.folder}`);
-      return found ? [found] : [];
+    const picked = entry.steps.flatMap((choice): PickedStep[] => {
+      const recorded = byNumber.get(choice.n);
+      if (recorded === undefined) {
+        problems.push(`${where}: step ${choice.n} is not a step of ${entry.folder}`);
+        return [];
+      }
+      const said = [recorded.summary, recorded.command, recorded.excerpt, recorded.perspective, recorded.verdict].filter(Boolean).join('\n');
+      problems.push(...checkAgainst(choice.found, said, `${where} step ${choice.n}`));
+      return [{ name: choice.name, found: choice.found, step: recorded }];
     });
     // The whole prompt, as a code span, so a prompt cut short still fails.
     if (!readme.includes(normalize(`\`${entry.prompt}\``))) {
@@ -148,24 +214,30 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
       if (!readme.includes(normalize(quote))) problems.push(`${where}: caveat quote not found in src/data/demos/README.md: "${quote}"`);
     }
     const report = readFileSync(path.join(dir, 'report.md'), 'utf8');
-    let summary = '';
-    try {
-      summary = reportSummary(report, entry.reportSections, `${entry.folder}/report.md`);
-    } catch (error) {
-      problems.push(error instanceof Error ? error.message : String(error));
-    }
+    const { headline, summary, facts } = entry.result;
+    problems.push(...checkAgainst(headline, report, `${where} result.headline`));
+    problems.push(...checkAgainst(summary, report, `${where} result.summary`));
+    facts.forEach((f, i) => {
+      for (const line of 'text' in f ? [f.text] : f.items) problems.push(...checkAgainst(line, report, `${where} result.facts[${i}]`));
+    });
+    // The step count comes from the recording itself.
+    problems.push(...checkAgainst(entry.touched, `${report}\n${steps.length} steps`, `${where} touched`));
+    problems.push(...checkAgainst(entry.where, report, `${where} where`));
     const files = RECORD_FILES.filter((file) => existsSync(path.join(dir, file))).map(
       (file) => `website/${DEMO_FOLDER.split(path.sep).join('/')}/${entry.folder}/${file}`,
     );
     return {
       id: entry.id,
       skill: entry.skill,
+      question: entry.question,
       title: entry.title,
       prompt: entry.prompt,
+      where: entry.where,
+      touched: entry.touched,
+      result: entry.result,
       steps,
-      highlights,
+      picked,
       report,
-      reportSummary: summary,
       caveats: entry.caveats,
       files,
       folder: entry.folder,

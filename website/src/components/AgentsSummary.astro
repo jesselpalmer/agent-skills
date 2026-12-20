@@ -1,0 +1,40 @@
+---
+/**
+ * Which agents the skills were checked in, from the README's compatibility table: verified, partly
+ * checked and not yet checked, with versions and the date of the check. The site never says
+ * "supported" without the check behind it.
+ */
+import { getRepository } from '../lib/repo/index.ts';
+
+const rows = getRepository().readme.compatibility;
+const groups = [
+  { status: 'verified', label: 'Verified' },
+  { status: 'partial', label: 'Partly checked' },
+  { status: 'unchecked', label: 'Not yet checked' },
+] as const;
+const dates = [...new Set(rows.flatMap((row) => (row.checked ? [row.checked] : [])))];
+---
+
+<div class="agents">
+  {
+    groups.map((group) => (
+      <div>
+        <p class="label">{group.label}</p>
+        <ul>
+          {rows
+            .filter((row) => row.status === group.status)
+            .map((row) => (
+              <li>
+                {row.name} {row.version && <span class="agent-version">{row.version}</span>}
+              </li>
+            ))}
+        </ul>
+      </div>
+    ))
+  }
+</div>
+<p class="small agents-note">
+  Verified means the skills appeared, a read-only skill ran end to end, and the agent's tool for starting independent
+  reviewers was found. {dates.length === 1 && <>Checked {dates[0]}.</>} Other agents that read <code>SKILL.md</code>
+  skills are expected to work but haven't been checked. <a href="/start#compatibility">The checks for each agent</a>
+</p>

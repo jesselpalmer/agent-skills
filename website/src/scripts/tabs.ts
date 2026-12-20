@@ -1,11 +1,11 @@
 /**
  * Tabs for the recorded runs, following the WAI-ARIA tabs pattern: arrow keys move between tabs,
  * Home and End jump to the ends, and the selected tab's panel is the only one shown. Without this
- * script the panels are all shown, each with its own heading.
+ * script the runs are all shown, one after another, each with its own heading.
  */
 export function enableTabs(root: ParentNode = document) {
   for (const container of root.querySelectorAll<HTMLElement>('[data-tabs]')) {
-    if (container.dataset['enhanced'] === 'true') continue;
+    if (container.dataset['tabsReady'] === 'true') continue;
     const tablist = container.querySelector<HTMLElement>('[data-tablist]');
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[data-tab]')];
     const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls') ?? ''));
@@ -17,7 +17,7 @@ export function enableTabs(root: ParentNode = document) {
       panel.setAttribute('aria-labelledby', tabs[i]?.id ?? '');
       panel.tabIndex = 0;
       // The tab names the panel now, so its heading is for the page outline only.
-      panel.querySelector('.demo-title')?.classList.add('visually-hidden');
+      panel.querySelector('.run-title')?.classList.add('visually-hidden');
     });
 
     const select = (index: number, focus: boolean) => {
@@ -26,9 +26,7 @@ export function enableTabs(root: ParentNode = document) {
         tab.setAttribute('aria-selected', String(selected));
         tab.tabIndex = selected ? 0 : -1;
         const panel = panels[i];
-        if (panel === null || panel === undefined) return;
-        if (!selected) panel.querySelector('[data-player]')?.dispatchEvent(new Event('demo:stop'));
-        panel.hidden = !selected;
+        if (panel) panel.hidden = !selected;
       });
       if (focus) tabs[index]?.focus();
     };
@@ -45,7 +43,7 @@ export function enableTabs(root: ParentNode = document) {
     });
 
     tablist.hidden = false;
-    container.dataset['enhanced'] = 'true';
+    container.dataset['tabsReady'] = 'true';
     select(0, false);
   }
 }

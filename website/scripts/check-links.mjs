@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
  * Checks the built site without a network: every internal link and fragment, every link to a
- * file in this repository on GitHub (against the checkout, including heading anchors), canonical
- * and social URLs, the sitemap, duplicate ids, and that no file names the repository's old name.
- * Other external links are checked separately in CI, because they need the network and can fail
- * for reasons outside this repository.
+ * file in this repository on GitHub (against the checkout, including heading anchors and line
+ * numbers, and pinned to the commit the site describes), canonical and social URLs, the sitemap,
+ * duplicate ids, and that no file names the repository's old name. Other external links are
+ * checked separately in CI, because they need the network and can fail for reasons outside this
+ * repository.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
+ * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,14 +145,47 @@ function anchorsOf(repoPath) {
   return githubAnchors.get(repoPath);
 }
 
-function checkRepositoryLink(page, url, kind, repoPath, fragment) {
+let expectedCommit;
+/** The commit the build pins links to, found the same way as src/lib/repo/commit.ts finds it. */
+function siteCommit() {
+  if (expectedCommit === undefined) {
+    const fromEnv = [process.env.CODEPAIL_COMMIT, process.env.VERCEL_GIT_COMMIT_SHA].map((v) => v?.trim()).find(Boolean);
+    try {
+      expectedCommit =
+        fromEnv ??
+        execFileSync('git', ['--no-optional-locks', '-C', repoRoot, 'rev-parse', 'HEAD'], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }).trim();
+    } catch {
+      expectedCommit = null;
+    }
+  }
+  return expectedCommit;
+}
+
+function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
+  if (ref !== 'main') {
+    const expected = siteCommit();
+    if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown. Set CODEPAIL_COMMIT.`);
+    else if (ref !== expected) fail(`${page}: ${url} is pinned to ${ref.slice(0, 7)}, not ${expected.slice(0, 7)}, the commit the site describes`);
+  }
   const target = path.join(repoRoot, decodeURIComponent(repoPath));
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);
   const isFolder = statSync(target).isDirectory();
   if (isFolder !== (kind === 'tree')) {
     fail(`${page}: ${url} uses /${kind}/ for a ${isFolder ? 'folder' : 'file'}`);
   }
-  if (fragment && repoPath.endsWith('.md') && !/^L\d+/.test(fragment) && !anchorsOf(repoPath).has(fragment)) {
+  if (!fragment || isFolder) return;
+  const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment);
+  if (lines) {
+    const text = readFileSync(target, 'utf8');
+    const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+    const last = Number(lines[2] ?? lines[1]);
+    if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) {
+      fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have`);
+    }
+  } else if (repoPath.endsWith('.md') && !anchorsOf(repoPath).has(fragment)) {
     fail(`${page}: ${url} links to #${fragment}, which ${repoPath} has no heading for`);
   }
 }
@@ -166,7 +202,7 @@ for (const [page, { links }] of pages) {
       const match = repositoryFileLink.exec(url);
       if (match) {
         repository++;
-        checkRepositoryLink(page, url, match[1], match[2], match[3]);
+        checkRepositoryLink(page, url, match[1], match[2], match[3], match[4]);
       } else if (/^https?:/.test(resolved.protocol)) {
         external++;
       }

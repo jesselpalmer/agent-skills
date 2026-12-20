@@ -4,64 +4,128 @@
 #
 # Every quote, example prompt and verbatim phrase here is checked against its source file on each
 # build and test run. When a skill's wording changes, update the matching quote. Order of jobs and
-# reach levels is the order the site shows them in.
+# reach levels is the order the site shows them in, and the order of skills within a job gives their
+# numbers (1.1, 1.2 and so on), which the drawing on the home page and the skill list share.
 jobs:
 - id: decide
+  short: Decide
   label: Decide what's next
   question: What should we work on?
 - id: build
+  short: Build
   label: Build the change
   question: Get this change done.
 - id: check
+  short: Check
   label: Check the work
   question: Is this change actually good?
 - id: ship
+  short: Ship
   label: Keep it shippable
   question: Stay current and get it out.
 - id: tidy
+  short: Tidy
   label: Clean up and hand off
   question: Leave it better than you found it.
 reach:
 - id: reads
   label: Reads only
-  text: Never edits files, trackers or remotes, whatever you ask.
+  text: Never changes your project, trackers or remotes, whatever you ask.
 - id: asks
   label: Reads by default
   text: Reports first. Writes only the specific things you ask for.
 - id: local
   label: Changes local files
-  text: A bare run edits your working copy or creates branches and worktrees. Nothing leaves your machine unless you ask.
+  text: A bare run edits your working copy or creates a branch and worktree. Nothing leaves your machine unless you ask.
 - id: publishes
   label: Can push and merge
-  text: A bare run can push branches, open and merge PRs and clean up merged work. Add `local only` or `leave PRs open` to stop earlier.
+  text: A bare run can push branches, open and merge PRs and clean up merged work. Say `local only` or `leave PRs open` to stop earlier.
+# What a full run of deliver, coordinate, deps or do-the-things goes through, in order. Each
+# stopping point below says how many of these stages a run at that point goes through.
+stages:
+- Read the project and report
+- Change files, run checks, get an independent review
+- Push a branch and open a PR
+- Merge
+- Clean up what the run created
+# Where a run of the four skills that can push and merge stops. Each phrase in `say` is checked in
+# its source, ignoring case and hyphens ("review only" matches "review-only"); each example prompt
+# is checked word for word.
 stoppingPoints:
 - id: review-only
-  say: review-only
-  summary: Ends with a report. No implementation and no remote writes.
-  evidence:
-    quote: A review-only request ends with a report and permits no implementation or remote writes.
+  label: Report
+  stages: 1
+  say:
+  - phrase: review only
     source: skills/deliver/SKILL.md
+  - phrase: audit only
+    source: skills/deps/SKILL.md
+  - phrase: plan only
+    source: skills/do-the-things/SKILL.md
+  summary: A report, and nothing changes.
+  evidence:
+  - quote: A review-only request ends with a report and permits no implementation or remote writes.
+    source: skills/deliver/SKILL.md
+  - quote: Leave files, branches, PRs, and alerts unchanged.
+    source: skills/deps/SKILL.md
+  - quote: '**Plan only** means read-only discovery, ranking, and handoff.'
+    source: skills/do-the-things/SKILL.md
+  example:
+    prompt: deps audit only
+    source: README.md
 - id: local-only
-  say: local only
-  summary: The change is implemented, checked and independently reviewed, and stays on your machine.
+  label: Local change
+  stages: 2
+  say:
+  - phrase: local only
+    source: README.md
+  summary: Made, tested and reviewed. It stays on your machine.
   evidence:
-    quote: '**Local only** forbids remote changes.'
+  - quote: '**Local only** forbids remote changes.'
     source: skills/deliver/SKILL.md
+  example:
+    prompt: deliver Fix issue 8, local only
+    source: tests/workflows.md
 - id: leave-open
-  say: leave PRs open
-  sayIn: README.md
+  label: Open PR
+  stages: 3
+  say:
+  - phrase: leave PRs open
+    source: README.md
   alsoSaidAs:
-  - open PR
-  - draft PR
-  - leave open
-  summary: A reviewed PR is opened and left open. Branches and worktrees are preserved. No merge.
-  evidence:
-    quote: '**Open PR**, **draft PR**, and **leave open** forbid merging. Preserve branches and worktrees in these modes.'
+  - phrase: open PR
     source: skills/deliver/SKILL.md
-- id: full-delivery
-  summary: 'The default for an explicit run of deliver, coordinate, deps or do-the-things: an eligible merge, then cleanup of what the run created.'
+  - phrase: draft PR
+    source: skills/deliver/SKILL.md
+  - phrase: leave open
+    source: skills/deliver/SKILL.md
+  summary: A reviewed PR is opened and left for you. No merge.
   evidence:
-    quote: Only a full run can merge and then clean up.
+  - quote: '**Open PR**, **draft PR**, and **leave open** forbid merging. Preserve branches and worktrees in these modes.'
+    source: skills/deliver/SKILL.md
+  example:
+    prompt: 'deliver Fix issue #42 and leave the PR open.'
+    source: README.md
+- id: full-delivery
+  label: Merge and clean up
+  stages: 5
+  say: []
+  summary: The full run. It can merge, then cleans up what it created.
+  evidence:
+  - quote: Only a full run can merge and then clean up.
+    source: skills/deliver/SKILL.md
+  - quote: Never bypass repository protections or required approvals.
+    source: skills/deliver/SKILL.md
+  example:
+    prompt: 'deliver Fix issue #42.'
+    source: README.md
+# A limit that works with any stopping point that can merge.
+greenCi:
+  phrase: require green CI
+  source: README.md
+  summary: No merge without green remote results.
+  evidence:
+  - quote: '**Require green CI** rules out merging without green remote results and disables merge exceptions.'
     source: skills/deliver/SKILL.md
 skills:
   triage:

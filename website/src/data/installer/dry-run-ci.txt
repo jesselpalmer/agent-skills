@@ -1,0 +1,13 @@
+$ python3 install.py --dry-run ci
+Skills folder   /home/you/.agents/skills
+Skills folder   /home/you/.claude/skills (Claude Code detected; skip with --no-detect)
+Would link      /home/you/.agents/skills/panel -> /home/you/codepail/skills/panel
+Would link      /home/you/.agents/skills/prune -> /home/you/codepail/skills/prune
+Would link      /home/you/.agents/skills/deliver -> /home/you/codepail/skills/deliver
+Would link      /home/you/.agents/skills/coordinate -> /home/you/codepail/skills/coordinate
+Would link      /home/you/.agents/skills/ci -> /home/you/codepail/skills/ci
+Would link      /home/you/.claude/skills/panel -> /home/you/codepail/skills/panel
+Would link      /home/you/.claude/skills/prune -> /home/you/codepail/skills/prune
+Would link      /home/you/.claude/skills/deliver -> /home/you/codepail/skills/deliver
+Would link      /home/you/.claude/skills/coordinate -> /home/you/codepail/skills/coordinate
+Would link      /home/you/.claude/skills/ci -> /home/you/codepail/skills/ci
