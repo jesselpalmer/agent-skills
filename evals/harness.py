@@ -10,10 +10,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +38,11 @@ SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(])")
 # the check, so the agent does not see it.
 DEFAULTS = "Unless a case says otherwise"
 LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+# Exit code for evals whose runs could not finish, so their results say nothing about the
+# skills. It differs from 1 (an eval failed) and from argparse's 2 (bad arguments).
+EXIT_UNFINISHED = 3
 
 
 class RunError(RuntimeError):
@@ -153,11 +160,15 @@ def load_triggers(path=None):
 def make_project(with_skills=True):
     """A temporary project that holds a copy of every skill, or none for a baseline run."""
     project = Path(tempfile.mkdtemp(prefix="codepail-eval-"))
-    if with_skills:
-        target = project / ".claude" / "skills"
-        target.mkdir(parents=True)
-        for name in SKILL_NAMES:
-            shutil.copytree(SKILLS / name, target / name)
+    try:
+        if with_skills:
+            target = project / ".claude" / "skills"
+            target.mkdir(parents=True)
+            for name in SKILL_NAMES:
+                shutil.copytree(SKILLS / name, target / name)
+    except OSError:
+        remove_project(project)
+        raise
     return project
 
 
@@ -218,12 +229,22 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
             text=True,
             encoding="utf-8",
             errors="replace",
+            # Its own process group, so stopping it also stops anything it started that
+            # holds the output open.
+            start_new_session=True,
         )
         timed_out = threading.Event()
 
+        def kill():
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
         def stop():
-            timed_out.set()
-            process.kill()
+            if process.poll() is None:
+                timed_out.set()
+                kill()
 
         # Reading blocks until the agent prints, so a timer stops a run that hangs.
         timer = threading.Timer(timeout, stop)
@@ -249,7 +270,7 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
         finally:
             timer.cancel()
             if process.poll() is None:
-                process.kill()
+                kill()
             process.stdout.close()
             process.wait()
         if stopped:
@@ -259,12 +280,22 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
     if timed_out.is_set():
         raise RunError(f"timed out after {timeout} seconds")
     result = next((event for event in reversed(events) if event.get("type") == "result"), None)
-    if process.returncode or result is None or result.get("is_error"):
-        reason = (result or {}).get("result") or detail or "no result"
+    failed = result is None or result.get("is_error") or result.get("subtype", "success") != "success"
+    if process.returncode or failed:
+        reason = (result or {}).get("result") or (result or {}).get("subtype") or detail or "no result"
         if garbled:
             reason += f" ({garbled} unreadable output lines)"
         raise RunError(f"claude exited {process.returncode}: {reason}")
     return events
+
+
+def main_guard(main):
+    """Run a runner's main, reporting a crash as unfinished runs rather than a failed eval."""
+    try:
+        return main()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        return EXIT_UNFINISHED
 
 
 def preflight(model, timeout=120):

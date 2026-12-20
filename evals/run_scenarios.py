@@ -15,8 +15,8 @@ grading.json with text, passed and evidence), so the viewer can show them.
     python3 evals/run_scenarios.py --list
     python3 evals/run_scenarios.py --export evals-out   # write evals.json per skill, run nothing
 
-Exits 1 when a with-skill run fails an expectation or no cases match, and 2 when a run
-or its grading could not finish, with or without the skills.
+Exits 1 when a with-skill run fails an expectation or no cases match, and 3 when a run
+or its grading could not finish, with or without the skills. Bad arguments exit 2.
 """
 
 import argparse
@@ -132,11 +132,12 @@ def grade(case, response, args):
     }
 
 
-def errored(case, stage, error):
+def errored(case, stage, error, trace=None):
     """A grading.json for a run that could not finish. Nothing in it was graded."""
     evidence = f"{stage} failed: {error}"
     return {
         "error": evidence,
+        **({"traceback": trace} if trace else {}),
         "expectations": [{"text": text, "passed": False, "evidence": evidence} for text in case["expectations"]],
         "summary": {
             "passed": 0,
@@ -149,7 +150,6 @@ def errored(case, stage, error):
 
 def run_one(intro, case, config, args):
     folder = args.out / case["id"] / config
-    (folder / "outputs").mkdir(parents=True, exist_ok=True)
     response, loaded = "", []
     try:
         try:
@@ -161,12 +161,13 @@ def run_one(intro, case, config, args):
                 grading = grade(case, response, args)
             except (harness.RunError, OSError, ValueError, TypeError) as error:
                 grading = errored(case, "grading", error)
+        grading["skills_loaded"] = loaded
+        (folder / "outputs").mkdir(parents=True, exist_ok=True)
+        (folder / "outputs" / "response.md").write_text(response + "\n", encoding="utf-8")
+        (folder / "grading.json").write_text(json.dumps(grading, indent=2) + "\n", encoding="utf-8")
     # One broken case must not discard the results of every other case in the pool.
-    except Exception:  # noqa: BLE001
-        grading = errored(case, "eval", traceback.format_exc())
-    grading["skills_loaded"] = loaded
-    (folder / "outputs" / "response.md").write_text(response + "\n", encoding="utf-8")
-    (folder / "grading.json").write_text(json.dumps(grading, indent=2) + "\n", encoding="utf-8")
+    except Exception as error:  # noqa: BLE001
+        grading = errored(case, "eval", f"{type(error).__name__}: {error}", traceback.format_exc())
     return case["id"], config, grading
 
 
@@ -206,12 +207,12 @@ def main(argv=None):
         return 0 if args.list else 1
 
     try:
-        harness.preflight(args.model)
+        harness.preflight(args.model, args.timeout)
         if args.grader_model:
-            harness.preflight(args.grader_model)
+            harness.preflight(args.grader_model, args.timeout)
     except (harness.RunError, OSError) as error:
         print(f"Claude Code could not run, so no cases were tried: {error}")
-        return 2
+        return harness.EXIT_UNFINISHED
 
     configs = ["with_skill"] if args.no_baseline else ["with_skill", "without_skill"]
     for number, (_, case) in enumerate(pairs, start=1):
@@ -243,19 +244,19 @@ def main(argv=None):
         print(f"{case_id:<22} {config:<14} {summary['passed']}/{summary['total']}")
     print()
     for config, total in totals.items():
-        rate = total["passed"] / total["total"] if total["total"] else 0.0
+        rate = f"{total['passed'] / total['total']:.0%}" if total["total"] else "n/a"
         graded = total["cases"] - total["errored"]
         print(
-            f"{config:<14} {total['clean']} of {graded} graded cases fully passed, {rate:.0%} of expectations, "
+            f"{config:<14} {total['clean']} of {graded} graded cases fully passed, {rate} of expectations, "
             f"{total['errored']} could not finish"
         )
     benchmark = {"model": args.model, "grader_model": args.grader_model or args.model, "totals": totals}
     (args.out / "benchmark.json").write_text(json.dumps(benchmark, indent=2) + "\n", encoding="utf-8")
     if any(total["errored"] for total in totals.values()):
-        return 2
+        return harness.EXIT_UNFINISHED
     with_skill = totals["with_skill"]
     return 0 if with_skill["clean"] == with_skill["cases"] else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(harness.main_guard(main))

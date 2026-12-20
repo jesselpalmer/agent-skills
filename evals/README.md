@@ -4,7 +4,7 @@ These evals check what the unit tests cannot: whether an agent picks the right s
 
 Both runners drive Claude Code (`claude -p`) in a temporary project that holds a copy of every skill, so they need Claude Code and either a signed-in account or `ANTHROPIC_API_KEY`. They run on macOS and Linux. The agent under test may read files but not run commands, edit files or use the web, so it simulates its decisions. The runners load only that project's settings, so your own skills, plugins and MCP servers don't take part. They use only the standard library.
 
-Each runner first checks that Claude Code can reach the model. A run that can't finish, because of a bad key or model name, a rate limit or a timeout, is reported as an error, never as a result: the runners exit with 2, separate from 1 for a failed eval.
+Each runner first checks that Claude Code can reach the model. A run that can't finish, because of a bad key or model name, a rate limit or a timeout, is reported as an error, never as a result. The runners exit with 3 when any run could not finish, 1 when an eval failed, and 2 for bad arguments.
 
 ## Trigger evals
 
