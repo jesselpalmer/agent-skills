@@ -260,6 +260,8 @@ class SkillSpecTests(unittest.TestCase):
     def test_relative_links_resolve(self):
         for path in [
             ROOT / "README.md",
+            ROOT / "CONTRIBUTING.md",
+            ROOT / "AGENTS.md",
             ROOT / "brand/README.md",
             *SKILL_FILES,
             *sorted((ROOT / "tests").glob("*.md")),
