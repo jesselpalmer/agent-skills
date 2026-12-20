@@ -60,7 +60,7 @@
 
     {"skill": "release", "query": "Plan the next release: what version should it be, and draft the changelog from merged PRs since v2.4.0"},
     {"skill": "release", "query": "cut v3.0.0: tag it, publish the GitHub release and push the package to npm"},
-    {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version number and what has to land before we publish it."},
+    {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version number and what has to land before we tag and publish it."},
     {"skill": "release", "query": "draft release notes for 1.8 and prepare the version bump PR, don't publish anything yet"},
 
     {"skill": "retro", "query": "Looking back at this chat, which of the skills went badly and how should their instructions change?"},

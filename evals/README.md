@@ -16,7 +16,7 @@ python3 evals/run_triggers.py --skill triage --runs 5
 python3 evals/run_triggers.py --model claude-haiku-5-5
 ```
 
-Write queries with enough substance and context that an agent would want a skill. As skill-creator notes, agents answer simple, one-step requests directly, whatever the descriptions say, so those queries test nothing. Our own "Is this a minor or a major bump?" never triggered release.
+Write queries with enough substance and context that an agent would want a skill. As skill-creator notes, agents answer simple, one-step requests directly, whatever the descriptions say, so those queries test nothing. In the first Skill evals run, "Is this a minor or a major bump?" picked no skill in any of its three runs.
 
 A query passes when the expected skill, or one listed in `also`, is the first one loaded in at least half its runs. A query with any run that could not finish is reported as an error, not scored. Run the trigger evals after changing a description. `--export DIR` writes skill-creator's per-skill `{query, should_trigger}` sets, which its `run_loop.py` can use to tune one description.
 
