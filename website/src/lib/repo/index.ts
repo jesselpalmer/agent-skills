@@ -1,12 +1,13 @@
 import { parse } from 'yaml';
 import { z } from 'astro/zod';
-import { devServer, reportProblems } from '../problems.ts';
+import { reportProblems } from '../problems.ts';
 import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill, type RelationKind } from './catalog.ts';
 import { exists, listFiles, listFolders, readText, repoRoot } from './files.ts';
 import { requireString, splitFrontmatter } from './frontmatter.ts';
 import { alsoInstalls, installerFacts, parseRequirements, type InstallerFacts, type Requirements } from './installer.ts';
 import { parseReadme, type Readme, type ReadmeSkillRow } from './readme.ts';
 import { invokedSkill, parseScenarios, type Scenario } from './scenarios.ts';
+import { repositoryVersion } from './version.ts';
 
 export type { Catalog, CatalogSkill, Evidence, Phrase, ReachId, RelationKind, StoppingPoint } from './catalog.ts';
 export type { InstallerFacts } from './installer.ts';
@@ -20,20 +21,42 @@ export interface SkillChecks {
   readonly scenarios: readonly Scenario[];
 }
 
+/**
+ * What a file in a skill's folder is, as the site describes it: the instructions (SKILL.md), the
+ * entry an agent's skill picker shows (agents/openai.yaml), a script the instructions run, or a
+ * document they point to.
+ */
+export type SkillFileKind = 'instructions' | 'agent entry' | 'script' | 'document';
+
+/** The kind of a file in a skill's folder, from its path there, or null for a file the site can't describe yet. */
+export function skillFileKind(name: string): SkillFileKind | null {
+  if (name === 'SKILL.md') return 'instructions';
+  if (/^agents\/[^/]+\.ya?ml$/.test(name)) return 'agent entry';
+  if (name.endsWith('.md')) return 'document';
+  if (name.startsWith('scripts/') || /\.(?:py|sh|bash|js|mjs|cjs|ts|rb|pl|ps1)$/.test(name)) return 'script';
+  return null;
+}
+
 /** A file in a skill's folder. */
 export interface SkillFile {
   /** Repository path, such as skills/prune/scripts/delete_local.py. */
   readonly path: string;
   /** Path inside the skill's folder, such as scripts/delete_local.py. */
   readonly name: string;
+  readonly kind: SkillFileKind;
   readonly lines: number;
+  /** Words in the instructions or a document; null for other kinds. */
+  readonly words: number | null;
 }
+
+/** A skill's job number and its place in the job, such as "3.3". */
+export type SkillNumber = `${number}.${number}`;
 
 /** Everything the site knows about one skill. */
 export interface Skill {
   readonly name: string;
   /** Job number and place in the job, such as "3.3". The drawing on the home page and the skill list share it. */
-  readonly number: string;
+  readonly number: SkillNumber;
   /** Display name from agents/openai.yaml, such as "CI Diagnosis". */
   readonly title: string;
   /** Short description from agents/openai.yaml. */
@@ -209,7 +232,7 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   };
 
   // Numbers follow the catalog: the job's place among the jobs, then the skill's place in its job.
-  const numbers = new Map<string, string>();
+  const numbers = new Map<string, SkillNumber>();
   catalog.jobs.forEach((job, j) => {
     Object.entries(catalog.skills)
       .filter(([, entry]) => entry.job === job.id)
@@ -249,14 +272,21 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
       );
     }
     const folder = `skills/${name}`;
-    const files = listFiles(root, folder).map((file) => ({
-      path: `${folder}/${file}`,
-      name: file,
-      lines: countLines(readText(root, `${folder}/${file}`)),
-    }));
+    const files = listFiles(root, folder).map((file): SkillFile => {
+      const kind = skillFileKind(file);
+      if (kind === null) {
+        problems.push(
+          `${folder}/${file}: the site calls each file in a skill's folder instructions, an agent entry, a script or a ` +
+            "document, and can't tell which this is. Add its kind to skillFileKind in website/src/lib/repo/index.ts.",
+        );
+      }
+      const text = readText(root, `${folder}/${file}`);
+      const prose = kind === 'instructions' || kind === 'document';
+      return { path: `${folder}/${file}`, name: file, kind: kind ?? 'document', lines: countLines(text), words: prose ? countWords(text) : null };
+    });
     return {
       name,
-      number: numbers.get(name) ?? '',
+      number: numbers.get(name) ?? '0.0',
       title: ui.display_name,
       tagline: ui.short_description,
       description,
@@ -322,16 +352,17 @@ export function skillByName(repo: Repository, name: string): Skill {
   return skill;
 }
 
-let cached: Repository | undefined;
+let cached: { repository: Repository; version: number } | undefined;
 
 /**
  * The repository as the site sees it, loaded once per build. Problems stop the build (see
- * ../problems.ts). The dev server rereads the repository on every request so edits show up at once.
+ * ../problems.ts). The dev server loads it again after a file the site reads changes (version.ts).
  */
 export function getRepository(): Repository {
-  if (cached !== undefined && !devServer()) return cached;
+  const version = repositoryVersion();
+  if (cached !== undefined && cached.version === version) return cached.repository;
   const repository = loadRepository();
   reportProblems('The website disagrees with the repository', repository.problems);
-  cached = repository;
+  cached = { repository, version };
   return repository;
 }

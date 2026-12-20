@@ -6,7 +6,8 @@ import RunResult from '../../components/RunResult.astro';
 import StepDetail from '../../components/StepDetail.astro';
 import Base from '../../layouts/Base.astro';
 import { demoById, getDemos } from '../../lib/demos.ts';
-import { renderMarkdown } from '../../lib/markdown.ts';
+import { RECORDING_FOLDER, renderMarkdown } from '../../lib/markdown.ts';
+import { installerCommand } from '../../lib/readme-content.ts';
 import { getRepository } from '../../lib/repo/index.ts';
 import { repoUrl, site, sourceUrl } from '../../site.ts';
 
@@ -21,9 +22,10 @@ const { recording } = all;
 const demo = demoById(all, Astro.props.id);
 const others = all.demos.filter((d) => d.id !== demo.id);
 const names = new Set(getRepository().skills.map((skill) => skill.name));
-const report = await renderMarkdown(demo.report, `website/src/data/demos/${demo.folder}/report.md`, names, {
+const report = await renderMarkdown(demo.report, `${RECORDING_FOLDER}${demo.folder}/report.md`, names, {
   headingOffset: 2,
   idPrefix: 'report-',
+  rawHtml: false,
 });
 const fileLabel: Record<string, string> = {
   'steps.json': 'Every step, as shown on this page',
@@ -152,7 +154,7 @@ const recordingFile = 'website/src/data/demos/README.md';
             }
           </ul>
           <p>
-            Install <code>{demo.skill}</code> with <Code text={`python3 install.py ${demo.skill}`} />, or see
+            Install <code>{demo.skill}</code> with <Code text={installerCommand(demo.skill)} />, or see
             <a href="/start">Get started</a>.
           </p>
         </div>

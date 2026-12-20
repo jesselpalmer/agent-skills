@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { checkAgainst, loadDemos, numbersIn, plainText } from '../../src/lib/demos.ts';
+import { RECORDING_FOLDER, recordedSummary, renderInline } from '../../src/lib/markdown.ts';
 
 const { demos, problems, recording } = loadDemos();
 
@@ -54,8 +55,46 @@ describe('checking a line against its recording', () => {
     ]);
   });
 
+  test('reads the numbers the site writes as words, zero to twelve', () => {
+    expect(numbersIn('Nine of the twelve passed; someone, none and often are not numbers. 13 is.')).toEqual(['Nine', 'twelve', '13']);
+    expect(checkAgainst('Six skipped, eighty-two passed', report, 'r')).toEqual([]);
+    expect(checkAgainst('Seven skipped', report, 'r')).toEqual(['r: "Seven skipped" says Seven, which the recording doesn\'t.']);
+    expect(checkAgainst('6 skipped', 'Six skipped and more.', 'r')).toEqual([]);
+  });
+
   test('does not find a number inside a longer one', () => {
     expect(checkAgainst('Ran in 69 seconds', 'Ran in 696 seconds.', 'r')).toHaveLength(1);
     expect(checkAgainst('Line 33', 'install.py:337', 'r')).toHaveLength(1);
+  });
+});
+
+describe('a recorded step on the page', () => {
+  /** What a reader sees of some HTML: its text, entities decoded, whitespace collapsed. */
+  const seen = (html: string) =>
+    html
+      .replace(/<[^>]+>/g, '')
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  test('shows every summary as written, with its flattened commands as code', async () => {
+    const names = new Set<string>();
+    for (const demo of demos) {
+      for (const step of demo.steps) {
+        const html = await renderInline(recordedSummary(step.summary), `${RECORDING_FOLDER}${demo.folder}/steps.json`, names, { rawHtml: false });
+        // Backticks only mark code; everything else, underscores and <redacted> included, must show.
+        const expected = step.summary.replace(/~~~~sh (.+?) ~~~~/g, '$1').replace(/`/g, '').replace(/\s+/g, ' ').trim();
+        expect(seen(html).replace(/`/g, ''), `${demo.id} step ${step.n}`).toBe(expected);
+        expect(html, `${demo.id} step ${step.n}`).not.toContain('~~~~');
+      }
+    }
+  });
+
+  test('turns a flattened command into one code span, whatever it holds', () => {
+    expect(recordedSummary('Ran it. ~~~~sh ls __pycache__ | grep `x` ~~~~ Done.')).toBe('Ran it. `` ls __pycache__ | grep `x` `` Done.');
   });
 });

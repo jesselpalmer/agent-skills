@@ -106,4 +106,9 @@ describe('recording a review of a skill', () => {
     });
     expect(() => setReviewed(text, 'retro', '0123456789ab')).toThrow('src/data/skills.yaml has no entry for retro under skills:. Write one first.');
   });
+
+  test('keeps Windows line endings in a file that has them', () => {
+    const text = 'jobs: []\r\nskills:\r\n  ci:\r\n    job: check\r\n';
+    expect(setReviewed(text, 'ci', '0123456789ab').text).toBe("jobs: []\r\nskills:\r\n  ci:\r\n    reviewed: '0123456789ab'\r\n    job: check\r\n");
+  });
 });

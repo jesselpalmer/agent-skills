@@ -290,6 +290,16 @@ test('no page puts a space before punctuation, or at either end of a link', () =
     for (const [problem, pattern] of patterns) {
       for (const match of html.matchAll(pattern)) problems.push(`${file}: ${problem}: ${html.slice(Math.max(0, match.index - 60), match.index + match[0].length + 20)}`);
     }
+    // The same in the text a reader sees, whatever markup sits around it, such as "77 lines : Delete"
+    // from an expression on the next line of the template.
+    const text = html
+      .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/g, ' ')
+      .replace(/<code\b[\s\S]*?<\/code>/g, 'x')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;|&#160;/g, ' ');
+    for (const match of text.matchAll(/\S[ \t\n]+[,.;:!?](?=\s|$)/g)) {
+      problems.push(`${file}: a space before punctuation in the text: ${text.slice(Math.max(0, match.index - 60), match.index + match[0].length + 20)}`);
+    }
   }
   expect(files.length).toBeGreaterThan(20);
   expect(problems).toEqual([]);
@@ -324,8 +334,44 @@ test.describe('nothing moves when the scripts arrive', () => {
   }
 });
 
+test.describe('when the scripts fail to load', () => {
+  // Script-only controls stay invisible until a script wires them, so a blocked or failed script
+  // leaves no button that does nothing.
+  for (const path of ['/', '/skills', '/skills/ci', '/start', '/trust']) {
+    test(`${path} shows no button`, async ({ page }) => {
+      await page.route(/\/_astro\/.*\.js$/, (route) => route.abort());
+      await page.goto(path);
+      await expect(page.locator('.copy-button').first()).toBeAttached();
+      await expect(page.getByRole('button')).toHaveCount(0);
+      for (const control of await page.locator('.copy-button, .parts-bar').all()) await expect(control).toBeHidden();
+    });
+  }
+});
+
 test.describe('small screens', () => {
   test.use({ viewport: { width: 320, height: 640 } });
+
+  for (const path of pages) {
+    test(`${path} shows every command whole at 320px, and never splits a flag or a short code`, async ({ page }) => {
+      await page.goto(path);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      const problems = await page.evaluate(() => {
+        const found: string[] = [];
+        // A wrapping command shows all of itself: nothing scrolls out of sight.
+        for (const pre of document.querySelectorAll<HTMLElement>('.command[data-wrap] pre')) {
+          if (pre.offsetParent !== null && pre.scrollWidth > pre.clientWidth + 1) found.push(`scrolls: ${pre.textContent?.slice(0, 60)}`);
+        }
+        // Each unbreakable piece, and each short inline code, sits on one line. (A piece that starts
+        // a paragraph styled with ::first-letter has two boxes on the same line, which is fine.)
+        for (const piece of document.querySelectorAll<HTMLElement>('.nw, :not(pre) > code:not(.code-breaks)')) {
+          const lines = new Set([...piece.getClientRects()].map((rect) => Math.round(rect.top)));
+          if (lines.size > 1) found.push(`split: ${piece.textContent}`);
+        }
+        return found;
+      });
+      expect(problems).toEqual([]);
+    });
+  }
 
   const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 

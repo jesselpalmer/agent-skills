@@ -51,7 +51,7 @@ stages:
 - Push a branch and open a PR
 - Merge
 - Clean up what the run created
-# Where a run of the four skills that can push and merge stops. Each phrase in `say` is checked in
+# Where a run of the skills that can push and merge stops. Each phrase in `say` is checked in
 # its source, ignoring case and hyphens ("review only" matches "review-only"); each example prompt
 # is checked word for word.
 stoppingPoints:

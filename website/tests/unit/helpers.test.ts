@@ -1,6 +1,13 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { codeBreaksHtml, codeWords, needsBreaks, shellWords } from '../../src/lib/code-breaks.ts';
-import { quoteLines } from '../../src/lib/repo/catalog.ts';
+import { quoteLink } from '../../src/lib/quotes.ts';
+import { pagesWithPlaceholders } from '../../src/lib/release.ts';
+import { loadCatalog, normalize, quoteLines } from '../../src/lib/repo/catalog.ts';
+import { readText, repoRoot } from '../../src/lib/repo/files.ts';
+import { linesUrl, sourceUrl } from '../../src/site.ts';
 import { about, capitalize, escapeHtml, listJoin, numberWord, plural } from '../../src/lib/text.ts';
 import { parseDataYaml } from '../../src/lib/yaml-data.ts';
 
@@ -105,5 +112,70 @@ describe('finding the lines that hold a quote', () => {
   test('not at all when the file no longer says it', () => {
     expect(quoteLines(file, 'Edit anything.')).toBeUndefined();
     expect(quoteLines(file, '  ')).toBeUndefined();
+  });
+});
+
+describe('the link beside a quote', () => {
+  const root = repoRoot();
+  const ci = { quote: readText(root, 'skills/ci/SKILL.md').split('\n').find((line) => line.length > 40) ?? '', source: 'skills/ci/SKILL.md' };
+
+  test('goes to the lines that hold it', () => {
+    const lines = quoteLines(readText(root, ci.source), ci.quote);
+    expect(lines).toBeDefined();
+    expect(quoteLink(root, ci)).toEqual({ href: linesUrl(ci.source, lines?.line ?? 0, lines?.endLine ?? 0), where: `line ${lines?.line}` });
+  });
+
+  test('goes to the whole file when the file no longer holds the quote, or is gone', () => {
+    expect(quoteLink(root, { quote: 'Words no skill says.', source: ci.source })).toEqual({ href: sourceUrl(ci.source), where: undefined });
+    expect(quoteLink(root, { quote: 'Anything.', source: 'skills/gone/SKILL.md' })).toEqual({ href: sourceUrl('skills/gone/SKILL.md'), where: undefined });
+  });
+});
+
+describe('every quote the site shows', () => {
+  /** Each { quote, source } pair anywhere in skills.yaml, with where it sits. */
+  const evidence: { at: string; quote: string; source: string }[] = [];
+  const walk = (value: unknown, at: string) => {
+    if (Array.isArray(value)) value.forEach((item, i) => walk(item, `${at}[${i}]`));
+    else if (value !== null && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      if (typeof record['quote'] === 'string' && typeof record['source'] === 'string') {
+        evidence.push({ at, quote: record['quote'], source: record['source'] });
+      }
+      for (const [key, inner] of Object.entries(record)) walk(inner, at === '' ? key : `${at}.${key}`);
+    }
+  };
+  walk(loadCatalog(), '');
+
+  test('links to exactly the lines that hold it', () => {
+    expect(evidence.length).toBeGreaterThan(40);
+    const root = repoRoot();
+    for (const { at, quote, source } of evidence) {
+      const raw = readText(root, source);
+      const lines = quoteLines(raw, quote);
+      expect(lines, `${at} in ${source}`).toBeDefined();
+      if (lines === undefined) continue;
+      const span = (from: number, to: number) => normalize(raw.split('\n').slice(from - 1, to).join('\n'));
+      const target = normalize(quote);
+      expect(span(lines.line, lines.endLine), at).toContain(target);
+      if (lines.endLine > lines.line) {
+        expect(span(lines.line + 1, lines.endLine), at).not.toContain(target);
+        expect(span(lines.line, lines.endLine - 1), at).not.toContain(target);
+      }
+    }
+  });
+});
+
+describe('placeholders before a release', () => {
+  test('are found on every built page that shows one', () => {
+    const dist = mkdtempSync(path.join(tmpdir(), 'codepail-dist-'));
+    try {
+      mkdirSync(path.join(dist, 'skills'));
+      writeFileSync(path.join(dist, 'index.html'), '<p><span class="placeholder">Personal site: link to come</span></p>');
+      writeFileSync(path.join(dist, 'skills', 'ci.html'), '<p class="lead placeholder">To come</p>');
+      writeFileSync(path.join(dist, 'about.html'), '<p>The word placeholder in prose, and class="placeholders".</p>');
+      expect(pagesWithPlaceholders(dist)).toEqual(['index.html', 'skills/ci.html']);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 });

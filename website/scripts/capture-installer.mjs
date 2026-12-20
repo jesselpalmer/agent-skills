@@ -8,16 +8,16 @@
 //   node scripts/capture-installer.mjs --check  fail if it prints something other than the saved files
 //
 // Options for tests: --root <checkout> (default: this repository), --out <folder> (default:
-// src/data/installer in this website). The site build reads only the saved files, so building
-// needs no Python; the unit tests run --check, so a change to the installer's output can't go
-// unnoticed.
+// src/data/installer in this website). Set PYTHON to run the installer with another Python than
+// python3. The site build reads only the saved files, so building needs no Python; the unit tests
+// run --check, so a change to the installer's output can't go unnoticed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** The runs, in order, all in the same home folder: the second sees what the first did not change. */
+/** The runs, in order, in one home folder: the install starts from what the dry run left, which is nothing, and the rerun finds the links the install made. */
 export const runs = [
   { name: 'dry-run-ci', args: ['--dry-run', 'ci'] },
   { name: 'install-ci', args: ['ci'] },
@@ -41,7 +41,7 @@ function hidePaths(text, replacements) {
   return result;
 }
 
-/** Run each command in a fresh home folder and return what it printed, keyed by run name. */
+/** Run the commands in order in one throwaway home folder and return what each printed, keyed by run name. */
 export function capture(root) {
   const checkout = realpathSync(root);
   const home = mkdtempSync(path.join(tmpdir(), 'codepail-home-'));

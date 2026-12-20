@@ -176,41 +176,54 @@ function loose(text: string): string {
  */
 export function checkCatalog(data: Catalog, root: string, skillNames: readonly string[]): string[] {
   const problems: string[] = [];
-  const cache = new Map<string, string | null>();
-  const source = (file: string): string | null => {
-    if (!cache.has(file)) cache.set(file, exists(root, file) ? normalize(readText(root, file)) : null);
-    return cache.get(file) ?? null;
+  const names = new Set(skillNames);
+  // Each cited file is read and prepared once per way of matching, however many quotes cite it.
+  const prepared = new Map<string, string | null>();
+  const textOf = (file: string, match: 'exact' | 'case' | 'loose'): string | null => {
+    const key = `${match}\0${file}`;
+    if (!prepared.has(key)) {
+      const text = exists(root, file) ? normalize(readText(root, file)) : null;
+      prepared.set(key, text === null ? null : match === 'loose' ? loose(text) : match === 'case' ? text.toLowerCase() : text);
+    }
+    return prepared.get(key) ?? null;
   };
   const check = (where: string, quote: string, file: string, ignoreCase = false, hyphens = false) => {
-    const text = source(file);
+    const match = hyphens ? 'loose' : ignoreCase ? 'case' : 'exact';
+    const text = textOf(file, match);
     if (text === null) {
       problems.push(`${where}: cites ${file}, which does not exist.`);
       return;
     }
-    const prepare = (value: string) => (hyphens ? loose(value) : ignoreCase ? normalize(value).toLowerCase() : normalize(value));
-    if (!prepare(text).includes(prepare(quote))) {
+    const wanted = match === 'loose' ? loose(quote) : match === 'case' ? normalize(quote).toLowerCase() : normalize(quote);
+    if (!text.includes(wanted)) {
       problems.push(`${where}: "${quote.slice(0, 100)}" no longer appears in ${file}.`);
     }
   };
   const checkPhrase = (where: string, { phrase, source: file }: Phrase) => check(where, phrase, file, true, true);
   // An example prompt must be a whole code span or a whole line of its file, with or without the
-  // agent's prefix, so a prompt cut short (as a YAML comment cuts "Fix issue #42") fails.
-  const checkPrompt = (where: string, prompt: string, file: string) => {
+  // agent's prefix, so a prompt cut short (as a YAML comment cuts "Fix issue #42") fails. It must
+  // also start with a skill's name, because pages show it as /name and split the name off.
+  const wholes = new Map<string, ReadonlySet<string>>();
+  const checkPrompt = (where: string, prompt: string, file: string, skill?: string) => {
     if (!exists(root, file)) {
       problems.push(`${where}: cites ${file}, which does not exist.`);
       return;
     }
-    const raw = readText(root, file);
-    const whole = new Set([
-      ...[...raw.matchAll(/`([^`\n]+)`/g)].map((m) => normalize(m[1] ?? '')),
-      ...raw.split('\n').map((line) => normalize(line)),
-    ]);
+    let whole = wholes.get(file);
+    if (whole === undefined) {
+      const raw = readText(root, file);
+      whole = new Set([...[...raw.matchAll(/`([^`\n]+)`/g)].map((m) => normalize(m[1] ?? '')), ...raw.split('\n').map((line) => normalize(line))]);
+      wholes.set(file, whole);
+    }
     if (!['', '/', '$'].some((prefix) => whole.has(normalize(`${prefix}${prompt}`)))) {
       problems.push(`${where}: "${prompt.slice(0, 100)}" is not a whole code span or line in ${file}.`);
     }
+    const first = prompt.split(' ')[0] ?? '';
+    if (skill !== undefined ? first !== skill : !names.has(first)) {
+      problems.push(`${where}: "${prompt.slice(0, 100)}" should start with ${skill ?? 'the name of the skill it runs'}.`);
+    }
   };
 
-  const names = new Set(skillNames);
   const listed = Object.keys(data.skills);
   for (const name of skillNames) {
     if (!(name in data.skills)) problems.push(`skills.${name}: missing. Add an entry for every skill in skills/.`);
@@ -228,6 +241,10 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     const previous = data.stoppingPoints[i - 1];
     if (previous !== undefined && point.stages <= previous.stages) {
       problems.push(`${at}.stages: each stopping point must go further than the one before it.`);
+    }
+    // Only the full run needs no words; the page says "Say nothing" for an empty list.
+    if (point.say.length === 0 && i < data.stoppingPoints.length - 1) {
+      problems.push(`${at}.say: only the last stopping point, the full run, can have no words to say.`);
     }
   });
   const last = data.stoppingPoints.at(-1);
@@ -260,7 +277,7 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
       if (m.sayIsVerbatim !== false) check(`${at}.modifiers[${i}].say`, m.say, m.sayIn ?? m.evidence.source, true);
     });
     entry.needsEvidence.forEach((e, i) => check(`${at}.needsEvidence[${i}]`, e.quote, e.source));
-    entry.examples.forEach((e, i) => checkPrompt(`${at}.examples[${i}]`, e.prompt, e.source));
+    entry.examples.forEach((e, i) => checkPrompt(`${at}.examples[${i}]`, e.prompt, e.source, name));
     entry.outputEvidence.forEach((e, i) => check(`${at}.outputEvidence[${i}]`, e.quote, e.source));
     const instructions = `skills/${name}/SKILL.md`;
     entry.outputSections?.forEach((heading, i) => check(`${at}.outputSections[${i}]`, heading, instructions));

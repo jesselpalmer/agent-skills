@@ -2,6 +2,7 @@
 import Code from '../components/Code.astro';
 import AgentsSummary from '../components/AgentsSummary.astro';
 import Command from '../components/Command.astro';
+import InstallerLine from '../components/InstallerLine.astro';
 import Output from '../components/Output.astro';
 import PailFigure from '../components/PailFigure.astro';
 import PartsList from '../components/PartsList.astro';
@@ -12,24 +13,24 @@ import Base from '../layouts/Base.astro';
 import { getDemos } from '../lib/demos.ts';
 import { installerRun } from '../lib/installer-output.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
-import { readmeCommandLines } from '../lib/readme-content.ts';
+import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
 import { about, capitalize, numberWord, plural } from '../lib/text.ts';
-import { linesUrl, repoUrl, site, sourceUrl } from '../site.ts';
+import { repoUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const { recording, demos } = getDemos();
 const ci = skillByName(repo, 'ci');
 const installLines = readmeCommandLines('Install');
 const skillCount = repo.skills.length;
-const words = repo.skills.reduce((sum, skill) => sum + skill.words, 0);
-const helpers = repo.skills.flatMap((skill) =>
-  skill.files
-    .filter((file) => file.name !== 'SKILL.md' && file.name !== 'agents/openai.yaml')
-    .map((file) => ({ skill: skill.name, ...file })),
+// The instructions and any documents beside them are Markdown; the words are theirs.
+const markdown = repo.skills.flatMap((skill) => skill.files.filter((file) => file.words !== null));
+const words = markdown.reduce((sum, file) => sum + (file.words ?? 0), 0);
+const scripts = repo.skills.flatMap((skill) =>
+  skill.files.filter((file) => file.kind === 'script').map((file) => ({ skill: skill.name, ...file })),
 );
 // "plus one 77-line helper script in prune", for each script, written out here so the sentence has
 // no stray spaces from line breaks in the markup.
-const helperParts = helpers.map((file, i) => ({ ...file, lead: i === 0 ? ', plus one ' : ' and one ' }));
+const scriptParts = scripts.map((file, i) => ({ ...file, lead: i === 0 ? ', plus one ' : ' and one ' }));
 const byReach = new Map(repo.reach.map((level) => [level.id, repo.skills.filter((s) => s.catalog.reach === level.id).length]));
 const dryRun = installerRun('dry-run-ci');
 const uninstall = readmeCommandLines('Uninstall');
@@ -63,10 +64,10 @@ const uninstall = readmeCommandLines('Uninstall');
           <Command lines={installLines} label="the install commands" />
           <ul class="cover-hints">
             <li>
-              Look first: <Code text="python3 install.py --dry-run" /> prints every link and changes nothing.
+              Look first: <Code text={installerCommand('--dry-run')} /> prints every link and changes nothing.
             </li>
             <li>
-              Just one: <Code text={`python3 install.py ${ci.name}`} /> links {ci.name} and the {numberWord(ci.installs.length)}
+              Just one: <Code text={installerCommand(ci.name)} /> links {ci.name} and the {numberWord(ci.installs.length)}
               skills it needs.
             </li>
           </ul>
@@ -143,15 +144,14 @@ const uninstall = readmeCommandLines('Uninstall');
         <dl class="sheet">
           <dt class="label">What you install</dt>
           <dd>
-            {skillCount} Markdown files, {about(words)} words{helperParts.map((file) => <>{file.lead}{file.lines}-line helper script in <a href={sourceUrl(file.path)}>{file.skill}</a></>)}.
+            {markdown.length} Markdown files, {about(words)} words{scriptParts.map((file) => <>{file.lead}{file.lines}-line helper script in <a href={sourceUrl(file.path)}>{file.skill}</a></>)}.
             No runtime, no background process, no telemetry.
           </dd>
           <dt class="label">What the installer does</dt>
           <dd>
             <a href={sourceUrl('install.py')}><code>install.py</code></a>, {plural(repo.installer.lines, 'line')},
             standard library only. It makes no network requests. It creates folders and symbolic links
-            (<a href={linesUrl('install.py', repo.installer.mkdirLine)}>line {repo.installer.mkdirLine}</a> and
-            <a href={linesUrl('install.py', repo.installer.symlinkLine)}>line {repo.installer.symlinkLine}</a>), and
+            (<InstallerLine line={repo.installer.mkdirLine} /> and <InstallerLine line={repo.installer.symlinkLine} />), and
             never deletes, renames or replaces.
           </dd>
           <dt class="label">What can change your repository</dt>

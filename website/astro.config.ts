@@ -1,23 +1,28 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
 import type { AstroIntegration } from 'astro';
 import type { Plugin } from 'vite';
+import { pagesWithPlaceholders } from './src/lib/release.ts';
+import { markRepositoryChanged } from './src/lib/repo/version.ts';
 import { site } from './src/site.ts';
 
 /**
- * The site is generated from files outside this folder (skills/, README.md, install.py, tests/).
- * Reload the dev server's pages when any of them change.
+ * The site is generated from files it reads rather than imports: skills/, README.md, install.py
+ * and tests/ outside this folder, and the data in src/data/. When any of them change, the pages
+ * load them again (src/lib/repo/version.ts) and the browser reloads.
  */
 function watchRepository(): Plugin {
   const repo = path.resolve('..');
-  const watched = ['skills', 'README.md', 'install.py', 'tests'].map((entry) => path.join(repo, entry));
+  const watched = [...['skills', 'README.md', 'install.py', 'tests'].map((entry) => path.join(repo, entry)), path.resolve('src', 'data')];
   return {
     name: 'codepail:watch-repository',
     configureServer(server) {
       server.watcher.add(watched);
       const reload = (file: string) => {
         if (watched.some((entry) => file === entry || file.startsWith(`${entry}${path.sep}`))) {
+          markRepositoryChanged();
           server.ws.send({ type: 'full-reload' });
         }
       };
@@ -46,6 +51,25 @@ function repositoryIntegration(): AstroIntegration {
   };
 }
 
+/**
+ * Vercel's production builds stop while a page still shows a placeholder only the maintainer can
+ * fill (src/lib/release.ts). Previews and local builds keep them, marked, so they can be reviewed.
+ */
+function releaseCheck(): AstroIntegration {
+  return {
+    name: 'codepail:release-check',
+    hooks: {
+      'astro:build:done': ({ dir }) => {
+        if (process.env['VERCEL_ENV'] !== 'production') return;
+        const pages = pagesWithPlaceholders(fileURLToPath(dir));
+        if (pages.length > 0) {
+          throw new Error(`These pages still show placeholders, which can't go to production: ${pages.join(', ')}. Fill them in first.`);
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: site.url,
   // Pages are built as skills/ci.html and live at /skills/ci rather than /skills/ci/; vercel.json
@@ -57,7 +81,7 @@ export default defineConfig({
   // Astro 7 applies JSX whitespace rules by default, which drops the space between a line of prose
   // and a link that starts the next line. Lossless compression keeps prose as written.
   compressHTML: true,
-  integrations: [sitemap(), repositoryIntegration()],
+  integrations: [sitemap(), repositoryIntegration(), releaseCheck()],
   devToolbar: { enabled: false },
   // 0 keeps Vite from inlining small scripts and files, which script-src 'self' would block.
   vite: {
