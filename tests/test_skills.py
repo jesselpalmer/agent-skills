@@ -8,10 +8,9 @@ parser reads the same text as YAML even where PyYAML is not installed to confirm
 """
 
 import os
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_FILES = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -32,8 +31,8 @@ NOT_TEXT = re.compile(
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
     r"|<<|="
 )
-LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.M)
-FENCE = re.compile(r"^```.*?^```", re.M | re.S)
+LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.MULTILINE)
+FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 
 
 def frontmatter_text(text, where):
@@ -94,7 +93,7 @@ def without_code(text):
 
 
 def heading_slugs(text):
-    headings = re.findall(r"^#+ (.+)$", without_code(text), re.M)
+    headings = re.findall(r"^#+ (.+)$", without_code(text), re.MULTILINE)
     return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 

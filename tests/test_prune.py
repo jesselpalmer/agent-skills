@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/prune/scripts/delete_local.py"
@@ -34,7 +34,7 @@ class LocalDeletion(unittest.TestCase):
                                       "reference-transaction").stdout.strip() == "probe"
 
     def run_cmd(self, *cmd):
-        return subprocess.run(cmd, cwd=self.root, text=True, capture_output=True)
+        return subprocess.run(cmd, cwd=self.root, text=True, capture_output=True, check=False)
 
     def git(self, *args):
         result = self.run_cmd("git", *args)

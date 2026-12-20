@@ -5,17 +5,16 @@ import errno
 import io
 import itertools
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import install
-
 
 ROOT = Path(install.__file__).resolve().parent
 CHAINS = {
@@ -57,7 +56,7 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str((repo or self.repo) / "install.py"), *args],
             env=dict(os.environ, HOME=str(self.home)), cwd=cwd or self.home,
-            capture_output=True, text=True,
+            capture_output=True, text=True, check=False,
         )
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode == 0, ok, output)
@@ -110,7 +109,7 @@ class InstallerTests(unittest.TestCase):
         if unbuffered:
             env["PYTHONUNBUFFERED"] = "1"
         return subprocess.run([sys.executable, str(self.repo / "install.py"), *args],
-                              stdout=stdout, stderr=stderr, text=True, env=env, cwd=self.home)
+                              stdout=stdout, stderr=stderr, text=True, env=env, cwd=self.home, check=False)
 
     def unsearchable(self, folder):
         """Patch os.stat, os.lstat and os.access as if an ordinary user could not open folder."""
@@ -516,10 +515,9 @@ class InstallerTests(unittest.TestCase):
         first = self.home / "a/b/my-skills"
         skills = self.repo / "skills"
         before = sorted(skills.rglob("*"))
-        with patch.object(install, "SKILLS", skills):
-            with self.assertRaisesRegex(ValueError, re.escape("through a link added after the run began. "
-                                                              f"Links made before this remain: 1 in {first}.")):
-                self.run_install(["panel"], [first, Path(f"{first}/panel/../../skills/panel/extra")])
+        message = re.escape(f"through a link added after the run began. Links made before this remain: 1 in {first}.")
+        with patch.object(install, "SKILLS", skills), self.assertRaisesRegex(ValueError, message):
+            self.run_install(["panel"], [first, Path(f"{first}/panel/../../skills/panel/extra")])
         self.assertEqual(sorted(skills.rglob("*")), before)
         self.assertLinked(first, ["panel"])
         # Another process could change a folder's path after the checks, before any link is made.
@@ -809,7 +807,8 @@ class InstallerTests(unittest.TestCase):
         into = os.fsencode(str(self.home)) + b"/caf\xe9/skills"
         result = subprocess.run([sys.executable, str(self.repo / "install.py"), "--dry-run", "--into", into, "panel"],
                                 capture_output=True, env=dict(os.environ, HOME=str(self.home),
-                                                              PYTHONIOENCODING="utf-8:strict"))
+                                                              PYTHONIOENCODING="utf-8:strict"),
+                                check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"/caf\\udce9/skills/panel", result.stdout)
 
@@ -883,9 +882,8 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((self.home / ".gemini").exists())
 
     def test_cycle_rejected(self):
-        with patch.dict(install.REQUIRES, panel=("deliver",)):
-            with self.assertRaisesRegex(ValueError, "Circular"):
-                self.run_install(["deps"], [self.dest])
+        with patch.dict(install.REQUIRES, panel=("deliver",)), self.assertRaisesRegex(ValueError, "Circular"):
+            self.run_install(["deps"], [self.dest])
         self.assertFalse(self.dest.exists())
 
     def test_docs_and_required_links_match_installer(self):
@@ -896,13 +894,13 @@ class InstallerTests(unittest.TestCase):
             path = install.SKILLS / name / "SKILL.md"
             text = path.read_text()
             # Any link into a sibling skill, inline or by reference, needs it as a prerequisite.
-            links = re.findall(r"(?:\]\(|^\s*\[[^\]]+\]:\s*)\.\./([\w-]+)/", text, re.M)
+            links = re.findall(r"(?:\]\(|^\s*\[[^\]]+\]:\s*)\.\./([\w-]+)/", text, re.MULTILINE)
             self.assertEqual(set(links), set(required), name)
-            versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.M).group(1))
+            versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.MULTILINE).group(1))
         self.assertEqual(len(versions), 1)
         # The README's skill table lists what each skill also installs.
         rows = dict(re.findall(r"^\| \[`([\w-]+)`\]\(skills/[\w-]+/SKILL\.md\) \| .* \| (.*) \|$",
-                               (ROOT / "README.md").read_text(), re.M))
+                               (ROOT / "README.md").read_text(), re.MULTILINE))
         self.assertEqual(set(rows), set(CHAINS))
         for name, also in rows.items():
             self.assertEqual(set(re.findall(r"`([\w-]+)`", also)), set(CHAINS[name]) - {name}, name)

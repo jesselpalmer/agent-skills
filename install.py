@@ -18,7 +18,6 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-
 SKILLS = Path(__file__).resolve().parent / "skills"
 REQUIRES = {
     "start-task": (),
