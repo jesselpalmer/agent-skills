@@ -1,0 +1,105 @@
+---
+import TableScroll from '../components/TableScroll.astro';
+import Base from '../layouts/Base.astro';
+import CopyCommand from '../components/CopyCommand.astro';
+import { getRepository } from '../lib/repo/index.ts';
+import { readmeCommand } from '../lib/readme-content.ts';
+import { repoUrl, site } from '../site.ts';
+
+const repo = getRepository();
+const featured = ['ci', 'coverage', 'panel', 'deliver', 'retro']
+  .map((name) => repo.byName.get(name))
+  .filter((skill) => skill !== undefined);
+const installCommand = readmeCommand('Install');
+const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;
+---
+
+<Base
+  jsonLd={[
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareSourceCode',
+      name: site.name,
+      description: site.description,
+      codeRepository: repoUrl,
+      license: 'https://opensource.org/licenses/MIT',
+      author: { '@type': 'Person', name: site.author.name, url: site.author.website },
+    },
+  ]}
+>
+  <section class="hero" aria-labelledby="hero-title">
+    <h1 id="hero-title">{site.name}</h1>
+    <p class="lead">{site.tagline}</p>
+    <p>
+      Plan work, review code, diagnose CI, find the test gaps that matter and ship changes. Use one skill on its own or
+      combine them into a full development workflow, in Claude Code, Codex, Gemini CLI and other agents that read
+      <code>SKILL.md</code> skills.
+    </p>
+    <h2 id="install-now">Install every skill</h2>
+    <CopyCommand command={installCommand} label="the install command" />
+    <p>
+      Needs Python 3.9 or later on macOS or Linux. The installer only adds links to the skills folders your agents
+      read. <a href="/install">Other ways to install</a>
+    </p>
+  </section>
+
+  <section aria-labelledby="featured">
+    <h2 id="featured">Start with one</h2>
+    <ul class="skill-list">
+      {
+        featured.map((skill) => (
+          <li>
+            <h3>
+              <a href={`/skills/${skill.name}`}>
+                <code>{skill.name}</code>
+              </a>
+            </h3>
+            <p>{skill.tagline}.</p>
+            <p>
+              <code>/{skill.readme.example}</code>
+            </p>
+          </li>
+        ))
+      }
+    </ul>
+    <p><a href="/skills">All {repo.skills.length} skills</a></p>
+  </section>
+
+  <section aria-labelledby="agents">
+    <h2 id="agents">Works in the agents you already use</h2>
+    <p>
+      The skills use the open <a href="https://agentskills.io/specification">Agent Skills</a> format. These are the
+      end-to-end checks recorded in the README.
+    </p>
+    <TableScroll label="compatibility checks by agent">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Agent</th>
+            <th scope="col">Status</th>
+            <th scope="col">Checked</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            repo.readme.compatibility.map((row) => (
+              <tr data-status={row.status}>
+                <th scope="row">{row.agent}</th>
+                <td>{statusLabel[row.status]}</td>
+                <td>{row.checked ?? 'Not yet'}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </TableScroll>
+  </section>
+
+  <section aria-labelledby="maintainer">
+    <h2 id="maintainer">Made by an engineer, for engineers</h2>
+    <p>
+      {site.name} is created and maintained by <a href={site.author.website}>{site.author.name}</a>. The source,
+      issues and every skill's instructions are on <a href={repoUrl}>GitHub</a>.
+    </p>
+  </section>
+</Base>

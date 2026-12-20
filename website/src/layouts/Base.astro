@@ -1,0 +1,66 @@
+---
+import Head from '../components/Head.astro';
+import { pagePath, repoUrl, site } from '../site.ts';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  imageAlt?: string;
+  jsonLd?: Record<string, unknown>[];
+  noindex?: boolean;
+}
+
+const props = Astro.props;
+const path = pagePath(Astro.url.pathname);
+const nav = [
+  { href: '/skills', label: 'Skills' },
+  { href: '/install', label: 'Install' },
+  { href: '/trust', label: 'Trust' },
+  { href: '/about', label: 'About' },
+];
+// The page itself is the current page; a page inside a section, such as one skill, marks its section.
+const current = (href: string) => (path === href ? 'page' : path.startsWith(`${href}/`) ? 'true' : undefined);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head {...props} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="site-nav" aria-label="Main">
+        <a class="site-name" href="/" aria-current={path === '/' ? 'page' : undefined}>{site.name}</a>
+        <ul>
+          {
+            nav.map((item) => (
+              <li>
+                <a href={item.href} aria-current={current(item.href)}>
+                  {item.label}
+                </a>
+              </li>
+            ))
+          }
+          <li><a href={repoUrl}>GitHub</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>
+        {site.name} is open source under the <a href={`${repoUrl}/blob/main/LICENSE`}>MIT license</a>. Created and
+        maintained by <a href={site.author.website}>{site.author.name}</a>.
+      </p>
+      <ul>
+        <li><a href={repoUrl}>Source on GitHub</a></li>
+        <li><a href={`${repoUrl}/issues`}>Report an issue</a></li>
+        <li><a href="/trust">How the skills stay in your control</a></li>
+      </ul>
+    </footer>
+  </body>
+</html>

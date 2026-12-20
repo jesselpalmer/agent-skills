@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'vitest';
+import { renderInline, renderMarkdown, resolveRepoLink } from '../../src/lib/markdown.ts';
+
+const names = new Set(['deliver', 'panel', 'prune', 'reconcile']);
+
+describe('links in repository files', () => {
+  test('a link to another skill goes to its page on this site', () => {
+    expect(resolveRepoLink('../panel/SKILL.md', 'skills/deliver/SKILL.md', names)).toBe('/skills/panel');
+    expect(resolveRepoLink('../reconcile/SKILL.md#apply', 'skills/backlog/SKILL.md', names)).toBe(
+      '/skills/reconcile#apply',
+    );
+  });
+
+  test('a link to any other repository file goes to GitHub', () => {
+    expect(resolveRepoLink('scripts/delete_local.py', 'skills/prune/SKILL.md', names)).toBe(
+      'https://github.com/jesselpalmer/codepail/blob/main/skills/prune/scripts/delete_local.py',
+    );
+    expect(resolveRepoLink('tests/', 'README.md', names)).toBe('https://github.com/jesselpalmer/codepail/tree/main/tests/');
+  });
+
+  test("a skill's own anchors stay on its page, other files' anchors go to GitHub", () => {
+    expect(resolveRepoLink('#merge', 'skills/deliver/SKILL.md', names)).toBe('#merge');
+    expect(resolveRepoLink('#compatibility', 'README.md', names)).toBe(
+      'https://github.com/jesselpalmer/codepail/blob/main/README.md#compatibility',
+    );
+  });
+
+  test('README anchors with a home on this site go there', () => {
+    expect(resolveRepoLink('#compatibility', 'README.md', names, { compatibility: '/install#compatibility' })).toBe(
+      '/install#compatibility',
+    );
+  });
+
+  test('external links are left alone', () => {
+    expect(resolveRepoLink('https://agentskills.io/specification', 'README.md', names)).toBe(
+      'https://agentskills.io/specification',
+    );
+  });
+
+  test('a link out of the repository stops the build', () => {
+    expect(() => resolveRepoLink('../../../etc/passwd', 'skills/deliver/SKILL.md', names)).toThrow(/outside/);
+  });
+});
+
+describe('rendering', () => {
+  test("headings move down so a file's # heading fits under the page's own", async () => {
+    const { html } = await renderMarkdown('# Top\n\n## Next', 'skills/deliver/SKILL.md', names, { headingOffset: 2 });
+    expect(html).toMatch(/<h3[^>]*>Top<\/h3>/);
+    expect(html).toMatch(/<h4[^>]*>Next<\/h4>/);
+  });
+
+  test('shell blocks get a copy button only when asked', async () => {
+    const markdown = '```sh\npython3 install.py\n```';
+    const plain = await renderMarkdown(markdown, 'README.md', names);
+    expect(plain.html).not.toContain('data-copy');
+    const copyable = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
+    expect(copyable.html).toContain('data-copy="python3 install.py"');
+    expect(copyable.html).toMatch(/<button[^>]*hidden/);
+  });
+
+  test('tables scroll inside a labelled region', async () => {
+    const { html } = await renderMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |', 'README.md', names);
+    expect(html).toContain('class="table-scroll"');
+    expect(html).toContain('aria-label="Table: A, B"');
+  });
+
+  test('text stays as written, with no curly quotes added', async () => {
+    expect(await renderInline("Don't \"quote\" -- me", 'README.md', names)).toBe('Don\'t "quote" -- me');
+  });
+});

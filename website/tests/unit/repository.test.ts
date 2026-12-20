@@ -1,0 +1,71 @@
+import { execFileSync } from 'node:child_process';
+import { describe, expect, test } from 'vitest';
+import { loadRepository } from '../../src/lib/repo/index.ts';
+import { listFolders, readText } from '../../src/lib/repo/files.ts';
+import { installationOrder } from '../../src/lib/repo/installer.ts';
+
+const repo = loadRepository();
+
+describe('the repository the site is built from', () => {
+  test('has no consistency problems', () => {
+    expect(repo.problems).toEqual([]);
+  });
+
+  test('gives every skill folder a page, in catalog order', () => {
+    const folders = listFolders(repo.root, 'skills').sort();
+    expect(repo.skills.map((skill) => skill.name).sort()).toEqual(folders);
+    expect(repo.skills).toHaveLength(17);
+  });
+
+  test('puts every skill in exactly one job', () => {
+    const placed = repo.jobs.flatMap((job) => job.skills.map((skill) => skill.name));
+    expect(placed.sort()).toEqual(repo.skills.map((skill) => skill.name).sort());
+  });
+
+  test('gives every skill a reach level with its evidence', () => {
+    const levels = new Set(repo.reach.map((level) => level.id));
+    for (const skill of repo.skills) {
+      expect(levels.has(skill.catalog.reach), skill.name).toBe(true);
+      expect(skill.catalog.reachEvidence.quote.length, skill.name).toBeGreaterThan(0);
+    }
+  });
+
+  test('describes read-only skills as changing nothing', () => {
+    for (const skill of repo.skills.filter((s) => s.catalog.reach === 'reads')) {
+      expect(skill.catalog.canModify, skill.name).toEqual([]);
+    }
+  });
+
+  test('installs prerequisites in the same order as install.py', () => {
+    const script = [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'import install',
+      'print(json.dumps({name: install.installation_order([name]) for name in install.REQUIRES}))',
+    ].join('\n');
+    const output = execFileSync('python3', ['-c', script, repo.root], {
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+    });
+    const python = JSON.parse(output) as Record<string, string[]>;
+    expect(Object.keys(python).sort()).toEqual([...repo.requirements.keys()].sort());
+    for (const [name, order] of Object.entries(python)) {
+      expect(installationOrder(repo.requirements, [name]), name).toEqual(order);
+    }
+  });
+
+  test('takes names, descriptions and Codex prompts from the skill files', () => {
+    for (const skill of repo.skills) {
+      const text = readText(repo.root, skill.path);
+      expect(text, skill.name).toContain(`name: ${skill.name}`);
+      expect(skill.description.length, skill.name).toBeGreaterThan(20);
+      expect(skill.codexPrompt, skill.name).toMatch(/\S/);
+    }
+  });
+
+  test('finds written test cases for every skill', () => {
+    for (const skill of repo.skills) {
+      expect(skill.scenarios.length, skill.name).toBeGreaterThan(0);
+    }
+  });
+});
