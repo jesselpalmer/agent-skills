@@ -33,8 +33,12 @@ def guard(ref, oid, phase):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exclusive", required=True, action="store_true",
-                        help="I verified prune eligibility and exclude competing use through deletion")
+    parser.add_argument(
+        "--exclusive",
+        required=True,
+        action="store_true",
+        help="I verified prune eligibility and exclude competing use through deletion",
+    )
     parser.add_argument("ref")
     parser.add_argument("oid")
     args = parser.parse_args()
@@ -44,20 +48,21 @@ def main():
         parser.error("supply a full local branch ref and exact commit ID")
     if git("rev-parse", "--show-ref-format").stdout != b"files\n" or not direct(ref, oid):
         parser.error("unsupported backend or direct branch mismatch")
-    if (git("rev-parse", "--is-bare-repository").stdout == b"true\n"
-            and git("symbolic-ref", "HEAD").stdout.rstrip(b"\n") == os.fsencode(ref)):
+    if git("rev-parse", "--is-bare-repository").stdout == b"true\n" and git("symbolic-ref", "HEAD").stdout.rstrip(
+        b"\n"
+    ) == os.fsencode(ref):
         parser.error("preserve the bare repository HEAD target")
     # Add one invocation-scoped hook alongside all configured and native hooks.
     name = "prune" + uuid.uuid4().hex
     command = shlex.join([sys.executable, str(Path(__file__).resolve()), "--guard", ref, oid])
-    config = ["-c", f"hook.{name}.event=reference-transaction",
-              "-c", f"hook.{name}.command={command}"]
+    config = ["-c", f"hook.{name}.event=reference-transaction", "-c", f"hook.{name}.command={command}"]
     if name.encode() not in git(*config, "hook", "list", "reference-transaction").stdout.splitlines():
         parser.error("Git cannot register the transaction guard")
-    git(*config, "branch", "-d", "--", ref[len("refs/heads/"):])
+    git(*config, "branch", "-d", "--", ref[len("refs/heads/") :])
     # Git reports even expected absence on stderr. Keep all other diagnostics.
-    result = subprocess.run(["git", "show-ref", "--exists", ref], stderr=subprocess.PIPE,
-                            env=dict(os.environ, LC_ALL="C"), check=False)
+    result = subprocess.run(
+        ["git", "show-ref", "--exists", ref], stderr=subprocess.PIPE, env=dict(os.environ, LC_ALL="C"), check=False
+    )
     diagnostics = result.stderr.splitlines(keepends=True)
     if result.returncode == 2 and b"error: reference does not exist\n" in diagnostics:
         diagnostics.remove(b"error: reference does not exist\n")
