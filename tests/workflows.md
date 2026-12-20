@@ -123,3 +123,4 @@ These files use the same prompt conventions. Each file's introduction states its
 - [`retro`](retro.md)
 - [`wrap`](wrap.md)
 - [`release`](release.md)
+- [`start-task`](start-task.md)
