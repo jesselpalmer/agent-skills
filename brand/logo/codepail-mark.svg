@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Codepail">
+  <title>Codepail</title>
+  <g id="pail" fill="#6B2B20">
+    <path id="bail-and-lid" fill-rule="evenodd" d="M8 20A16 16 0 0 1 24 4H40A16 16 0 0 1 56 20L55.219 26.248A2 2 0 0 1 53.234 28L10.766 28A2 2 0 0 1 8.781 26.248ZM12 20H52A12 12 0 0 0 40 8H24A12 12 0 0 0 12 20Z"/>
+    <path id="tier-2" d="M9.641 33.124A1 1 0 0 1 10.633 32L53.367 32A1 1 0 0 1 54.359 33.124L53.328 41.372A3 3 0 0 1 50.352 44L13.648 44A3 3 0 0 1 10.672 41.372Z"/>
+    <path id="tier-3" d="M11.641 49.124A1 1 0 0 1 12.633 48L51.367 48A1 1 0 0 1 52.359 49.124L51.407 56.744A6 6 0 0 1 45.453 62L18.547 62A6 6 0 0 1 12.593 56.744Z"/>
+  </g>
+  <rect id="grip" x="24" y="2" width="16" height="8" rx="4" fill="#E05A2B"/>
+</svg>

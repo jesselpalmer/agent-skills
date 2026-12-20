@@ -1,0 +1,12 @@
+{
+  "name": "codepail",
+  "description": "A toolbox of agent skills for software engineers: plan work, review code, diagnose CI, find test coverage gaps, and deliver changes.",
+  "author": {
+    "name": "Jesse Palmer",
+    "url": "https://github.com/jesselpalmer"
+  },
+  "homepage": "https://github.com/jesselpalmer/codepail",
+  "repository": "https://github.com/jesselpalmer/codepail",
+  "license": "MIT",
+  "keywords": ["agent-skills", "code-review", "ci", "test-coverage", "git-worktrees", "subagents"]
+}

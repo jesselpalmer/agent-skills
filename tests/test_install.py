@@ -414,6 +414,46 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("Already linked", self.cli("deliver"))
         self.assertEqual(os.readlink(link), relative)
 
+    @unittest.skipUnless(shutil.which("find"), "find is not installed")
+    def test_readme_uninstall_command_removes_only_this_checkouts_links(self):
+        # The README's uninstall command matches links by their target text, so it relies on the
+        # installer writing absolute, resolved targets into this checkout.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        (command,) = re.findall(r"(?m)^find .* -delete$", readme)
+        # A skills folder may itself be a link to a folder elsewhere.
+        extra = self.home / "extra skills"
+        (self.home / "real extra skills").mkdir()
+        extra.symlink_to(self.home / "real extra skills")
+        self.cli("--agent", "all", "--into", str(extra))
+        # The README says to add each --into folder to the list.
+        command = command.replace(" -maxdepth", f' "{extra}" -maxdepth', 1)
+        folders = [self.dest, self.claude_dest, self.antigravity_dest, extra]
+        installed = {folder / name for folder in folders for name in CHAINS}
+        other = self.home / "other checkout" / "skills" / "panel"
+        other.mkdir(parents=True)
+        kept = [self.dest / "other", self.claude_dest / "mine", self.claude_dest / "notes"]
+        kept[0].symlink_to(other)
+        kept[1].mkdir()
+        kept[2].symlink_to("mine")
+
+        def run(text):
+            result = subprocess.run(
+                ["sh", "-c", text], cwd=self.repo, env=self.installer_env(), capture_output=True, text=True, check=False
+            )
+            # Every listed folder exists here, so find should neither fail nor complain.
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            return result.stdout
+
+        preview = run(command.replace(" -delete", ""))
+        self.assertEqual({Path(line) for line in preview.splitlines()}, installed)
+        self.assertTrue(all(os.path.islink(link) for link in installed))
+        self.assertEqual({Path(line) for line in run(command).splitlines()}, installed)
+        self.assertFalse(any(os.path.lexists(link) for link in installed))
+        self.assertTrue(all(os.path.lexists(path) for path in kept))
+        self.assertTrue(all(folder.is_dir() for folder in folders))
+        self.assertTrue(extra.is_symlink())
+        self.assertTrue((self.repo / "skills" / "deliver" / "SKILL.md").is_file())
+
     def test_blocked_destination_and_ancestor_fail_in_both_modes(self):
         self.dest.parent.mkdir()
         for path in [self.dest, self.dest.parent]:
@@ -527,7 +567,7 @@ class InstallerTests(unittest.TestCase):
         cases = {
             "": "--into needs a folder path",
             "  ": "--into needs a folder path",
-            "~no-such-user-for-agent-skills/skills": "Cannot find the home folder named in --into",
+            "~no-such-user-for-codepail/skills": "Cannot find the home folder named in --into",
             str(self.repo / "skills/panel/extra"): "is inside this checkout's skills folder",
             str(self.repo / "skills/new"): "is inside this checkout's skills folder",
             str(self.home / "checkout link/skills/new"): "is inside this checkout's skills folder",
