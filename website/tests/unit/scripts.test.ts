@@ -3,6 +3,8 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { loadRepository } from '../../src/lib/repo/index.ts';
+import { setReviewed } from '../../scripts/review-skills.mjs';
 import { fixture, replaceOnce, type Fixture } from './fixture.ts';
 
 const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [path.join('scripts', script), ...args], { encoding: 'utf8' });
@@ -62,5 +64,46 @@ describe('the brand files in public/', () => {
         '',
       ].join('\n'),
     );
+  });
+});
+
+describe('recording a review of a skill', () => {
+  let copy: Fixture | undefined;
+  afterEach(() => copy?.cleanup());
+
+  test('clears the problem a changed skill causes, and only for the skills named', () => {
+    copy = fixture();
+    const data = path.join(copy.website, 'src', 'data', 'skills.yaml');
+    copy.edit('skills/retro/SKILL.md', (text) => `${text}\nOne more line.\n`);
+    copy.edit('skills/wrap/SKILL.md', (text) => `${text}\nOne more line.\n`);
+    expect(loadRepository(copy.root, copy.website).problems.join('\n')).toMatch(/skills\.retro\.reviewed: skills\/retro has changed/);
+
+    const result = run('review-skills.mjs', '--root', copy.root, '--data', data, 'retro');
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toMatch(/^skills\.retro\.reviewed: [0-9a-f]{12} -> [0-9a-f]{12}\n$/);
+    expect(result.status).toBe(0);
+    const problems = loadRepository(copy.root, copy.website).problems;
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/skills\.wrap\.reviewed: skills\/wrap has changed/);
+  });
+
+  test('refuses to guess which skills were checked', () => {
+    expect(run('review-skills.mjs').status).toBe(2);
+    const unknown = run('review-skills.mjs', 'retrospective');
+    expect(unknown.status).toBe(2);
+    expect(unknown.stderr).toMatch(/^No skill named retrospective\. Skills: backlog, ci, /);
+  });
+
+  test('keeps the rest of the entry as written', () => {
+    const text = 'jobs: []\nskills:\n  ci:\n    job: check\n\n    bare: x\n  wrap:\n    reviewed: \'aaaaaaaaaaaa\'\n    job: tidy\n';
+    expect(setReviewed(text, 'ci', '0123456789ab')).toEqual({
+      text: "jobs: []\nskills:\n  ci:\n    reviewed: '0123456789ab'\n    job: check\n\n    bare: x\n  wrap:\n    reviewed: 'aaaaaaaaaaaa'\n    job: tidy\n",
+      before: undefined,
+    });
+    expect(setReviewed(text, 'wrap', '0123456789ab')).toEqual({
+      text: "jobs: []\nskills:\n  ci:\n    job: check\n\n    bare: x\n  wrap:\n    reviewed: '0123456789ab'\n    job: tidy\n",
+      before: 'aaaaaaaaaaaa',
+    });
+    expect(() => setReviewed(text, 'retro', '0123456789ab')).toThrow('src/data/skills.yaml has no entry for retro under skills:. Write one first.');
   });
 });

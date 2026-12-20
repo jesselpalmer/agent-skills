@@ -75,6 +75,11 @@ describe('the repository check catches', () => {
       /tests\/ci\.md:\d+: this row has 3 cells, not 2/,
     ],
     [
+      'any other change to a skill since its entry was checked',
+      (f) => f.edit('skills/retro/SKILL.md', (t) => `${t}\nOne more line.\n`),
+      /skills\.retro\.reviewed: skills\/retro has changed since this entry was checked against it \(fingerprint [0-9a-f]{12}, now [0-9a-f]{12}\)\. Reread the entry against the skill, update what no longer holds, then run npm run review:skills -- retro in website\//,
+    ],
+    [
       'a quote that is no longer in its skill',
       (f) => f.edit('skills/panel/SKILL.md', (t) => replaceOnce(t, 'Lead with the verdict and most consequential finding.', 'Lead with the verdict.')),
       /skills\.panel\.outputEvidence\[0\]: "Lead with the verdict and most consequential finding/,

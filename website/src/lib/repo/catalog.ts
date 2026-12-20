@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
+import { DIGEST_LENGTH, skillDigest } from './digest.ts';
 import { exists, readText } from './files.ts';
 
 /**
@@ -27,6 +28,10 @@ export const relationKinds = [
 ] as const;
 
 const skill = z.strictObject({
+  /** The fingerprint of the skill's folder when this entry was last checked against it (digest.ts). */
+  reviewed: z
+    .string()
+    .regex(new RegExp(`^[0-9a-f]{${DIGEST_LENGTH}}$`), `should be the ${DIGEST_LENGTH}-character fingerprint that npm run review:skills records`),
   job: z.string(),
   reach: z.enum(reachIds),
   reachEvidence: evidence,
@@ -236,6 +241,15 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   data.greenCi.evidence.forEach((e, j) => check(`greenCi.evidence[${j}]`, e.quote, e.source));
   for (const [name, entry] of Object.entries(data.skills)) {
     const at = `skills.${name}`;
+    // Quotes catch a reworded sentence; this catches every other change to what the skill does.
+    if (names.has(name)) {
+      const digest = skillDigest(root, name);
+      if (entry.reviewed !== digest) {
+        problems.push(
+          `${at}.reviewed: skills/${name} has changed since this entry was checked against it (fingerprint ${entry.reviewed}, now ${digest}). Reread the entry against the skill, update what no longer holds, then run npm run review:skills -- ${name} in website/.`,
+        );
+      }
+    }
     if (!jobs.has(entry.job)) problems.push(`${at}.job: "${entry.job}" is not one of the jobs.`);
     check(`${at}.reachEvidence`, entry.reachEvidence.quote, entry.reachEvidence.source);
     entry.bareEvidence.forEach((e, i) => check(`${at}.bareEvidence[${i}]`, e.quote, e.source));
