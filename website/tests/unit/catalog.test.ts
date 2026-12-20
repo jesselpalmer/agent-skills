@@ -1,37 +1,70 @@
 import { describe, expect, test } from 'vitest';
-import { checkCatalog, loadCatalog } from '../../src/lib/repo/catalog.ts';
-import { repoRoot } from '../../src/lib/repo/files.ts';
+import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill } from '../../src/lib/repo/catalog.ts';
+import { exists, listFolders, repoRoot } from '../../src/lib/repo/files.ts';
 
 const root = repoRoot();
 const catalog = loadCatalog();
-const names = Object.keys(catalog.skills);
-const copy = () => structuredClone(catalog);
+// The skills that exist, from the repository, not from the catalog being checked.
+const names = listFolders(root, 'skills').filter((name) => exists(root, `skills/${name}/SKILL.md`));
+
+/** A copy of the catalog with one skill's entry changed. */
+function withSkill(name: string, change: (entry: CatalogSkill) => void): Catalog {
+  const changed = structuredClone(catalog);
+  const entry = changed.skills[name];
+  if (entry === undefined) throw new Error(`${name} is missing from the catalog`);
+  change(entry);
+  return changed;
+}
+
+const problems = (data: Catalog) => checkCatalog(data, root, names).join('\n');
 
 describe('the catalog check', () => {
   test('accepts the catalog as it is', () => {
     expect(checkCatalog(catalog, root, names)).toEqual([]);
   });
 
-  test('catches a quote its source file does not contain', () => {
-    const changed = copy();
-    const triage = changed.skills['triage'];
-    if (triage === undefined) throw new Error('triage is missing');
-    triage.reachEvidence.quote = 'Triage may edit anything it likes.';
-    expect(checkCatalog(changed, root, names).join('\n')).toMatch(/triage\.reachEvidence/);
+  const quoteKinds: [string, Catalog, RegExp][] = [
+    ['a reach quote', withSkill('triage', (e) => (e.reachEvidence.quote = 'Triage may edit anything it likes.')), /skills\.triage\.reachEvidence:/],
+    ['a change it can make', withSkill('deliver', (e) => (e.canModify[0]!.evidence.quote = 'Deliver may do anything.')), /skills\.deliver\.canModify\[0\]:/],
+    ["a thing it won't do", withSkill('prune', (e) => (e.never[0]!.quote = 'Prune deletes everything.')), /skills\.prune\.never\[0\]:/],
+    ['a phrase that narrows a run, ignoring case', withSkill('deliver', (e) => (e.modifiers[0]!.say = 'please be careful')), /skills\.deliver\.modifiers\[0\]\.say:/],
+    ['an example prompt', withSkill('ci', (e) => e.examples.push({ prompt: 'ci Make it green somehow.', source: 'README.md' })), /skills\.ci\.examples\[\d+\]:/],
+    ['a report section', withSkill('triage', (e) => (e.outputSections![0] = 'Things to do')), /skills\.triage\.outputSections\[0\]:/],
+    ['a label meaning', withSkill('panel', (e) => (e.vocabulary!.meanings!['CLEAN'] = 'when it looks fine.')), /skills\.panel\.vocabulary\.meanings\.CLEAN:/],
+  ];
+  for (const [what, data, expected] of quoteKinds) {
+    test(`catches ${what} its source no longer contains`, () => {
+      expect(problems(data)).toMatch(expected);
+    });
+  }
+
+  test('catches a meaning for a label the skill does not use', () => {
+    const data = withSkill('panel', (e) => (e.vocabulary!.meanings!['MAYBE'] = 'when unsure.'));
+    expect(problems(data)).toMatch(/"MAYBE" is not one of the terms/);
+  });
+
+  test('catches a quote from a file that does not exist', () => {
+    const data = withSkill('ci', (e) => (e.reachEvidence.source = 'skills/ci/NOTES.md'));
+    expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci\/NOTES\.md, which does not exist/);
+  });
+
+  test('catches a stopping-point phrase its source does not use', () => {
+    const changed = structuredClone(catalog);
+    changed.stoppingPoints[2]!.alsoSaidAs = ['merge it anyway'];
+    expect(problems(changed)).toMatch(/stoppingPoints\[2\]\.alsoSaidAs\[0\]:/);
   });
 
   test('catches a skill missing from the catalog, and one that does not exist', () => {
-    const changed = copy();
+    const changed = structuredClone(catalog);
     const { panel, ...rest } = changed.skills;
     changed.skills = { ...rest, ghost: panel! };
-    const problems = checkCatalog(changed, root, names).join('\n');
-    expect(problems).toMatch(/panel/);
-    expect(problems).toMatch(/ghost/);
+    const found = problems(changed);
+    expect(found).toMatch(/skills\.panel: missing/);
+    expect(found).toMatch(/skills\.ghost: there is no skills\/ghost\/SKILL\.md/);
   });
 
   test('catches a related skill that does not exist', () => {
-    const changed = copy();
-    changed.skills['ci']?.related.push({ skill: 'nonexistent', basis: 'test' });
-    expect(checkCatalog(changed, root, names).join('\n')).toMatch(/nonexistent/);
+    const data = withSkill('ci', (e) => e.related.push({ skill: 'nonexistent', basis: 'editorial' }));
+    expect(problems(data)).toMatch(/skills\.ci\.related\[\d+\]: no skill named nonexistent/);
   });
 });

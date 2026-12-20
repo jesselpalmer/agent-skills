@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
-import { readmeCommand } from '../../src/lib/readme-content.ts';
+import { installCommandFor, readmeCommand } from '../../src/lib/readme-content.ts';
 import { invocationsFor } from '../../src/lib/invocation.ts';
 import { cloneUrl, site } from '../../src/site.ts';
 
@@ -14,7 +14,8 @@ describe('commands the site offers match the README', () => {
   });
 
   test('skill pages install one skill the way the README documents', () => {
-    expect(readme).toContain('`python3 install.py deliver`');
+    expect(readme).toContain('To select a subset, add skill names to the command.');
+    expect(installCommandFor('ci')).toBe(`git clone ${cloneUrl} && cd ${site.repo.name} && python3 install.py ci`);
   });
 
   test("each skill's run command follows the README's table for that agent", () => {
@@ -22,10 +23,9 @@ describe('commands the site offers match the README', () => {
     if (deliver === undefined) throw new Error('deliver is missing');
     const runs = invocationsFor('deliver', 'Fix issue #42.', repo.readme.invocation);
     const byAgent = new Map(runs.flatMap((run) => run.agents.map((agent) => [agent, run])));
-    expect(byAgent.get('Claude Code')?.command).toBe('/deliver Fix issue #42.');
-    expect(byAgent.get('Codex')?.command).toBe('$deliver Fix issue #42.');
-    expect(byAgent.get('Gemini CLI')?.command).toBeNull();
-    expect(byAgent.get('Gemini CLI')?.hint).toMatch(/deliver skill by name/);
+    expect(byAgent.get('Claude Code')).toMatchObject({ style: 'slash', command: '/deliver Fix issue #42.' });
+    expect(byAgent.get('Codex')).toMatchObject({ style: 'dollar', command: '$deliver Fix issue #42.' });
+    expect(byAgent.get('Gemini CLI')).toMatchObject({ style: 'name', hint: expect.stringMatching(/deliver skill by name/) });
     for (const row of repo.readme.invocation) {
       expect(readme).toContain(row.cell);
     }

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { createMarkdownProcessor, type MarkdownHeading } from '@astrojs/markdown-remark';
 import type { Element, Root } from 'hast';
+import type { Root as MdastRoot } from 'mdast';
 import GithubSlugger from 'github-slugger';
 import { visit } from 'unist-util-visit';
 import { sourceUrl } from '../site.ts';
@@ -31,6 +32,12 @@ export interface RenderOptions {
    * as two reports that both have a "Cause" section.
    */
   idPrefix?: string;
+  /**
+   * Pass raw HTML in the Markdown through to the page (the default, for the project's own files).
+   * Recorded agent runs quote logs and other people's text, so they set this to false and any
+   * HTML in them shows as text.
+   */
+  rawHtml?: boolean;
 }
 
 interface PluginOptions extends Required<RenderOptions> {
@@ -41,16 +48,25 @@ interface PluginOptions extends Required<RenderOptions> {
 
 const SHELL = new Set(['sh', 'shell', 'bash', 'zsh', 'console']);
 
-const EXTERNAL = /^[a-z][a-z0-9+.-]*:/i;
+const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
+const SAFE_SCHEMES = new Set(['http', 'https', 'mailto']);
 
-/** Where a relative link in a repository file should point on the website. */
+/**
+ * Where a link in a repository file should point on the website. Paths resolve the way GitHub
+ * resolves them: relative to the file, or to the repository root when they start with /.
+ */
 export function resolveRepoLink(
   href: string,
   file: string,
   skillNames: ReadonlySet<string>,
   anchors: Readonly<Record<string, string>> = {},
 ): string {
-  if (EXTERNAL.test(href) || href.startsWith('//')) return href;
+  const scheme = SCHEME.exec(href)?.[1]?.toLowerCase();
+  if (scheme !== undefined) {
+    if (!SAFE_SCHEMES.has(scheme)) throw new Error(`${file} has a ${scheme}: link, which the website doesn't show: ${href}`);
+    return href;
+  }
+  if (href.startsWith('//')) return `https:${href}`;
   if (href.startsWith('#')) {
     const mapped = anchors[href.slice(1)];
     if (mapped !== undefined) return mapped;
@@ -59,7 +75,9 @@ export function resolveRepoLink(
     return /^skills\/[a-z0-9-]+\/SKILL\.md$/.test(file) ? href : `${sourceUrl(file)}${href}`;
   }
   const [target = '', fragment] = href.split('#', 2);
-  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
+  const resolved = target.startsWith('/')
+    ? path.posix.normalize(target.slice(1))
+    : path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
   const skill = /^skills\/([a-z0-9-]+)\/SKILL\.md$/.exec(resolved)?.[1];
   if (skill !== undefined && skillNames.has(skill)) {
     return `/skills/${skill}${fragment ? `#${fragment}` : ''}`;
@@ -79,9 +97,15 @@ function textOf(node: Element | Root): string {
   return text;
 }
 
-/** Wrap a highlighted shell block the way CopyCommand does, with a button the copy script shows. */
+/**
+ * Wrap a highlighted shell block the way CopyCommand does, with a button the copy script shows. The
+ * block's code element is what the script selects when the clipboard is unavailable.
+ */
 function copyable(pre: Element): Element {
   const command = textOf(pre).replace(/\n+$/, '');
+  const code = pre.children.find((child): child is Element => child.type === 'element' && child.tagName === 'code');
+  if (code === undefined) throw new Error('A highlighted shell block has no code element to copy.');
+  code.properties['dataCopyText'] = '';
   return {
     type: 'element',
     tagName: 'div',
@@ -106,7 +130,9 @@ function copyable(pre: Element): Element {
 
 /**
  * Wrap a table so it scrolls sideways on small screens, labelled by its column headings. Labels
- * must be unique on a page, so a repeated one gets a number.
+ * must be unique on a page, so a repeated one gets a number. The count is per rendered document:
+ * a page that renders several documents relies on their tables having different headings, which
+ * the axe checks in the browser tests confirm.
  */
 function scrollable(table: Element, used: Map<string, number>): Element {
   const headings: string[] = [];
@@ -193,7 +219,21 @@ function rehypeRepoLinks(options: PluginOptions) {
   };
 }
 
-/** Shiki themes for code blocks. Colors come from CSS variables so light and dark both work. */
+/** Show raw HTML in the Markdown as text instead of passing it through to the page. */
+function remarkHtmlAsText() {
+  return (tree: MdastRoot) => {
+    visit(tree, 'html', (node, index, parent) => {
+      if (parent === undefined || index === undefined) return;
+      parent.children[index] = { type: 'text', value: node.value };
+    });
+  };
+}
+
+/**
+ * Shiki themes for code blocks. With defaultColor: false, Shiki writes both themes' colors as CSS
+ * variables in style attributes, which is why the CSP in vercel.json allows style-src-attr
+ * 'unsafe-inline' (and nothing inline in script-src or style-src).
+ */
 export const shikiConfig = {
   themes: { light: 'github-light', dark: 'github-dark' },
   defaultColor: false,
@@ -211,6 +251,7 @@ function processorFor(options: PluginOptions) {
       shikiConfig,
       // Show the repository's text as written: no curly quotes or dashes it does not have.
       smartypants: false,
+      remarkPlugins: options.rawHtml ? [] : [remarkHtmlAsText],
       rehypePlugins: [[rehypeRepoLinks, options]],
     });
     processors.set(key, processor);
@@ -231,6 +272,7 @@ export async function renderMarkdown(
     anchors: options.anchors ?? {},
     copyShell: options.copyShell ?? false,
     idPrefix: options.idPrefix ?? '',
+    rawHtml: options.rawHtml ?? true,
   });
   const { code, metadata } = await processor.render(markdown);
   return { html: code, headings: metadata.headings };
@@ -241,7 +283,7 @@ export async function renderInline(
   markdown: string,
   file: string,
   skillNames: ReadonlySet<string>,
-  options: Pick<RenderOptions, 'anchors'> = {},
+  options: Pick<RenderOptions, 'anchors' | 'rawHtml'> = {},
 ): Promise<string> {
   const { html } = await renderMarkdown(markdown, file, skillNames, options);
   return html.replace(/^<p>([\s\S]*)<\/p>\s*$/, '$1');

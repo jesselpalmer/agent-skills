@@ -6,7 +6,7 @@
 interface Props {
   names: readonly string[];
   /** A section of each skill page to link to, such as #skill-changes. */
-  section?: string;
+  section?: `#${string}`;
   /** The word before the last name. */
   conjunction?: 'and' | 'or';
 }

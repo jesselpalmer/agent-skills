@@ -3,8 +3,9 @@ import path from 'node:path';
 
 /**
  * The repository the site describes. Astro, Vitest and Playwright all run from website/, so the
- * repository is its parent. CODEPAIL_REPO_ROOT points the build at another checkout, which the
- * tests use for fixtures.
+ * repository is its parent. CODEPAIL_REPO_ROOT points the loaders at another checkout, which the
+ * unit tests use for edited copies. The dev server's file watcher and scripts/check-links.mjs
+ * don't read it.
  */
 export function repoRoot(): string {
   const root = path.resolve(process.env['CODEPAIL_REPO_ROOT'] ?? path.join(process.cwd(), '..'));

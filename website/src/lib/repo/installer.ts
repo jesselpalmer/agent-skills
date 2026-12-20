@@ -28,6 +28,11 @@ export function parseRequirements(source: string): Requirements {
   if (keys.length !== map.size) {
     throw new Error('install.py REQUIRES has entries this parser could not read.');
   }
+  for (const [name, needs] of map) {
+    for (const required of needs) {
+      if (!map.has(required)) throw new Error(`install.py REQUIRES: ${name} needs ${required}, which has no entry of its own.`);
+    }
+  }
   return map;
 }
 

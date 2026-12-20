@@ -8,7 +8,7 @@ recording:
   model: Claude Fable 5.2
   date: 2026-12-20
   commit: 73644a036d93d6b925a093911a7bc59787d0fe13
-  platform: Linux only
+  platform: Linux
 demos:
   - id: ci
     folder: ci

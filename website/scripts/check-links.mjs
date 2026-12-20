@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
  * Checks the built site without a network: every internal link and fragment, every link to a
- * file in this repository on GitHub, the sitemap, and duplicate ids. External links are checked
- * separately in CI, because they need the network and can fail for reasons outside this repo.
+ * file in this repository on GitHub (against the checkout, including heading anchors), canonical
+ * and social URLs, the sitemap, duplicate ids, and that no file names the repository's old name.
+ * Other external links are checked separately in CI, because they need the network and can fail
+ * for reasons outside this repository.
  *
- * Usage: node scripts/check-links.mjs [dist folder]
+ * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -12,13 +14,13 @@ import { fileURLToPath } from 'node:url';
 import GithubSlugger from 'github-slugger';
 import { fromHtml } from 'hast-util-from-html';
 import { visit } from 'unist-util-visit';
+import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const website = path.resolve(here, '..');
-const repoRoot = path.resolve(website, '..');
 const dist = path.resolve(process.argv[2] ?? path.join(website, 'dist'));
+const repoRoot = path.resolve(process.argv[3] ?? path.join(website, '..'));
 const site = new URL('https://codepail.dev');
-const repoBlob = /^https:\/\/github\.com\/jesselpalmer\/codepail\/(blob|tree)\/main\/([^#?]*)(?:#(.*))?$/;
 // Built in two parts so this file does not itself contain the old name the repository test looks for.
 const oldRepository = ['jesselpalmer', 'agent-skills'].join('/');
 
@@ -87,17 +89,53 @@ for (const file of files) {
   }
 }
 
+/**
+ * Whether each line, fed in order, is part of a fenced code block. Same rules as fenceTracker() in
+ * src/lib/repo/tables.ts: a fence closes only with the same character, at least as many of them.
+ */
+function fenceTracker() {
+  let open = null;
+  return (line) => {
+    const match = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (open === null) {
+      if (match === null || (match[1].startsWith('`') && match[2].includes('`'))) return false;
+      open = { char: match[1][0], length: match[1].length };
+      return true;
+    }
+    if (match !== null && match[1][0] === open.char && match[1].length >= open.length && match[2].trim() === '') open = null;
+    return true;
+  };
+}
+
+/**
+ * A heading's text as GitHub slugs it: code spans keep their text (underscores included), links
+ * keep their label, and emphasis markers go.
+ */
+function headingText(markdown) {
+  return markdown
+    .split(/(`+[^`]*`+)/)
+    .map((part) =>
+      part.startsWith('`')
+        ? part.replace(/^`+|`+$/g, '')
+        : part
+            .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/\*+/g, '')
+            .replace(/(^|\W)_+|_+(?=\W|$)/g, '$1'),
+    )
+    .join('');
+}
+
 /** GitHub's heading ids for a Markdown file in the repository. */
 const githubAnchors = new Map();
 function anchorsOf(repoPath) {
   if (!githubAnchors.has(repoPath)) {
     const slugger = new GithubSlugger();
     const ids = new Set();
-    let fenced = false;
+    const fenced = fenceTracker();
     for (const line of readFileSync(path.join(repoRoot, repoPath), 'utf8').split('\n')) {
-      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-      const heading = !fenced && /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-      if (heading) ids.add(slugger.slug(heading[1].replace(/[`*_]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')));
+      if (fenced(line)) continue;
+      const heading = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+      if (heading) ids.add(slugger.slug(headingText(heading[1])));
     }
     githubAnchors.set(repoPath, ids);
   }
@@ -125,7 +163,7 @@ for (const [page, { links }] of pages) {
   for (const { url } of links) {
     const resolved = new URL(url, new URL(page, site));
     if (resolved.origin !== site.origin) {
-      const match = repoBlob.exec(url);
+      const match = repositoryFileLink.exec(url);
       if (match) {
         repository++;
         checkRepositoryLink(page, url, match[1], match[2], match[3]);

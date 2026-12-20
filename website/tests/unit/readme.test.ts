@@ -6,7 +6,7 @@ import {
   readmeSection,
   splitAtTable,
 } from '../../src/lib/repo/readme.ts';
-import { codeSpans, findTable, parseTables, splitRow } from '../../src/lib/repo/tables.ts';
+import { codeSpans, fenceTracker, findTable, parseTables, splitRow } from '../../src/lib/repo/tables.ts';
 import { parseScenarios } from '../../src/lib/repo/scenarios.ts';
 
 const readme = `# Title
@@ -59,6 +59,15 @@ describe('README sections', () => {
     expect(readmeSection(text, 'A')).toContain('still A');
   });
 
+  test('a ``` line inside a ~~~ block does not end the block', () => {
+    const text = '## A\n\n~~~md\n```\n## B\n~~~\n\nstill A\n\n## C\n';
+    expect(readmeSection(text, 'A')).toContain('still A');
+  });
+
+  test('a section with no text of its own stops the build', () => {
+    expect(() => readmeSection('## A\n### B\n\nText.\n', 'A', { subsections: false })).toThrow(/no text of its own/);
+  });
+
   test('a quoted paragraph must exist exactly once', () => {
     expect(readmeParagraph(readme, 'First paragraph')).toBe('First paragraph.');
     expect(() => readmeParagraph(readme, 'Missing words')).toThrow(/0 paragraphs/);
@@ -69,6 +78,11 @@ describe('README sections', () => {
       '**Linked to this checkout.** Pull and rerun.',
     );
     expect(() => readmeListItem(readmeSection(readme, 'Sub'), 'Nope.')).toThrow();
+  });
+
+  test("a list item keeps its own continuation lines but not the paragraph after the list", () => {
+    const section = '- **First.** One.\n- **Last.** Two,\n  continued.\n\nA paragraph after the list.\n';
+    expect(readmeListItem(section, 'Last.')).toBe('**Last.** Two,\n  continued.');
   });
 
   test('a section splits around its table', () => {
@@ -95,22 +109,52 @@ describe('Markdown tables', () => {
 });
 
 describe('compatibility status', () => {
-  test('verified needs the skills to appear and a read-only run', () => {
+  test('verified needs the skills to appear and a read-only run that names the skill', () => {
     expect(checkStatus('All 17', '`prune`')).toBe('verified');
   });
   test('partly checked when only the skills appeared', () => {
     expect(checkStatus('All 17', 'Not checked (needs a paid API key)')).toBe('partial');
+    expect(checkStatus('All 17', 'Not completed in headless mode (`agy -p`)')).toBe('partial');
   });
-  test('not yet checked otherwise', () => {
+  test('not yet checked when the row says so', () => {
     expect(checkStatus('Not yet checked', 'Not yet checked')).toBe('unchecked');
+  });
+  test('any other wording stops the build instead of being guessed at', () => {
+    expect(() => checkStatus('17 of 17', '`prune`')).toThrow(/All <number>/);
+  });
+});
+
+describe('fenced code blocks', () => {
+  test('close only with the same character, at least as many of them', () => {
+    const fenced = fenceTracker();
+    const lines = ['text', '````md', '```', 'inside', '````', 'after'];
+    expect(lines.map((line) => fenced(line))).toEqual([false, true, true, true, true, false]);
+  });
+  test('a line of inline code is not a fence', () => {
+    expect(fenceTracker()('```a` b```')).toBe(false);
   });
 });
 
 describe('written test cases', () => {
   test('any two-column table with an Expected behavior column counts', () => {
     const markdown = '| Request and setup | Expected behavior |\n| --- | --- |\n| `ci` on a PR. | Find the cause. |\n';
-    expect(parseScenarios(markdown, 'tests/ci.md')).toEqual([
-      { prompt: '`ci` on a PR.', expected: 'Find the cause.', file: 'tests/ci.md', section: '' },
+    expect(parseScenarios(markdown, 'tests/ci.md')).toEqual({
+      scenarios: [{ prompt: '`ci` on a PR.', expected: 'Find the cause.', file: 'tests/ci.md', section: '' }],
+      problems: [],
+    });
+  });
+
+  test('a table that looks like test cases but cannot be read is a problem, not a silent skip', () => {
+    const markdown = '| Prompt | Expected behavior | Notes |\n| --- | --- | --- |\n| a | b | c |\n';
+    expect(parseScenarios(markdown, 'tests/x.md').problems).toEqual([
+      'tests/x.md:1: a test case table needs two columns, the second named "Expected behavior".',
     ]);
+  });
+
+  test('a row with an unescaped pipe is a problem', () => {
+    const markdown = '# Cases\n\n| Prompt | Expected behavior |\n| --- | --- |\n| a | b |\n| a | b | c |\n';
+    const { scenarios, problems } = parseScenarios(markdown, 'tests/x.md');
+    expect(scenarios).toHaveLength(1);
+    expect(problems).toEqual(['tests/x.md:6: this row has 3 cells, not 2. Write a | inside a cell as \\|.']);
   });
 });

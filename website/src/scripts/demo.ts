@@ -35,6 +35,8 @@ function enable(demo: HTMLElement) {
     report.hidden = !finished;
     demo.dataset['state'] = playing ? 'playing' : finished ? 'finished' : 'paused';
     play.textContent = playing ? 'Pause' : finished ? 'Play again' : shown > 1 ? 'Resume' : 'Play the run';
+    // "Show every step" goes away once every step shows. Keep keyboard focus on the player.
+    if (finished && document.activeElement === all) play.focus();
     all.hidden = finished;
   };
 
@@ -83,10 +85,9 @@ function enable(demo: HTMLElement) {
     shown = steps.length;
     render();
     status.textContent = `Showing all ${steps.length} steps and the report.`;
-    play.focus();
   });
 
-  // A hidden tab shouldn't keep playing.
+  // Stop when the browser tab is hidden, and when tabs.ts switches to another run (demo:stop).
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && playing) {
       stop();

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
+import type { AstroIntegration } from 'astro';
 import type { Plugin } from 'vite';
 import { site } from './src/site.ts';
 
@@ -27,17 +28,37 @@ function watchRepository(): Plugin {
   };
 }
 
+/**
+ * The dev server marks itself (see src/lib/problems.ts), so a mismatch between the site and the
+ * repository only warns while editing, and reloads pages when the repository changes. Builds,
+ * whatever NODE_ENV says, never set the mark.
+ */
+function repositoryIntegration(): AstroIntegration {
+  return {
+    name: 'codepail:repository',
+    hooks: {
+      'astro:config:setup': ({ command, updateConfig }) => {
+        if (command !== 'dev') return;
+        process.env['CODEPAIL_DEV_SERVER'] = '1';
+        updateConfig({ vite: { plugins: [watchRepository()] } });
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: site.url,
-  // Pages live at /skills/ci rather than /skills/ci/. vercel.json serves them with cleanUrls.
+  // Pages are built as skills/ci.html and live at /skills/ci rather than /skills/ci/; vercel.json
+  // serves them with cleanUrls.
   trailingSlash: 'never',
   // The production Content-Security-Policy in vercel.json allows only scripts and stylesheets
-  // served from the site itself, so nothing is inlined into the page.
+  // served from the site itself, so no stylesheet is inlined into the page.
   build: { format: 'file', inlineStylesheets: 'never' },
   // Astro 7 applies JSX whitespace rules by default, which drops the space between a line of prose
   // and a link that starts the next line. Lossless compression keeps prose as written.
   compressHTML: true,
-  integrations: [sitemap()],
+  integrations: [sitemap(), repositoryIntegration()],
   devToolbar: { enabled: false },
-  vite: { plugins: [watchRepository()], build: { assetsInlineLimit: 0 } },
+  // 0 keeps Vite from inlining small scripts and files, which script-src 'self' would block.
+  vite: { build: { assetsInlineLimit: 0 } },
 });
