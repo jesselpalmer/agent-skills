@@ -16,7 +16,7 @@ on:
         description: Only this skill (blank for all; required for scenarios)
         required: false
       model:
-        description: Model for the agent under test, or the judge for quality (blank for the default)
+        description: Model for the agent under test, or the quality judge (blank for the default)
         required: false
       runs:
         description: Runs per trigger query
@@ -91,22 +91,39 @@ jobs:
             report "$code" scenario
           fi
           exit "$status"
-      # The same version as the offline check in ci.yml.
+      # The same version as the offline check in ci.yml; tests/test_skill_validator.py keeps them equal.
       - if: inputs.suite == 'quality'
         run: go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@v1.8.0
       - name: Score the skills
         if: inputs.suite == 'quality'
+        shell: bash
         run: |
           # An LLM judge rates each SKILL.md from 1 to 5 on clarity, actionability, token
           # efficiency, scope discipline, directive precision and novelty. The scores guide
-          # edits; nothing fails on a low score. The default judge is pinned so runs compare.
+          # edits; nothing fails on a low score. The default judge is set here so runs compare.
+          # Each skill is scored on its own: on a parent folder, skill-validator skips a skill
+          # it can't score and still exits 0, and its report doesn't read a parent folder.
           validator="$(go env GOPATH)/bin/skill-validator"
-          path="skills/${SKILL}"
-          mkdir -p evals-out
-          "$validator" score evaluate --provider anthropic --model "${MODEL:-claude-sonnet-5-5}" \
-            -o json "$path" > evals-out/quality.json
-          # Reads the scores just cached in each skill's .score_cache, with no API calls.
-          "$validator" score report -o markdown "$path" | tee evals-out/quality.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p evals-out/quality
+          skills=("$SKILL")
+          if [ -z "$SKILL" ]; then
+            skills=()
+            for f in skills/*/SKILL.md; do skills+=("$(basename "$(dirname "$f")")"); done
+          fi
+          failed=()
+          for name in "${skills[@]}"; do
+            if "$validator" score evaluate --provider anthropic --model "${MODEL:-claude-sonnet-5-5}" \
+                --skill-only -o json "skills/$name" > "evals-out/quality/$name.json"; then
+              # Reads the score just cached in the skill's .score_cache, with no API calls.
+              "$validator" score report -o markdown "skills/$name" | tee -a evals-out/quality.md >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed+=("$name")
+            fi
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Could not score ${failed[*]}. See the log for each error."
+            exit 3
+          fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
