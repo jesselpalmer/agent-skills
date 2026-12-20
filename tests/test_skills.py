@@ -276,8 +276,8 @@ class SkillSpecTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         # Count badge URLs on their own as well, so a copy with other alt text can't go unchecked.
         badges = re.findall(r'img\.shields\.io/badge/skills-(\d+)-[^"]*" alt="(\d+) skills"', readme)
-        self.assertTrue(badges, "README has no skills badge")
-        self.assertEqual(len(badges), len(re.findall(r"img\.shields\.io/badge/skills-", readme)))
+        self.assertTrue(badges, 'README has no skills badge written as <img src="..." alt="N skills">')
+        self.assertEqual(len(badges), len(re.findall(r"img\.shields\.io/badge/skills-", readme, re.IGNORECASE)))
         for count, alt in badges:
             self.assertEqual((int(count), int(alt)), (len(SKILL_FILES), len(SKILL_FILES)))
 
