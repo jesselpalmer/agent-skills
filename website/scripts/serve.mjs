@@ -27,7 +27,7 @@ const { values } = parseArgs({
 const dist = path.resolve(values.dist);
 const notFoundPage = path.join(dist, '404.html');
 if (!existsSync(notFoundPage)) {
-  console.error(`No built site in ${dist}. Run npm run build first.`);
+  console.error(`No built site in ${dist}. Run npm run build first, or npm run build:analytics for dist-analytics.`);
   process.exit(1);
 }
 

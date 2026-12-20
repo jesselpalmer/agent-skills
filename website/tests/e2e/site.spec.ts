@@ -35,6 +35,8 @@ for (const path of pages) {
     const problems = collectProblems(page);
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
+    // Anything after it, such as a script a page put outside its layout, is invalid HTML.
+    expect((await response?.text())?.trimEnd()).toMatch(/<\/html>$/);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page).toHaveTitle(/Codepail/);
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
@@ -46,6 +48,18 @@ for (const path of pages) {
     expect(problems).toEqual([]);
   });
 }
+
+test("a build without the counters' IDs counts nothing and says nothing about counting", async ({ page }) => {
+  const outside: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith('http://127.0.0.1')) outside.push(request.url());
+  });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('#analytics-settings')).toHaveCount(0);
+  await expect(page.locator('.footer-note')).toHaveCount(0);
+  expect(outside).toEqual([]);
+});
 
 test('unknown pages get the 404 page with a 404 status, kept out of search', async ({ page }) => {
   const response = await page.goto('/no-such-page');

@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Not 4321, Astro's dev server port, so a running `npm run dev` is never mistaken for the built
-// site, and not 4322, which Lighthouse uses.
+// site, and not 4322, which Lighthouse uses. The build with the visit counters
+// (npm run build:analytics) is served on the next port.
 const port = Number(process.env['PORT'] ?? 4323);
+const analyticsPort = port + 1;
 // A Chromium binary to use instead of Playwright's own download, for machines that already
 // have one. CI installs Playwright's browser and leaves this unset.
 const executablePath = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE'];
@@ -19,12 +21,26 @@ export default defineConfig({
     trace: 'off',
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // The tests run against the built site (npm run build first), served with vercel.json's URLs and
-  // headers. Locally, a serve.mjs already running on this port is reused.
-  webServer: {
-    command: `node scripts/serve.mjs --port ${port}`,
-    url: `http://127.0.0.1:${port}/`,
-    reuseExistingServer: !process.env['CI'],
-  },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: 'analytics.spec.ts' },
+    {
+      name: 'analytics',
+      use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${analyticsPort}` },
+      testMatch: 'analytics.spec.ts',
+    },
+  ],
+  // The tests run against the built site (npm run build and npm run build:analytics first), served
+  // with vercel.json's URLs and headers. Locally, a serve.mjs already running on a port is reused.
+  webServer: [
+    {
+      command: `node scripts/serve.mjs --port ${port}`,
+      url: `http://127.0.0.1:${port}/`,
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      command: `node scripts/serve.mjs --port ${analyticsPort} --dist dist-analytics`,
+      url: `http://127.0.0.1:${analyticsPort}/`,
+      reuseExistingServer: !process.env['CI'],
+    },
+  ],
 });

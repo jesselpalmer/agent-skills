@@ -1,0 +1,30 @@
+---
+/**
+ * The visit counters this build includes (lib/analytics.ts), placed at the end of the body. The
+ * layout renders this only when at least one is configured, so no other build's pages load any of
+ * it.
+ */
+import { SETTINGS_ID, statcounterPixel, type AnalyticsSettings } from '../lib/analytics.ts';
+
+interface Props {
+  settings: AnalyticsSettings;
+}
+
+const { settings } = Astro.props;
+// A data block, which the Content-Security-Policy doesn't treat as a script. "<" is escaped so the
+// JSON can never close the element early.
+const json = JSON.stringify(settings).replaceAll('<', '\\u003c');
+---
+
+<script is:inline type="application/json" id={SETTINGS_ID} set:html={json} />
+{
+  settings.statcounter && (
+    <noscript>
+      <img src={statcounterPixel(settings.statcounter)} alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" hidden />
+    </noscript>
+  )
+}
+<script>
+  import { startAnalytics } from '../scripts/analytics.ts';
+  startAnalytics();
+</script>
