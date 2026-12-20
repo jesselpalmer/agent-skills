@@ -147,7 +147,6 @@ function copyable(pre: Element): Element {
           className: ['copy-button'],
           dataCopy: command,
           ariaLabel: `Copy ${label}`,
-          hidden: true,
         },
         children: [{ type: 'text', value: 'Copy' }],
       },

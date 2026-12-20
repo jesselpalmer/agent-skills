@@ -44,10 +44,11 @@ const counts = new Map(repo.reach.map((level) => [level.id, repo.skills.filter((
       }
     </ul>
     <div class="parts-bar">
-      <div class="parts-tools" data-parts-tools hidden>
+      <div class="parts-tools" data-parts-tools>
+        <button type="button" class="toggle" data-show-all disabled>Show all</button>
         <p class="parts-status" role="status" data-parts-status></p>
       </div>
-      <fieldset class="syntax" data-syntax hidden>
+      <fieldset class="syntax" data-syntax>
         <legend class="label">Example prompts as</legend>
         <button type="button" class="toggle" data-prefix="/" aria-pressed="true"><code>/name</code> Claude Code and most agents</button>
         <button type="button" class="toggle" data-prefix="$" aria-pressed="false"><code>$name</code> Codex</button>

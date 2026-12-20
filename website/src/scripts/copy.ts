@@ -1,6 +1,6 @@
 /**
- * Copy buttons for commands. Buttons start hidden and appear only when this script runs, so a page
- * without JavaScript never shows a button that does nothing. Each button sits in a [data-command]
+ * Copy buttons for commands. CSS hides the buttons when scripting is off, so a page without
+ * JavaScript never shows a button that does nothing. Each button sits in a [data-command]
  * box whose [data-copy-text] element holds exactly the text the button copies, without the "$ "
  * prompt, so the fallback selection pastes into a shell as is.
  */
@@ -60,7 +60,6 @@ export function enableCopyButtons(root: ParentNode = document) {
   for (const button of buttons) {
     if (button.dataset['ready'] === 'true') continue;
     button.dataset['ready'] = 'true';
-    button.hidden = false;
     const idle = button.textContent?.trim() ?? 'Copy';
     let timer: number | undefined;
     button.addEventListener('click', async () => {

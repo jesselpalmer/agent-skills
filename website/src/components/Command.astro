@@ -1,9 +1,10 @@
 ---
 /**
  * Commands to copy: shell lines with a "$" prompt, or a prompt to type in an agent. The text stays
- * plain and selectable without JavaScript; the Copy button appears once the copy script runs, and
- * copies exactly the text shown, without prompts (the "$" is drawn by CSS, so it can't be selected
- * or copied).
+ * plain and selectable without JavaScript. The Copy button copies exactly the text shown, without
+ * prompts (the "$" is drawn by CSS, so it can't be selected or copied). It is in place from the
+ * first paint, so nothing moves when the copy script arrives, and CSS hides it when scripting is
+ * off (global.css, "scripting: none").
  *
  * An agent prompt names its skill, so the parts list's syntax switch can show it as /name or $name.
  */
@@ -29,7 +30,7 @@ const wrap = props.wrap ?? true;
 
 <div class="command" data-command data-kind={isAgent ? 'agent' : 'shell'} data-wrap={wrap ? '' : undefined}>
   <pre {...(wrap ? {} : { tabindex: '0', 'aria-label': props.label })}><code data-copy-text {...(isAgent ? { 'data-agent-prompt': agentText } : {})}>{lines.map((line, i) => <>{i > 0 && '\n'}{wrap ? <span class="line" set:html={codeBreaksHtml(line)} /> : <span class="line">{line}</span>}</>)}</code></pre>
-  <button type="button" class="copy-button" data-copy={copy} aria-label={`Copy ${props.label}`} hidden>Copy</button>
+  <button type="button" class="copy-button" data-copy={copy} aria-label={`Copy ${props.label}`}>Copy</button>
 </div>
 
 <CopyScript />

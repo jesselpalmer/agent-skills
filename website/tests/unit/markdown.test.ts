@@ -70,7 +70,9 @@ describe('rendering', () => {
     expect(plain.html).not.toContain('data-copy');
     const copyable = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
     expect(copyable.html).toContain('data-copy="python3 install.py"');
-    expect(copyable.html).toMatch(/<button[^>]*hidden/);
+    // In place from the first paint, like Command.astro's; CSS hides it when scripting is off.
+    expect(copyable.html).toMatch(/<button type="button" class="copy-button"[^>]*>Copy<\/button>/);
+    expect(copyable.html).not.toMatch(/<button[^>]*hidden/);
     // The copy script selects exactly this element when the clipboard is unavailable.
     expect(copyable.html).toMatch(/<code[^>]*data-copy-text/);
   });
