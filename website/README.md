@@ -19,7 +19,7 @@ Open http://localhost:4321. The dev server reloads when anything in `skills/`, `
 | `npm run build` | Builds the site into `dist/`. Fails if the site disagrees with the repository (see below). |
 | `npm run serve` | Serves `dist/` the way Vercel will: clean URLs, redirects, headers and the production Content-Security-Policy. |
 | `npm run check` | Type-checks the site. |
-| `npm test` | Unit and consistency tests (Vitest), including a copy of the repository edited to show that each consistency check fails when its source changes. |
+| `npm test` | Unit and consistency tests (Vitest), including a copy of the repository edited to show that each consistency check fails when its source changes, and the link checker run on a small site with one problem at a time. |
 | `npm run check:links` | Checks every internal link, fragment, repository file link, canonical URL and sitemap entry in `dist/`, offline. |
 | `npm run test:e2e` | Browser tests (Playwright) against `dist/`, served by `scripts/serve.mjs` on port 4323: axe on every page in the sitemap, console and CSP errors, headers and redirects, copy buttons, the recorded runs, keyboard use, pages without JavaScript and 320px screens. |
 | `npm run screenshots` | Saves full-page screenshots at desktop, tablet and mobile widths to `screenshots/`. |
