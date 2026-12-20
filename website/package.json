@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:analytics": "node scripts/build-analytics.mjs",
     "serve": "node scripts/serve.mjs",
     "check": "astro check",
     "test": "vitest run",
@@ -21,7 +22,7 @@
     "review:skills": "node scripts/review-skills.mjs",
     "lighthouse": "lhci autorun",
     "lighthouse:summary": "node scripts/lighthouse-summary.mjs",
-    "verify": "npm run check && npm test && npm run build && npm run check:links && npm run test:e2e"
+    "verify": "npm run check && npm test && npm run build && npm run build:analytics && npm run check:links && npm run test:e2e"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",
@@ -30,6 +31,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "astro": "7.5.2",
     "github-slugger": "2.0.0",
+    "posthog-js": "1.467.2",
     "unist-util-visit": "5.2.0",
     "yaml": "2.9.1"
   },

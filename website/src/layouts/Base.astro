@@ -1,6 +1,10 @@
 ---
 import type { ComponentProps } from 'astro/types';
+import Analytics from '../components/Analytics.astro';
 import Head from '../components/Head.astro';
+import { counterNames } from '../lib/analytics.ts';
+import { analytics } from '../lib/site-analytics.ts';
+import { listJoin } from '../lib/text.ts';
 import { commitUrl, issuesUrl, pagePath, repoUrl, shortCommit, site, sourceUrl } from '../site.ts';
 import logo from '../../../brand/logo/codepail-logo.svg?url';
 // Brand colours first, then the site's tokens and fonts, then its styles.
@@ -25,6 +29,8 @@ const nav = [
 ];
 // The page itself is the current page; a page inside a section, such as one skill, marks its section.
 const current = (section: string) => (path === section ? 'page' : path.startsWith(`${section}/`) ? 'true' : undefined);
+// Only builds that count visits say so (lib/analytics.ts).
+const counters = counterNames(analytics);
 ---
 
 <!doctype html>
@@ -70,11 +76,13 @@ const current = (section: string) => (path === section ? 'page' : path.startsWit
         <p class="footer-commit">
           Shown at commit <a href={commitUrl()}><code>{shortCommit()}</code></a>
         </p>
+        {counters.length > 0 && <p class="footer-note">Visits are counted by {listJoin(counters)}, without cookies.</p>}
       </div>
     </footer>
     <script>
       import { enableMenu } from '../scripts/menu.ts';
       enableMenu();
     </script>
+    {counters.length > 0 && <Analytics settings={analytics} />}
   </body>
 </html>

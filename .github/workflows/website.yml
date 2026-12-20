@@ -59,6 +59,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      # The site with made-up visit counter IDs, for the browser tests and Lighthouse.
+      - run: npm run build:analytics
       - run: npm run check:links
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
