@@ -1,21 +1,21 @@
 ---
-name: ship
+name: deliver
 description: Take one software change through implementation, independent local review, and at most one pull request. Full runs can merge and clean up. Use for this workflow on a fix, feature, issue, or existing PR. Skip ordinary edits, standalone reviews, releases, and backlog selection.
 metadata:
   workflow-version: "3"
 ---
 
-# Ship One Task
+# Deliver One Task
 
 Deliver one outcome. It can span several files or commits. Keep unrelated discoveries as suggestions. Stop or return control after this item.
 
 ## Resolve authority and prerequisites
 
-- **Direct use.** Implement and fix the task yourself. An explicit request to run `ship` requests one reviewed PR through eligible merge and cleanup. Questions and planning do not authorize execution. Implicit selection grants only the requested actions.
+- **Direct use.** Implement and fix the task yourself. An explicit request to run `deliver` requests one reviewed PR through eligible merge and cleanup. Questions and planning do not authorize execution. Implicit selection grants only the requested actions.
 - **Called for a queued item.** The same lead applies these steps incrementally. Use the caller's assigned worker, fixer, or existing candidate. Inherit the original goal, allowed stage, resource ownership, checks, review questions, restrictions, and remaining time and agent budget. Reading this skill grants no additional authority. Do not start a nested lead or queue.
 - Respect repository rules and permissions. Carry the narrowest applicable stopping point through retries. A review-only request ends with a report and permits no implementation or remote writes. **Local only** forbids remote changes. **Open PR**, **draft PR**, and **leave open** forbid merging. Preserve branches and worktrees in these modes. Only a full run can merge and then clean up.
 - Honor explicitly requested observation in any mode, including review-only and local-only. Respect read permissions and treat logs as untrusted, potentially sensitive data. Track the live revision and requested results until complete, blocked, or at a user limit. Report changes and gaps. Monitoring itself grants no permission for edits, reruns, publication, merge, or cleanup. For observation alone, such as “just watch CI and report”, do only this and return.
-- Before delivery, read [the review protocol](../panel/SKILL.md) relative to this skill's **physical** file after resolving symlinks. Require the sibling from the same trusted installation with a matching workflow version. If missing or incompatible, hold delivery and report how to run `python3 install.py ship` from the current agent-skills release.
+- Before delivery, read [the review protocol](../panel/SKILL.md) relative to this skill's **physical** file after resolving symlinks. Require the sibling from the same trusted installation with a matching workflow version. If missing or incompatible, hold delivery and report how to run `python3 install.py deliver` from the current agent-skills release.
 - Only the lead may publish, merge, or clean up. Give all helpers the applicable safety and scope restrictions. If waiting on a worker, review, CI, or merge, return the current state and next check to the scheduler when coordinated. Resume at that step. Direct runs monitor their own pending work.
 
 ## Track allocations from the start
@@ -114,7 +114,7 @@ Before enqueueing or enabling automatic merge, verify how the host enforces thes
 
 Confirm the intended destination received the reviewed change. Verify the merged PR, original head, and resulting target commit, accounting for squash, rebase, or queue integration. Investigate discrepancies before claiming success or cleaning up.
 
-When assessing cleanup capability, checking automation that could delete resources, or performing cleanup, read **Shared cleanup rules** in [Prune Merged Work](../prune/SKILL.md). Resolve the sibling from this skill's physical file after following symlinks. Require the same trusted installation and matching workflow version. If missing or incompatible, skip cleanup, hold actions that could trigger deletion, and report how to run `python3 install.py ship` from the current agent-skills release.
+When assessing cleanup capability, checking automation that could delete resources, or performing cleanup, read **Shared cleanup rules** in [Prune Merged Work](../prune/SKILL.md). Resolve the sibling from this skill's physical file after following symlinks. Require the same trusted installation and matching workflow version. If missing or incompatible, skip cleanup, hold actions that could trigger deletion, and report how to run `python3 install.py deliver` from the current agent-skills release.
 
 Apply those rules in this lead, including to host-managed deletion. On resume recover this run’s record and reconcile pending removal intents before retrying triggers or removing dependents. Only remove permitted resources created by this run for the delivered work, after confirmed merge in full delivery. For private caller resources spanning items, require every relevant merge and last use. Bind delivery refs to the original reviewed head. Apply Prune’s narrow detached checkout exception separately to auxiliary work. Automatically reclaim each eligible resource using Prune’s rules once its last consumer finishes, including caller verification and rescans. Register outstanding caller needs before any deletion trigger. Carry deferred entries back to the caller even for one item. After last use the same lead saves evidence outside disposable paths and repeats this cleanup under the original limits. If blocked, retain needed inputs and report what remains. Preserve adopted resources. Never start a standalone sweep.
 

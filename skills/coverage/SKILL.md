@@ -13,7 +13,7 @@ For questions, plans, and audits, report findings without editing the checkout. 
 
 For a standalone Git change, use the assigned task branch and worktree or create a dedicated pair from the intended base before a baseline or test can write into the project. Honor an explicitly chosen checkout and verify that any required uncommitted inputs are present in the task checkout. Leave unrelated edits at their source.
 
-For Ship or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Ship’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
+For a `deliver` run or coordinated delivery, use the trusted links below **before discovery or baseline allocations**. Start or continue Deliver’s pending allocation record, including copies, installs and reports. Reconcile interruptions before retry. Carry it into the selected route and reserve inputs through comparable and combined measurements. Then revisit deferred cleanup under that route. Ordinary local tests and audits stay independent.
 
 ## Find failures the suite would miss
 
@@ -31,7 +31,7 @@ Read only the instructions needed for the route. Resolve linked siblings from th
 | When | What to reuse |
 | --- | --- |
 | Many gaps compete for a goal or overlap | Apply [triage](../triage/SKILL.md) to the evidence. Group duplicates, separate priority from readiness, and identify shared fixtures or prerequisites. Ranking alone stays read-only. |
-| One change needs delivery, such as a PR | Follow [ship](../ship/SKILL.md) in full. Resolve authority and verify its review prerequisites before preparing a candidate. Apply the test steps below in its checkout. A request to open a PR stops with it open. |
+| One change needs delivery, such as a PR | Follow [deliver](../deliver/SKILL.md) in full. Resolve authority and verify its review prerequisites before preparing a candidate. Apply the test steps below in its checkout. A request to open a PR stops with it open. |
 | Several independent changes need coordinated delivery or the user requests parallel implementation | Follow [coordinate](../coordinate/SKILL.md) with a bounded queue. Keep coupled assertions together. Default to local only. Count discovery against the original limits. |
 | Independent review is requested | Use [panel](../panel/SKILL.md) on the exact result. Ask which regressions still pass, whether assertions test the contract, and whether measurements are comparable. For an explicit panel, retain the default three perspectives unless the user specifies otherwise. During delivery fold the requested coverage review into its required review, preserving all required perspectives and renewing review after fixes. |
 | A failing, missing, or stuck CI check affects the evidence | Use [ci](../ci/SKILL.md) for read-only diagnosis tied to the tested revision. Return findings to the current lead. Diagnosis grants no rerun or repair authority. |
