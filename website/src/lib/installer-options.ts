@@ -10,17 +10,26 @@ export interface InstallerOption {
 }
 
 /**
- * An argument's value when it is only Python string literals, joined as Python joins adjacent
- * ones: "a " "b" is "a b". Null when the text is not known here: it does not start with a literal,
- * a literal is an f-string, or something other than the next argument follows, such as + NAME or
- * % value. argparse fills in help text with %, so %% is a percent sign and any other % is null too.
+ * An argument's value when it is only plain double-quoted Python string literals, joined as Python
+ * joins adjacent ones: "a " "b" is "a b". Null when the text is not known here: it does not start
+ * with such a literal, a literal is an f-string or has an escape other than \" and \\, or
+ * something other than the next argument follows, such as + NAME or % value. argparse fills in
+ * help text with %, so %% is a percent sign and any other % is null too.
  */
 function leadingLiterals(text: string): string | null {
   const parts: string[] = [];
   let rest = text;
   for (let m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest); m !== null; m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest)) {
     if (m[1] === 'f') return null;
-    parts.push((m[2] ?? '').replace(/\\(["\\])/g, '$1'));
+    let plain = true;
+    parts.push(
+      (m[2] ?? '').replace(/\\(.)/g, (_, char: string) => {
+        // \n, \t, \u2019 and the rest would need Python's rules to read: refuse them.
+        if (char !== '"' && char !== '\\') plain = false;
+        return char;
+      }),
+    );
+    if (!plain) return null;
     rest = rest.slice(m[0].length);
   }
   if (parts.length === 0 || !/^\s*(?:,|$)/.test(rest)) return null;
@@ -35,7 +44,8 @@ function leadingLiterals(text: string): string | null {
  */
 export function installerOptions(source = readText(getRepository().root, 'install.py')): InstallerOption[] {
   const options: InstallerOption[] = [];
-  for (const call of source.matchAll(/\b\w+\.add_argument\(([\s\S]*?)\)\n/g)) {
+  // A call ends at the first ")" that ends its line, after which only a comment may follow.
+  for (const call of source.matchAll(/\b\w+\.add_argument\(([\s\S]*?)\)[ \t]*(?:#[^\n]*)?\n/g)) {
     const body = call[1] ?? '';
     const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(body)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');
     if (!names[0]?.startsWith('-')) continue;
@@ -43,8 +53,12 @@ export function installerOptions(source = readText(getRepository().root, 'instal
     if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
     const metavar = /\bmetavar="([^"]+)"/.exec(body)?.[1] ?? null;
     const helpAt = body.search(/\bhelp=/);
-    const help = helpAt === -1 ? null : leadingLiterals(body.slice(helpAt + 'help='.length));
-    if (help === null) throw new Error(`install.py: the website could not read the help text of ${flag}. Keep it a plain string.`);
+    if (helpAt === -1) throw new Error(`install.py: ${flag} has no help text, which the website shows beside it.`);
+    const help = leadingLiterals(body.slice(helpAt + 'help='.length));
+    if (help === null) {
+      const written = body.slice(helpAt).split('\n')[0]?.trim() ?? '';
+      throw new Error(`install.py: the website could not read the help text of ${flag} (${written}). Keep it a plain string.`);
+    }
     options.push({ flag, metavar, help });
   }
   if (options.length === 0) throw new Error('install.py: the website found no options in its add_argument calls.');

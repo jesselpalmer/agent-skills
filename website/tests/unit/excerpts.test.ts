@@ -118,7 +118,14 @@ describe('reading the recorded reports strictly', () => {
 
   test('a finding in another shape stops the build instead of going missing', () => {
     const report = '## Findings\n\n1. **One.** See `install.py:1`.\n2. Two, not bold. See `install.py:2`.\n\nAll are low severity. Checked.\n\n## What was not verified\n\n- **Windows.** Not run.\n';
-    expect(() => panelFindings(report)).toThrow(/2 lines that look like panel findings, but only 1 in the shape/);
+    expect(() => panelFindings(report)).toThrow(/1 line that looks like panel findings, but not in the shape the site reads: 2\. Two, not bold/);
+  });
+
+  test('a finding numbered with a parenthesis, or set in, is caught too', () => {
+    for (const item of ['2) **Two.** See `install.py:2`.', '  2. **Two.** See `install.py:2`.']) {
+      const report = `## Findings\n\n1. **One.** See \`install.py:1\`.\n${item}\n\nAll are low severity. Checked.\n\n## What was not verified\n\n- **Windows.** Not run.\n`;
+      expect(() => panelFindings(report), item).toThrow(/1 line that looks like panel findings, but not in the shape/);
+    }
   });
 
   test('a note for a finding the report does not have stops the build', () => {
@@ -130,6 +137,16 @@ describe('reading the recorded reports strictly', () => {
     const answer = '## Answer\n\n1. **Gap one.**\n\nEach of the two was confirmed three ways. By hand.\n';
     const ranked = '## Confirmed gaps, ranked\n\n### 1. Gap one\n- **Code:** `install.py:3`\n\n| # | Gap | Code |\n| --- | --- | --- |\n| 2 | Gap two. |\n';
     const notVerified = '## Not verified\n\n- **Sampling.** Some.\n';
-    expect(() => coverageGaps(`${answer}\n${ranked}\n${notVerified}`)).toThrow(/1 line that looks like rows of smaller gaps, but only 0 in the shape/);
+    expect(() => coverageGaps(`${answer}\n${ranked}\n${notVerified}`)).toThrow(/1 line that looks like rows of smaller gaps, but not in the shape the site reads: \| 2 \| Gap two\. \|/);
+  });
+
+  test('a row of smaller gaps without spaces is caught, and so is a count the report gets wrong', () => {
+    const notVerified = '## Not verified\n\n- **Sampling.** Some.\n';
+    const ranked = (row: string) => `## Confirmed gaps, ranked\n\n### 1. Gap one\n- **Code:** \`install.py:3\`\n\n| # | Gap | Code |\n| --- | --- | --- |\n${row}\n`;
+    const answer = (count: string) => `## Answer\n\n1. **Gap one.**\n\nEach of the ${count} was confirmed three ways. By hand.\n`;
+    expect(() => coverageGaps(`${answer('two')}\n${ranked('|2|Gap two.|`install.py:4`|')}\n${notVerified}`)).toThrow(/1 line that looks like rows of smaller gaps/);
+    const two = ranked('| 2 | Gap two. | `install.py:4` |');
+    expect(() => coverageGaps(`${answer('three')}\n${two}\n${notVerified}`)).toThrow(/each of the three gaps was confirmed, but the site read 2/);
+    expect(coverageGaps(`${answer('2')}\n${two}\n${notVerified}`).gaps.map((gap) => gap.number)).toEqual([1, 2]);
   });
 });

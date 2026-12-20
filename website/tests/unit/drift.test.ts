@@ -193,6 +193,7 @@ describe('the recorded runs check catches', () => {
     ['a step count that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, 'Read-only. 44 steps,', 'Read-only. 45 steps,')), /\(ci\) touched: .* says 45,/],
     ['a prompt that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/ci Diagnose PR #21.'")), /\(ci\): the prompt is not in src\/data\/demos\/README\.md/],
     ['a prompt that runs another skill', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/panel Diagnose the failures on PR #21.'")), /\(ci\): the prompt should start with \/ci or \$ci/],
+    ['a caveat with a figure the recording notes do not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'logs after 90 days by default', 'logs after 91 days by default')), /\(ci\) caveats\[2\]\.text: .* says 91,/],
     ['a caveat the recording notes never made', (f) => f.edit(yaml, (t) => replaceOnce(t, 'quote: Steps that called the GitHub API have no excerpt.', 'quote: Every step has output.')), /caveat quote not found .*Every step has output/],
     ['a run of a skill that does not exist', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: cii\n')), /there is no skills\/cii\/SKILL\.md/],
     ['two runs with one id', (f) => f.edit(yaml, (t) => replaceOnce(t, '  - id: coverage\n', '  - id: ci\n')), /more than one demo has the id ci/],

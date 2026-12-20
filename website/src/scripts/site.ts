@@ -176,6 +176,8 @@ interface TabSet {
   select(index: number, focus: boolean): void;
 }
 const tabSets: TabSet[] = [];
+/** Each panel's own label before it became a tab panel, so fallBack can give it back. */
+const panelLabels = new Map<HTMLElement, string | null>();
 
 function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
@@ -195,6 +197,7 @@ function enableTabs() {
       queueFit();
     };
     shown.forEach((panel, i) => {
+      panelLabels.set(panel, panel.getAttribute('aria-labelledby'));
       panel.setAttribute('role', 'tabpanel');
       const tab = tabs[i];
       if (tab !== undefined) panel.setAttribute('aria-labelledby', tab.id);
@@ -321,17 +324,24 @@ function enableMenu() {
 
 /**
  * The page as it is without scripts, after a step below failed: the .js layout hides what only
- * this script shows (see site.css), and the tabs may already have hidden their other panels.
+ * this script shows (see site.css), and the tabs may already have made the runs tab panels and
+ * hidden all but one. Each run shows again under its own heading.
  */
 function fallBack() {
   root.classList.remove('js');
-  for (const panel of all('[role="tabpanel"]')) panel.hidden = false;
+  for (const [panel, label] of panelLabels) {
+    panel.hidden = false;
+    panel.removeAttribute('role');
+    if (label === null) panel.removeAttribute('aria-labelledby');
+    else panel.setAttribute('aria-labelledby', label);
+  }
 }
 
 /**
  * Every enhancement or none: if a step fails, the page goes back to its layout without scripts.
- * The page is marked data-enhanced last, so unless all of this ran, the head script takes the .js
- * class off again once the page is parsed.
+ * The page starts listening for changes only once every step has run, and is marked data-enhanced
+ * last, so unless all of this ran, the head script takes the .js class off again once the page is
+ * parsed.
  */
 export function enhance() {
   try {
@@ -340,9 +350,9 @@ export function enhance() {
     enableTabs();
     enableFilters();
     enableMenu();
-    listen();
     reveal();
     fitBlocks();
+    listen();
   } catch (error) {
     console.error('The page could not be enhanced, so it is shown as it is without scripts.', error);
     fallBack();

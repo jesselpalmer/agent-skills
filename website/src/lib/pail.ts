@@ -29,7 +29,7 @@ export interface FigTier extends FigPiece {
    * the leader line to its number can start at the tier (--e in site.css).
    */
   readonly edge: number;
-  /** The centre of each skill's mark, in the tier's own units, in skill order. */
+  /** The center of each skill's mark, in the tier's own units, in skill order. */
   readonly marks: readonly { readonly name: string; readonly level: ReachLevel; readonly x: number; readonly y: number; readonly size: number }[];
   /** The tier's outline: left and right edges at the top and the bottom, in its own units. */
   readonly bounds: { readonly top: number; readonly bottom: number; readonly topHalfWidth: number; readonly bottomHalfWidth: number };
@@ -70,7 +70,7 @@ function slab(y0: number, y1: number, rt: number, rb: number, dy: number): strin
   );
 }
 
-/** One reach mark centred on (x, y): the same shapes as ReachGlyph.astro, at any size. */
+/** One reach mark centered on (x, y): the same shapes as ReachGlyph.astro, at any size. */
 export function markShape(level: ReachLevel, x: number, y: number, size: number): string {
   const r = (size * 5.8) / 16;
   const ring = (size * 6.25) / 16;

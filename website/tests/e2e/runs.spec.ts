@@ -87,6 +87,34 @@ test.describe('recorded runs on the home page', () => {
     }
   });
 
+  test('a long output on the home page shows the lines its run picked, with … wherever lines are left out', async ({ page }) => {
+    await page.goto('/');
+    let checked = 0;
+    for (const demo of demos) {
+      const recorded = JSON.parse(readFileSync(`src/data/demos/${demo.folder}/steps.json`, 'utf8')) as { n: number; excerpt?: string }[];
+      await tab(page, demo).click();
+      for (const [at, picked] of demo.steps.entries()) {
+        if (picked.lines === undefined) continue;
+        const output = (recorded.find((step) => step.n === picked.n)?.excerpt ?? '').replace(/\n$/, '').split('\n');
+        const expected: string[] = [];
+        let last = 0;
+        for (const [from, to] of picked.lines) {
+          if (from > last + 1) expected.push('…');
+          expected.push(...output.slice(from - 1, to));
+          last = to;
+        }
+        if (last < output.length) expected.push('…');
+        const step = page.locator(`#run-${demo.id} .steps > li`).nth(at);
+        await step.locator('summary').click();
+        const shown = ((await step.locator('.step-out pre').textContent()) ?? '').split('\n');
+        expect(shown, `${demo.id} step ${picked.n}`).toEqual(expected);
+        checked++;
+      }
+    }
+    // The ci run cuts step 12's log to lines 30 to 35, so at least that step is checked.
+    expect(checked).toBeGreaterThan(0);
+  });
+
   test('a link into a run that is not selected selects it', async ({ page }) => {
     await page.goto(`/#run-${last.id}-result`);
     await expectSelected(page, last);

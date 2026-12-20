@@ -59,7 +59,7 @@ const [localOnly, leaveOpen] = [stopWords(repo, 'local-only'), stopWords(repo, '
 const notFor = skill.skipWhen === null ? null : capitalize(skill.skipWhen.replace(/^Skip\s+/, ''));
 const descriptionWords = countWords(skill.description);
 const rules = repo.mergeRules;
-const sources = [...new Map(catalog.modifiers.map((m) => phraseSource(skill, m)).filter((s) => s.kind === 'file').map((s) => [s.tag, s])).values()];
+const sources = [...new Map(catalog.modifiers.map((m) => phraseSource(skill, m)).filter((s) => s.kind !== 'described').map((s) => [s.tag, s])).values()];
 const described = catalog.modifiers.some((m) => phraseSource(skill, m).kind === 'described');
 const run = getDemos().demos.find((demo) => demo.skill === skill.name);
 const { recording } = getDemos();

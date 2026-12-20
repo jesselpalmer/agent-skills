@@ -92,17 +92,22 @@ export function releaseTags(listing: string): string[] {
   return listing.split('\n').filter((tag) => /^v\d+(?:\.\d+){0,2}$/.test(tag));
 }
 
+/** What git wrote to stderr before it failed, or '' when the error carries none. */
+function gitStderr(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'stderr' in error ? String(error.stderr ?? '').trim() : '';
+}
+
 /**
  * Whether git failed only because there is nothing to ask it: no git installed, or a folder that
  * is not a checkout. Both happen in a build that names its commit with CODEPAIL_COMMIT
- * (lib/repo/commit.ts). git runs with LC_ALL=C, so its message is in English.
+ * (lib/repo/commit.ts). Run git with LC_ALL=C, as versionTags does, so its message is in English.
  */
 export function notACheckout(error: unknown): boolean {
-  const { code, stderr } = error as { code?: unknown; stderr?: unknown };
-  return code === 'ENOENT' || /not a git repository/i.test(String(stderr ?? ''));
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  return code === 'ENOENT' || /not a git repository/i.test(gitStderr(error));
 }
 
-/** The checkout's release tags, oldest first, or none in a clone without tags. */
+/** The checkout's release tags in version order, lowest first, or none when there is no checkout or it has no tags. */
 function versionTags(): string[] {
   let out: string;
   try {
@@ -113,7 +118,7 @@ function versionTags(): string[] {
     });
   } catch (error) {
     if (notACheckout(error)) return [];
-    const said = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    const said = gitStderr(error);
     throw new Error(`Could not list the repository's version tags: ${said || String(error)}`);
   }
   return releaseTags(out);
