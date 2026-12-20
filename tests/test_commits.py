@@ -67,6 +67,19 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(check_commits.strip_comments(text), "fix: a\n\nbody")
 
 
+def git_env():
+    """An environment for git commands in temporary repositories, free of the user's config."""
+    return {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+
+
 def run(*args, cwd=ROOT):
     return subprocess.run([sys.executable, str(SCRIPT), *args], check=False, cwd=cwd, capture_output=True, text=True)
 
@@ -79,11 +92,29 @@ class CommandTests(unittest.TestCase):
         self.assertIn("CONTRIBUTING.md", result.stderr)
         self.assertEqual(run("--title", "").returncode, 1)
 
+    def test_merge_message_passes_during_a_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = git_env()
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp, env=env, check=True)
+            subprocess.run(
+                ["git", "commit", "-q", "--allow-empty", "-m", "Initial commit"], cwd=tmp, env=env, check=True
+            )
+            head = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=tmp, env=env, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            path = Path(tmp) / "message"
+            for text, code in (("Merge branch 'topic'\n", 0), ("Merge the two skills\n", 1)):
+                with self.subTest(message=text):
+                    path.write_text(text, encoding="utf-8")
+                    (Path(tmp) / ".git/MERGE_HEAD").write_text(head + "\n", encoding="utf-8")
+                    self.assertEqual(run("--message-file", str(path), cwd=tmp).returncode, code)
+
     def test_bad_ranges_fail_with_a_message(self):
         result = run("--range", "")
         self.assertEqual(result.returncode, 2)
         self.assertIn("empty", result.stderr)
-        result = run("--range", "no-such-revision..HEAD")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run("--range", "no-such-revision..HEAD", cwd=tmp)
         self.assertEqual(result.returncode, 2)
         self.assertIn("Could not list the commits", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
@@ -93,8 +124,8 @@ class CommandTests(unittest.TestCase):
             path = Path(tmp) / "COMMIT_EDITMSG"
             for message, code in (
                 ("feat: add a skill\n# comment\n", 0),
-                ("Merge branch 'main' into topic\n", 0),
-                ("Merge remote-tracking branch 'origin/main' into topic\n", 0),
+                # Not merging, so git's merge wording gets no pass.
+                ("Merge branch 'main' into topic\n", 1),
                 ("fixup! feat: add a skill\n", 0),
                 ("Merge the two skills\n", 1),
                 ('Revert "feat: add a skill"\n', 1),
@@ -106,15 +137,7 @@ class CommandTests(unittest.TestCase):
 
     def test_range_skips_merge_commits(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = {
-                **os.environ,
-                "GIT_AUTHOR_NAME": "Test",
-                "GIT_AUTHOR_EMAIL": "test@example.com",
-                "GIT_COMMITTER_NAME": "Test",
-                "GIT_COMMITTER_EMAIL": "test@example.com",
-                "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_CONFIG_NOSYSTEM": "1",
-            }
+            env = git_env()
 
             def git(*args):
                 subprocess.run(["git", *args], cwd=tmp, env=env, check=True, capture_output=True)
