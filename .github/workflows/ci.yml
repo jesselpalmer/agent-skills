@@ -18,6 +18,23 @@ jobs:
       - run: uv run --locked ruff check --output-format=github .
       - run: uv run --locked ruff format --check .
 
+  commits:
+    # Every commit on a pull request branch lands on main, because pull requests merge with a
+    # merge commit. Check each one, and the title in case a pull request is squash merged.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/check_commits.py --range "origin/$BASE_REF..$HEAD_SHA"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - run: python3 scripts/check_commits.py --title "$PR_TITLE"
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+
   test:
     strategy:
       fail-fast: false
