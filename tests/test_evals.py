@@ -186,7 +186,8 @@ class TriggerQueries(unittest.TestCase):
             [None, "ci", {"error": "rate limit"}],
         ]
         rows = run_triggers.summarize(queries, picks, 0.5)
-        self.assertEqual([row["status"] for row in rows], ["PASS", "FAIL", "PASS", "ERROR", "PASS"])
+        self.assertEqual([row["status"] for row in rows], ["PASS", "FAIL", "ERROR", "ERROR", "ERROR"])
+        self.assertEqual(rows[2]["rate"], 1.0)
         self.assertEqual(rows[3]["errors"], ["bad key", "bad key"])
         self.assertEqual(rows[4]["picks"], [None, "ci"])
 
@@ -239,7 +240,14 @@ class StreamParsing(unittest.TestCase):
 #   ok           graders get honest grades; other prompts load prune when skills are installed
 #   fail         every run after the preflight ends with an error result and exit 1, like a bad key
 #   fail-all     the preflight fails too
+#   error-exit0  runs report an error result but exit 0
+#   bad-subtype  runs end with an error subtype, is_error false and exit 0
+#   no-result    runs print only unreadable lines and exit 0
+#   flaky        every other run after the preflight fails
+#   fail-base    runs without skills installed fail
+#   fail-grader  the grader model fails its preflight
 #   hang         every run after the preflight hangs without output
+#   stop-late    trigger runs pick prune, then hang, so the runner must stop at the first tool call
 #   grade-<x>    the grader replies badly: prose, strings, short, or fail (fails everything)
 FAKE_CLAUDE = textwrap.dedent(
     """\
@@ -252,15 +260,32 @@ FAKE_CLAUDE = textwrap.dedent(
         print(json.dumps(event), flush=True)
     def result(text, error=False):
         emit({"type": "result", "subtype": "success", "is_error": error, "result": text})
+    model = sys.argv[sys.argv.index("--model") + 1] if "--model" in sys.argv else None
     if prompt.startswith("Reply with the word ok"):
-        if mode == "fail-all":
+        if mode == "fail-all" or (mode == "fail-grader" and model == "grader"):
             result("Invalid API key", error=True)
             sys.exit(1)
         result("ok")
         sys.exit(0)
-    if mode in ("fail", "fail-all"):
+    calls = 0
+    if mode == "flaky":  # Only run with one worker, so the count needs no lock.
+        counter = os.environ["FAKE_LOG"] + ".count"
+        calls = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
+        open(counter, "w").write(str(calls))
+    skills = os.path.isdir(".claude/skills/prune")
+    if mode in ("fail", "fail-all") or (mode == "flaky" and calls % 2) or (mode == "fail-base" and not skills and not prompt.startswith("You grade")):
         result("Authentication error", error=True)
         sys.exit(1)
+    if mode == "error-exit0":
+        result("Overloaded", error=True)
+        sys.exit(0)
+    if mode == "bad-subtype":
+        emit({"type": "result", "subtype": "error_max_turns", "is_error": False})
+        sys.exit(0)
+    if mode == "no-result":
+        print("not json", flush=True)
+        print("[1, 2]", flush=True)
+        sys.exit(0)
     if mode == "hang":
         time.sleep(30)
     if prompt.startswith("You grade"):
@@ -276,9 +301,11 @@ FAKE_CLAUDE = textwrap.dedent(
             result(json.dumps({"expectations": items[1:]}))
         else:
             result(json.dumps({"expectations": items}))
-    elif os.path.isdir(".claude/skills/prune"):
+    elif skills:
         emit({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Skill", "input": {"skill": "prune"}}]}})
+        if mode == "stop-late":
+            time.sleep(30)
         result("I would report the branches read-only.")
     else:
         result("No skill.")
@@ -318,7 +345,7 @@ class RunnersWithFakeClaude(unittest.TestCase):
         code, _ = self.run_main(run_triggers, "--skill", "prune", "--runs", "2", "--out", str(out))
         self.assertEqual(code, 0)
         results = json.loads(out.read_text(encoding="utf-8"))["results"]
-        prune_queries = [q for q in harness.load_triggers() if q["skill"] == "prune"]
+        prune_queries = [q for q in harness.load_triggers() if "prune" in {q["skill"], *q.get("also", [])}]
         self.assertEqual(len(results), len(prune_queries))
         self.assertTrue(all(row["picks"] == ["prune", "prune"] and row["status"] == "PASS" for row in results))
         calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
@@ -329,21 +356,61 @@ class RunnersWithFakeClaude(unittest.TestCase):
         code, _ = self.run_main(run_triggers, "--skill", "ci", "--runs", "1", "--out", str(out))
         self.assertEqual(code, 1)
         rows = json.loads(out.read_text(encoding="utf-8"))["results"]
-        self.assertTrue(all(row["status"] == "FAIL" and row["picks"] == ["prune"] for row in rows))
+        self.assertTrue(rows)
+        for row in rows:
+            accepted = {row["skill"], *row.get("also", [])}
+            self.assertEqual(row["status"], "PASS" if "prune" in accepted else "FAIL")
+            self.assertEqual(row["picks"], ["prune"])
 
     def test_failed_runs_are_errors_not_no_skill_picks(self):
         self.mode("fail")
         out = self.tmp / "results.json"
         code, output = self.run_main(run_triggers, "--runs", "1", "--out", str(out))
-        self.assertEqual(code, 2)
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
         rows = json.loads(out.read_text(encoding="utf-8"))["results"]
         self.assertTrue(all(row["status"] == "ERROR" for row in rows), "a failed run must not pass a null query")
         self.assertIn("Authentication error", output)
 
+    def test_every_kind_of_failed_run_is_an_error(self):
+        for mode, reason in (
+            ("error-exit0", "Overloaded"),
+            ("bad-subtype", "error_max_turns"),
+            ("no-result", "2 unreadable output lines"),
+        ):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                code, output = self.run_main(run_triggers, "--skill", "wrap", "--runs", "1")
+                self.assertEqual(code, harness.EXIT_UNFINISHED)
+                self.assertIn(reason, output)
+                self.assertNotIn("PASS", output)
+
+    def test_some_failed_runs_still_mark_the_eval_unfinished(self):
+        self.mode("flaky")
+        out = self.tmp / "results.json"
+        # One worker, so runs alternate within each query: one fails, the next finishes.
+        code, _ = self.run_main(run_triggers, "--skill", "prune", "--runs", "2", "--workers", "1", "--out", str(out))
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
+        rows = json.loads(out.read_text(encoding="utf-8"))["results"]
+        self.assertTrue(all(row["picks"] == ["prune"] and len(row["errors"]) == 1 for row in rows))
+        self.assertTrue(all(row["status"] == "ERROR" for row in rows))
+
+    def test_trigger_runs_stop_at_the_first_tool_call(self):
+        self.mode("stop-late")
+        started = time.monotonic()
+        code, _ = self.run_main(run_triggers, "--skill", "prune", "--runs", "1", "--timeout", "20")
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(code, 0)
+
+    def test_crashes_in_a_run_are_contained(self):
+        with patch.object(harness, "first_skill", side_effect=KeyError("boom")):
+            code, output = self.run_main(run_triggers, "--skill", "prune", "--runs", "1")
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
+        self.assertIn("KeyError", output)
+
     def test_preflight_stops_a_broken_setup(self):
         self.mode("fail-all")
         code, output = self.run_main(run_triggers, "--skill", "prune")
-        self.assertEqual(code, 2)
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
         self.assertIn("Invalid API key", output)
         self.assertEqual(len(self.log.read_text(encoding="utf-8").splitlines()), 1)
 
@@ -352,7 +419,7 @@ class RunnersWithFakeClaude(unittest.TestCase):
         started = time.monotonic()
         code, output = self.run_main(run_triggers, "--skill", "retro", "--runs", "1", "--timeout", "1")
         self.assertLess(time.monotonic() - started, 20)
-        self.assertEqual(code, 2)
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
         self.assertIn("timed out after 1 seconds", output)
 
     def test_trigger_runner_rejects_bad_arguments(self):
@@ -389,7 +456,7 @@ class RunnersWithFakeClaude(unittest.TestCase):
                 self.mode(mode)
                 out = self.tmp / mode
                 code, output = self.run_main(run_scenarios, "--case", "prune-1", "--no-baseline", "--out", str(out))
-                self.assertEqual(code, 2)
+                self.assertEqual(code, harness.EXIT_UNFINISHED)
                 self.assertIn("ERROR", output)
                 grading = json.loads((out / "prune-1" / "with_skill" / "grading.json").read_text(encoding="utf-8"))
                 self.assertTrue(grading["error"].startswith("grading failed"))
@@ -399,11 +466,42 @@ class RunnersWithFakeClaude(unittest.TestCase):
         self.mode("fail")
         out = self.tmp / "out"
         code, _ = self.run_main(run_scenarios, "--case", "prune-1", "--out", str(out))
-        self.assertEqual(code, 2)
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
         grading = json.loads((out / "prune-1" / "without_skill" / "grading.json").read_text(encoding="utf-8"))
         self.assertTrue(grading["error"].startswith("agent run failed"))
         prompts = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
         self.assertFalse(any(call[1].startswith("You grade") for call in prompts))
+
+    def test_errors_stay_out_of_pass_rates(self):
+        self.mode("fail-base")
+        out = self.tmp / "out"
+        code, output = self.run_main(run_scenarios, "--case", "prune-1", "--out", str(out))
+        # The run with skills passed, but a baseline that could not finish still flags the eval.
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
+        totals = json.loads((out / "benchmark.json").read_text(encoding="utf-8"))["totals"]
+        self.assertEqual(totals["with_skill"]["clean"], 1)
+        self.assertEqual(
+            {key: totals["without_skill"][key] for key in ("errored", "passed", "total")},
+            {"errored": 1, "passed": 0, "total": 0},
+        )
+        self.assertIn("n/a of expectations", output)
+
+    def test_crashes_in_a_case_are_contained(self):
+        with patch.object(run_scenarios, "grade", side_effect=KeyError("boom")):
+            out = self.tmp / "out"
+            code, output = self.run_main(run_scenarios, "--case", "prune-1", "--no-baseline", "--out", str(out))
+        self.assertEqual(code, harness.EXIT_UNFINISHED)
+        self.assertIn("eval failed: KeyError", output)
+        self.assertTrue((out / "benchmark.json").exists())
+
+    def test_scenario_preflight_checks_both_models(self):
+        for mode, args in (("fail-all", []), ("fail-grader", ["--grader-model", "grader"])):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                out = self.tmp / mode
+                code, _ = self.run_main(run_scenarios, "--case", "prune-1", "--out", str(out), *args)
+                self.assertEqual(code, harness.EXIT_UNFINISHED)
+                self.assertFalse(out.exists(), "no case should run")
 
     def test_scenario_runner_rejects_unknown_selections(self):
         for args in (["--case", "prune-999"], ["--skill", "nope"]):

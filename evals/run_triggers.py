@@ -12,8 +12,9 @@ half the runs that finished. For a query whose skill is null, the right pick is 
     python3 evals/run_triggers.py --model claude-haiku-5-5 --runs 1
     python3 evals/run_triggers.py --export out/   # write skill-creator eval sets, run nothing
 
-Exits 1 when a query fails, and 2 when runs could not finish (a bad API key or model,
+Exits 1 when a query fails, and 3 when runs could not finish (a bad API key or model,
 a rate limit, a timeout), because those results say nothing about the descriptions.
+Bad arguments exit 2.
 """
 
 import argparse
@@ -49,20 +50,23 @@ def run_query(query, model, timeout):
         return harness.first_skill(events)
     except (harness.RunError, OSError) as error:
         return {"error": str(error)}
+    # One broken run must not discard the results of every other run in the pool.
+    except Exception as error:  # noqa: BLE001
+        return {"error": f"{type(error).__name__}: {error}"}
     finally:
         if project:
             harness.remove_project(project)
 
 
 def summarize(queries, picks, threshold):
-    """Score each query on its finished runs. A query with none finished is an ERROR."""
+    """Score each query on its finished runs. A query with any run that could not finish is an ERROR."""
     rows = []
     for item, chosen in zip(queries, picks):
         accepted = {item["skill"], *item.get("also", [])}
         finished = [pick for pick in chosen if not isinstance(pick, dict)]
         errors = [pick["error"] for pick in chosen if isinstance(pick, dict)]
         rate = sum(pick in accepted for pick in finished) / len(finished) if finished else None
-        status = "ERROR" if rate is None else "PASS" if rate >= threshold else "FAIL"
+        status = "ERROR" if errors else "PASS" if rate >= threshold else "FAIL"
         rows.append({**item, "picks": finished, "errors": errors, "rate": rate, "status": status})
     return rows
 
@@ -97,10 +101,10 @@ def main(argv=None):
         parser.error("no trigger queries match")
 
     try:
-        harness.preflight(args.model)
+        harness.preflight(args.model, args.timeout)
     except (harness.RunError, OSError) as error:
         print(f"Claude Code could not run, so no queries were tried: {error}")
-        return 2
+        return harness.EXIT_UNFINISHED
 
     jobs = [(i, q["query"]) for i, q in enumerate(queries) for _ in range(args.runs)]
     picks = [[] for _ in queries]
@@ -124,9 +128,9 @@ def main(argv=None):
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps({"model": args.model, "results": rows}, indent=2) + "\n", encoding="utf-8")
     if failed_runs:
-        return 2
+        return harness.EXIT_UNFINISHED
     return 1 if counts["FAIL"] else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(harness.main_guard(main))
