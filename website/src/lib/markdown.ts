@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { createMarkdownProcessor, type MarkdownHeading } from '@astrojs/markdown-remark';
 import type { Element, Root } from 'hast';
+import GithubSlugger from 'github-slugger';
 import { visit } from 'unist-util-visit';
 import { sourceUrl } from '../site.ts';
 
@@ -25,6 +26,11 @@ export interface RenderOptions {
   anchors?: Readonly<Record<string, string>>;
   /** Give shell code blocks a copy button. For README steps, not for a skill's instructions. */
   copyShell?: boolean;
+  /**
+   * Prefix for heading ids, for pages that show several documents with the same headings, such
+   * as two reports that both have a "Cause" section.
+   */
+  idPrefix?: string;
 }
 
 interface PluginOptions extends Required<RenderOptions> {
@@ -123,8 +129,37 @@ function scrollable(table: Element, used: Map<string, number>): Element {
   };
 }
 
+/**
+ * A Markdown table with an empty header row, such as | | |, is a list of name and value rows.
+ * Drop the empty header and make each row's first cell its header, so the table has real headers.
+ */
+function nameValueTable(table: Element) {
+  const head = table.children.find((child): child is Element => child.type === 'element' && child.tagName === 'thead');
+  if (head === undefined || textOf(head).trim() !== '') return;
+  table.children = table.children.filter((child) => child !== head);
+  visit(table, 'element', (row: Element) => {
+    if (row.tagName !== 'tr') return;
+    const first = row.children.find((child): child is Element => child.type === 'element' && child.tagName === 'td');
+    if (first !== undefined) {
+      first.tagName = 'th';
+      first.properties['scope'] = 'row';
+    }
+  });
+}
+
 function rehypeRepoLinks(options: PluginOptions) {
   return (tree: Root) => {
+    visit(tree, 'element', (node: Element) => {
+      if (node.tagName === 'table') nameValueTable(node);
+    });
+    if (options.idPrefix) {
+      const slugger = new GithubSlugger();
+      visit(tree, 'element', (node: Element) => {
+        if (/^h[1-6]$/.test(node.tagName) && node.properties['id'] === undefined) {
+          node.properties['id'] = `${options.idPrefix}${slugger.slug(textOf(node))}`;
+        }
+      });
+    }
     const labels = new Map<string, number>();
     visit(tree, 'element', (node: Element, index, parent) => {
       if (node.tagName !== 'table' || parent === undefined || index === undefined) return;
@@ -195,6 +230,7 @@ export async function renderMarkdown(
     headingOffset: options.headingOffset ?? 0,
     anchors: options.anchors ?? {},
     copyShell: options.copyShell ?? false,
+    idPrefix: options.idPrefix ?? '',
   });
   const { code, metadata } = await processor.render(markdown);
   return { html: code, headings: metadata.headings };

@@ -46,11 +46,12 @@ test('unknown pages get the 404 page with a 404 status, kept out of search', asy
 });
 
 test('old-style URLs redirect to the clean ones', async ({ request }) => {
-  for (const [from, to] of [
+  const redirects: [string, string][] = [
     ['/skills/ci.html', '/skills/ci'],
     ['/skills/ci/', '/skills/ci'],
     ['/index.html', '/'],
-  ]) {
+  ];
+  for (const [from, to] of redirects) {
     const response = await request.get(from, { maxRedirects: 0 });
     expect(response.status(), from).toBe(308);
     expect(new URL(response.headers()['location'] ?? '', 'http://localhost').pathname, from).toBe(to);

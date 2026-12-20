@@ -134,6 +134,23 @@ pre {
   color: var(--muted);
 }
 
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The separator is decoration; the empty alternative text keeps screen readers from announcing it. */
+.breadcrumb li + li::before {
+  content: '/';
+  content: '/' / '';
+  margin-inline-end: 0.5rem;
+  color: var(--muted);
+}
+
 table {
   border-collapse: collapse;
   width: 100%;
@@ -190,4 +207,91 @@ td {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Author styles must never show an element the page has hidden. */
+[hidden] {
+  display: none !important;
+}
+
+/* Recorded runs */
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1rem;
+}
+
+.tablist [role='tab'] {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tablist [role='tab'][aria-selected='true'] {
+  border-color: var(--line);
+  background: var(--code-bg);
+  font-weight: 700;
+}
+
+.demo-prompt code {
+  font-size: 1rem;
+}
+
+.demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.demo-controls button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+}
+
+.demo-status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.demo-steps {
+  padding-left: 2.5rem;
+}
+
+.demo[data-enhanced] .demo-steps {
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.demo-step {
+  margin-block: 1rem;
+  max-width: none;
+}
+
+.demo-step pre {
+  margin-block: 0.5rem;
+  white-space: pre;
+}
+
+/* Long outputs scroll in place (each is focusable), so a run's page stays readable end to end. */
+.demo-output {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.demo-role {
+  margin: 0;
+  font-weight: 700;
+}
+
+.demo-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
 }

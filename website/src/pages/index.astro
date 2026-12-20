@@ -2,6 +2,8 @@
 import TableScroll from '../components/TableScroll.astro';
 import Base from '../layouts/Base.astro';
 import CopyCommand from '../components/CopyCommand.astro';
+import DemoTabs from '../components/DemoTabs.astro';
+import { getDemos } from '../lib/demos.ts';
 import { getRepository } from '../lib/repo/index.ts';
 import { readmeCommand } from '../lib/readme-content.ts';
 import { repoUrl, site } from '../site.ts';
@@ -11,6 +13,7 @@ const featured = ['ci', 'coverage', 'panel', 'deliver', 'retro']
   .map((name) => repo.byName.get(name))
   .filter((skill) => skill !== undefined);
 const installCommand = readmeCommand('Install');
+const { recording, demos } = getDemos();
 const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;
 ---
 
@@ -41,6 +44,16 @@ const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked
       Needs Python 3.9 or later on macOS or Linux. The installer only adds links to the skills folders your agents
       read. <a href="/install">Other ways to install</a>
     </p>
+  </section>
+
+  <section aria-labelledby="see-it-work">
+    <h2 id="see-it-work">See it work</h2>
+    <p>
+      Three real runs on this repository's own installer, recorded on {recording.date} with {recording.model}. Each
+      plays a few of its steps here, then the agent's report. Its own page has every step, the full report and notes
+      on how it was recorded.
+    </p>
+    <DemoTabs demos={demos} />
   </section>
 
   <section aria-labelledby="featured">
