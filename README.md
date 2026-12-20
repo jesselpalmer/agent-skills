@@ -220,7 +220,7 @@ Start with `deps audit only` for a prioritized report. Bare `deps` requests repa
 
 ## Development and feedback
 
-Run `python3 -m unittest discover -s tests -v` from the repository root. The tests and the installer need only the standard library.
+Run `python3 -m unittest discover -s tests -v` from the repository root. The tests and the installer need only the standard library. One test also checks each skill's frontmatter against PyYAML and is skipped when PyYAML is missing. To include it, run `uv run --group test python -m unittest discover -s tests -v`.
 
 Lint and format Python files with [Ruff](https://docs.astral.sh/ruff/), managed by [uv](https://docs.astral.sh/uv/). `pyproject.toml` pins the Ruff version and holds its settings, and `uv run` installs it into a local `.venv` on first use:
 
