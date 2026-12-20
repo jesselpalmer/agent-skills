@@ -15,7 +15,7 @@ const { command, label = 'command', prompt = true } = Astro.props;
 ---
 
 <div class="command" data-command>
-  <pre tabindex="0"><code>{prompt && <span class="prompt" aria-hidden="true">$ </span>}{command}</code></pre>
+  <pre tabindex="0"><code>{prompt && <span class="prompt" aria-hidden="true">$ </span>}<span data-copy-text>{command}</span></code></pre>
   <button type="button" class="copy-button" data-copy={command} aria-label={`Copy ${label}`} hidden>
     Copy
   </button>

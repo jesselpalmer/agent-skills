@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
     "serve": "node scripts/serve.mjs",
     "check": "astro check",
     "test": "vitest run",
@@ -34,6 +33,7 @@
     "@lhci/cli": "0.18.0",
     "@playwright/test": "1.66.1",
     "@types/hast": "3.0.5",
+    "@types/mdast": "4.0.4",
     "@types/node": "26.6.12",
     "hast-util-from-html": "2.1.0",
     "typescript": "6.0.3",

@@ -36,7 +36,7 @@ reach:
   text: A bare run can push branches, open and merge PRs and clean up merged work. Add `local only` or `leave PRs open` to stop earlier.
 stoppingPoints:
 - id: review-only
-  say: review only
+  say: review-only
   summary: Ends with a report. No implementation and no remote writes.
   evidence:
     quote: A review-only request ends with a report and permits no implementation or remote writes.
@@ -49,6 +49,7 @@ stoppingPoints:
     source: skills/deliver/SKILL.md
 - id: leave-open
   say: leave PRs open
+  sayIn: README.md
   alsoSaidAs:
   - open PR
   - draft PR
@@ -133,7 +134,7 @@ skills:
     - quote: When a prior triage is already available and the format allows, append **Changes since last triage**.
       source: skills/triage/SKILL.md
     vocabulary:
-      of: blocker status
+      label: Blocker statuses
       terms:
       - active
       - resolved
@@ -219,7 +220,7 @@ skills:
     - quote: Summarize matches, assumptions, and coverage gaps even when nothing looks stale.
       source: skills/reconcile/SKILL.md
     vocabulary:
-      of: criterion status
+      label: Criterion statuses
       terms:
       - met
       - unmet
@@ -460,7 +461,7 @@ skills:
     - quote: For each blocker or material gap, give a concrete fix or check, the observable result needed to clear it, and where to verify it.
       source: skills/ready/SKILL.md
     vocabulary:
-      of: verdict
+      label: Verdicts
       terms:
       - READY
       - NOT READY
@@ -793,7 +794,7 @@ skills:
     - quote: List local, open, queued, merged, deferred, and blocked items.
       source: skills/coordinate/SKILL.md
     vocabulary:
-      of: goal status
+      label: Goal statuses
       terms:
       - verified
       - partial
@@ -1003,7 +1004,7 @@ skills:
     - quote: It posts nothing to GitHub.
       source: README.md
     vocabulary:
-      of: verdict
+      label: Verdicts
       terms:
       - CLEAN
       - FINDINGS
@@ -1232,7 +1233,7 @@ skills:
     - quote: Claim CI recovery only for checks verified on that revision.
       source: skills/ci/SKILL.md
     vocabulary:
-      of: cause class
+      label: Cause classes
       terms:
       - Product
       - Workflow
@@ -1377,7 +1378,7 @@ skills:
     - quote: Report before and after coverage, affected versions and paths, PRs, outstanding risks, and next actions.
       source: skills/deps/SKILL.md
     vocabulary:
-      of: fix status
+      label: Fix statuses
       terms:
       - locally verified
       - merged pending rescan
@@ -1485,7 +1486,7 @@ skills:
     - quote: Give the next safe action.
       source: skills/release/SKILL.md
     vocabulary:
-      of: result status
+      label: Result statuses
       terms:
       - planned
       - prepared
@@ -1692,7 +1693,7 @@ skills:
     - quote: Include coverage gaps and the smallest useful next action, such as a scoped removal request after a preview.
       source: skills/prune/SKILL.md
     vocabulary:
-      of: report group
+      label: Report groups
       terms:
       - eligible previews
       - verified removals
@@ -1772,7 +1773,7 @@ skills:
     - quote: Label proposed checks as unrun.
       source: skills/retro/SKILL.md
     vocabulary:
-      of: coverage of each friction point
+      label: Coverage of each friction point
       terms:
       - new gap
       - partially covered

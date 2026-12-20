@@ -11,7 +11,27 @@ export interface Table {
   line: number;
 }
 
-const FENCE = /^(```|~~~)/;
+/**
+ * Follows fenced code blocks line by line. Returns a function that says whether each line, fed in
+ * order, belongs to a fenced block (fence lines included). As in CommonMark, a fence closes only
+ * with the same character, at least as many of them, and nothing else on the line.
+ */
+export function fenceTracker(): (line: string) => boolean {
+  let open: { char: string; length: number } | null = null;
+  return (line) => {
+    const match = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker = match?.[1] ?? '';
+    const rest = match?.[2] ?? '';
+    if (open === null) {
+      // A backtick fence's info string can't contain a backtick; otherwise it's inline code.
+      if (match === null || (marker.startsWith('`') && rest.includes('`'))) return false;
+      open = { char: marker.charAt(0), length: marker.length };
+      return true;
+    }
+    if (match !== null && marker.charAt(0) === open.char && marker.length >= open.length && rest.trim() === '') open = null;
+    return true;
+  };
+}
 
 /** Split one table row into cells, keeping pipes that sit inside code spans or are escaped. */
 export function splitRow(line: string): string[] {
@@ -54,14 +74,10 @@ export function parseTables(markdown: string): Table[] {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const tables: Table[] = [];
   let section = '';
-  let fenced = false;
+  const fenced = fenceTracker();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
-    if (FENCE.test(line.trim())) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced) continue;
+    if (fenced(line)) continue;
     const heading = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
     if (heading?.[1] !== undefined) {
       section = heading[1];

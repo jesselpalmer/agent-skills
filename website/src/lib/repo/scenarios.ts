@@ -14,22 +14,46 @@ export interface Scenario {
   section: string;
 }
 
-/** Scenario tables have two columns: the prompt with its facts, then the expected behavior. The
- * first column's name varies by file ("Prompt and facts", "Request and setup", ...). */
+/**
+ * Scenario tables have two columns: the prompt with its facts, then "Expected behavior". The first
+ * column's name varies by file ("Prompt and facts", "Request and setup", ...).
+ */
 const EXPECTED = 'Expected behavior';
 
-export function parseScenarios(markdown: string, file: string): Scenario[] {
-  return parseTables(markdown)
-    .filter((table) => table.header.length === 2 && table.header[1] === EXPECTED)
-    .flatMap((table) =>
-      table.rows.map(([prompt = '', expected = '']) => ({ prompt, expected, file, section: table.section })),
-    );
+export interface ParsedScenarios {
+  scenarios: Scenario[];
+  /** Tables or rows that look like test cases but can't be read, so the site would drop them. */
+  problems: string[];
+}
+
+export function parseScenarios(markdown: string, file: string): ParsedScenarios {
+  const scenarios: Scenario[] = [];
+  const problems: string[] = [];
+  for (const table of parseTables(markdown)) {
+    const isScenarioTable = table.header.length === 2 && table.header[1] === EXPECTED;
+    if (!isScenarioTable) {
+      if (table.header.some((cell) => /^expected\b/i.test(cell))) {
+        problems.push(`${file}:${table.line}: a test case table needs two columns, the second named "${EXPECTED}".`);
+      }
+      continue;
+    }
+    table.rows.forEach((row, i) => {
+      if (row.length !== 2) {
+        problems.push(`${file}:${table.line + 2 + i}: this row has ${row.length} cells, not 2. Write a | inside a cell as \\|.`);
+        return;
+      }
+      const [prompt = '', expected = ''] = row;
+      scenarios.push({ prompt, expected, file, section: table.section });
+    });
+  }
+  return { scenarios, problems };
 }
 
 /**
  * The skill a row in tests/workflows.md exercises, judged by its first code span: a direct
- * invocation such as `deliver Fix issue 8, local only` starts with the skill's name. Rows that do
- * not open with an invocation stay unattributed.
+ * invocation such as `deliver Fix issue 8, local only` starts with the skill's name, optionally
+ * after "Bare" or "Resume" ("Resume a `deliver` run"). Rows that do not open with an invocation
+ * stay unattributed.
  */
 export function invokedSkill(prompt: string, skillNames: readonly string[]): string | null {
   const trimmed = prompt.trim();

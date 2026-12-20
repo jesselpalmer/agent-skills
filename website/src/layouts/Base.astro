@@ -1,16 +1,11 @@
 ---
+import type { ComponentProps } from 'astro/types';
 import Head from '../components/Head.astro';
-import { pagePath, repoUrl, site } from '../site.ts';
+import { issuesUrl, pagePath, repoUrl, site, sourceUrl } from '../site.ts';
 import '../styles/global.css';
 
-interface Props {
-  title?: string;
-  description?: string;
-  image?: string;
-  imageAlt?: string;
-  jsonLd?: Record<string, unknown>[];
-  noindex?: boolean;
-}
+/** Everything the page's <head> takes: title, description, social image, structured data. */
+type Props = ComponentProps<typeof Head>;
 
 const props = Astro.props;
 const path = pagePath(Astro.url.pathname);
@@ -53,12 +48,12 @@ const current = (href: string) => (path === href ? 'page' : path.startsWith(`${h
     </main>
     <footer class="site-footer">
       <p>
-        {site.name} is open source under the <a href={`${repoUrl}/blob/main/LICENSE`}>MIT license</a>. Created and
+        {site.name} is open source under the <a href={sourceUrl('LICENSE')}>MIT license</a>. Created and
         maintained by <a href={site.author.website}>{site.author.name}</a>.
       </p>
       <ul>
         <li><a href={repoUrl}>Source on GitHub</a></li>
-        <li><a href={`${repoUrl}/issues`}>Report an issue</a></li>
+        <li><a href={issuesUrl}>Report an issue</a></li>
         <li><a href="/trust">How the skills stay in your control</a></li>
       </ul>
     </footer>

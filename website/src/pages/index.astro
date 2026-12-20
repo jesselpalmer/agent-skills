@@ -4,14 +4,12 @@ import Base from '../layouts/Base.astro';
 import CopyCommand from '../components/CopyCommand.astro';
 import DemoTabs from '../components/DemoTabs.astro';
 import { getDemos } from '../lib/demos.ts';
-import { getRepository } from '../lib/repo/index.ts';
+import { getRepository, skillByName } from '../lib/repo/index.ts';
 import { readmeCommand } from '../lib/readme-content.ts';
 import { repoUrl, site } from '../site.ts';
 
 const repo = getRepository();
-const featured = ['ci', 'coverage', 'panel', 'deliver', 'retro']
-  .map((name) => repo.byName.get(name))
-  .filter((skill) => skill !== undefined);
+const featured = ['ci', 'coverage', 'panel', 'deliver', 'retro'].map((name) => skillByName(repo, name));
 const installCommand = readmeCommand('Install');
 const { recording, demos } = getDemos();
 const statusLabel = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const;

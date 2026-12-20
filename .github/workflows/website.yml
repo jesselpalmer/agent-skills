@@ -1,7 +1,7 @@
 name: Website
 
 # The site at website/ is generated from the skills, README.md, install.py and tests/*.md, so a
-# change to any of them can change a page.
+# change to any of them can change a page. Pages also link to LICENSE, which the link check verifies.
 on:
   push:
     branches: [main]
@@ -30,8 +30,10 @@ on:
 permissions:
   contents: read
 
+# The weekly link check and a push to main share a ref, so the event keeps them from cancelling
+# each other.
 concurrency:
-  group: website-${{ github.ref }}
+  group: website-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:

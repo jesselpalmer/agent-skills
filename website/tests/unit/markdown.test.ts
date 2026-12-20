@@ -35,6 +35,20 @@ describe('links in repository files', () => {
     expect(resolveRepoLink('https://agentskills.io/specification', 'README.md', names)).toBe(
       'https://agentskills.io/specification',
     );
+    expect(resolveRepoLink('mailto:someone@example.com', 'README.md', names)).toBe('mailto:someone@example.com');
+    expect(resolveRepoLink('//example.com/x', 'README.md', names)).toBe('https://example.com/x');
+  });
+
+  test('a link that starts with / resolves from the repository root, as on GitHub', () => {
+    expect(resolveRepoLink('/README.md#install', 'skills/prune/SKILL.md', names)).toBe(
+      'https://github.com/jesselpalmer/codepail/blob/main/README.md#install',
+    );
+    expect(resolveRepoLink('/skills/panel/SKILL.md', 'README.md', names)).toBe('/skills/panel');
+  });
+
+  test('a link with any other scheme stops the build', () => {
+    expect(() => resolveRepoLink('javascript:alert(1)', 'README.md', names)).toThrow(/javascript: link/);
+    expect(() => resolveRepoLink('data:text/html,x', 'README.md', names)).toThrow(/data: link/);
   });
 
   test('a link out of the repository stops the build', () => {
@@ -56,6 +70,16 @@ describe('rendering', () => {
     const copyable = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
     expect(copyable.html).toContain('data-copy="python3 install.py"');
     expect(copyable.html).toMatch(/<button[^>]*hidden/);
+    // The copy script selects exactly this element when the clipboard is unavailable.
+    expect(copyable.html).toMatch(/<code[^>]*data-copy-text/);
+  });
+
+  test('raw HTML passes through for project files and shows as text for recordings', async () => {
+    const markdown = 'Logs said <b>error</b> here.';
+    expect(await renderInline(markdown, 'README.md', names)).toBe('Logs said <b>error</b> here.');
+    expect(await renderInline(markdown, 'website/src/data/demos/ci/report.md', names, { rawHtml: false })).toBe(
+      'Logs said &#x3C;b>error&#x3C;/b> here.',
+    );
   });
 
   test('tables scroll inside a labelled region', async () => {

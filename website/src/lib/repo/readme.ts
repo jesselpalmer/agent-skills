@@ -1,4 +1,4 @@
-import { codeBlocks, codeSpans, findTable, parseTables, type Table } from './tables.ts';
+import { codeSpans, fenceTracker, findTable, parseTables, type Table } from './tables.ts';
 
 /** The README's own tables are the source of truth for examples, agents and compatibility. */
 export interface ReadmeSkillRow {
@@ -22,12 +22,6 @@ export interface InvocationRow {
   cell: string;
 }
 
-export interface FolderRow {
-  agents: string;
-  folder: string;
-  when: string;
-}
-
 export type CheckStatus = 'verified' | 'partial' | 'unchecked';
 
 export interface CompatibilityRow {
@@ -45,15 +39,11 @@ export interface CompatibilityRow {
 export interface Readme {
   skills: ReadmeSkillRow[];
   invocation: InvocationRow[];
-  folders: FolderRow[];
   compatibility: CompatibilityRow[];
-  /** Every line of every ```sh block, for checking that commands on the site exist in the README. */
-  shellLines: string[];
 }
 
 const SKILL_TABLE = ['Start with', 'Example', 'Also installs'];
 const INVOCATION_TABLE = ['Agent', 'How to run a skill'];
-const FOLDER_TABLE = ['Agent', 'Skills folder', 'When the installer links there'];
 const COMPATIBILITY_TABLE = ['Agent', 'Skills appear', 'Read-only skill runs', 'Subagent tool', 'Checked'];
 
 function first(cell: string, what: string): string {
@@ -78,16 +68,25 @@ function skillRows(table: Table): ReadmeSkillRow[] {
   });
 }
 
-function invocationRows(table: Table): InvocationRow[] {
-  return table.rows.map(([agents = '', cell = '']) => {
-    const sample = first(cell, `how ${agents} runs a skill`);
-    const style: InvocationStyle = sample.startsWith('/') ? 'slash' : sample.startsWith('$') ? 'dollar' : 'name';
-    return { agents: agents.split(',').map((agent) => agent.trim()), style, sample, cell };
-  });
+/** A cell starts with a `/command`, a `$command`, or "Ask by name:" and a sample request. */
+function invocationStyle(cell: string, agents: string): InvocationStyle {
+  const text = cell.trim();
+  if (text.startsWith('`/')) return 'slash';
+  if (text.startsWith('`$')) return 'dollar';
+  if (text.startsWith('Ask by name:')) return 'name';
+  throw new Error(
+    `README: the way ${agents} runs a skill should start with a /command, a $command or "Ask by name:", not "${cell}". ` +
+      'Skill pages build their instructions from it, so update website/src/lib/repo/readme.ts for a new style.',
+  );
 }
 
-function folderRows(table: Table): FolderRow[] {
-  return table.rows.map(([agents = '', folder = '', when = '']) => ({ agents, folder, when }));
+function invocationRows(table: Table): InvocationRow[] {
+  return table.rows.map(([agents = '', cell = '']) => ({
+    agents: agents.split(',').map((agent) => agent.trim()),
+    style: invocationStyle(cell, agents),
+    sample: first(cell, `how ${agents} runs a skill`),
+    cell,
+  }));
 }
 
 function splitVersion(agent: string): { name: string; version: string | null } {
@@ -95,14 +94,32 @@ function splitVersion(agent: string): { name: string; version: string | null } {
   return match ? { name: match[1] ?? agent, version: match[2] ?? null } : { name: agent, version: null };
 }
 
+const APPEARED = /^All \d+$/;
+const NOT_CHECKED = 'Not yet checked';
+/** One or more skill names, each as code, such as `prune`. */
+const RAN = /^`[a-z0-9-]+`(?:,\s*`[a-z0-9-]+`)*$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * A check is verified when the skills appeared and a read-only skill actually ran, partial when
- * only the skills appeared, and unchecked otherwise. The README's wording decides, not this site.
+ * A check is verified when the skills appeared ("All 17") and the read-only run cell names the
+ * skills that ran, partial when the skills appeared but no run completed, and unchecked when the
+ * row says "Not yet checked". The README's wording decides; anything else stops the build rather
+ * than being guessed at.
  */
 export function checkStatus(skillsAppear: string, readOnlyRun: string): CheckStatus {
-  const appeared = /^All\b/i.test(skillsAppear.trim());
-  if (!appeared) return 'unchecked';
-  return codeSpans(readOnlyRun).length > 0 ? 'verified' : 'partial';
+  const appear = skillsAppear.trim();
+  if (appear === NOT_CHECKED) return 'unchecked';
+  if (!APPEARED.test(appear)) {
+    throw new Error(`README compatibility table: "Skills appear" should be "All <number>" or "${NOT_CHECKED}", not "${skillsAppear}".`);
+  }
+  return RAN.test(readOnlyRun.trim()) ? 'verified' : 'partial';
+}
+
+function checkedDate(cell: string, agent: string): string | null {
+  const text = cell.trim();
+  if (text === '') return null;
+  if (!DATE.test(text)) throw new Error(`README compatibility table: "Checked" for ${agent} should be a date like 2026-12-14 or empty, not "${cell}".`);
+  return text;
 }
 
 function compatibilityRows(table: Table): CompatibilityRow[] {
@@ -112,7 +129,7 @@ function compatibilityRows(table: Table): CompatibilityRow[] {
     skillsAppear,
     readOnlyRun,
     subagentTool,
-    checked: /^\d{4}-\d{2}-\d{2}$/.test(checked) ? checked : null,
+    checked: checkedDate(checked, agent),
     status: checkStatus(skillsAppear, readOnlyRun),
   }));
 }
@@ -122,13 +139,7 @@ export function parseReadme(markdown: string): Readme {
   return {
     skills: skillRows(findTable(tables, SKILL_TABLE, 'README.md')),
     invocation: invocationRows(findTable(tables, INVOCATION_TABLE, 'README.md')),
-    folders: folderRows(findTable(tables, FOLDER_TABLE, 'README.md')),
     compatibility: compatibilityRows(findTable(tables, COMPATIBILITY_TABLE, 'README.md')),
-    shellLines: codeBlocks(markdown)
-      .filter((block) => block.lang === 'sh')
-      .flatMap((block) => block.code.split('\n'))
-      .map((line) => line.trim())
-      .filter((line) => line !== ''),
   };
 }
 
@@ -141,11 +152,11 @@ export function readmeSection(markdown: string, heading: string, options: { subs
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let depth = 0;
   let start = -1;
-  let fenced = false;
+  let end = lines.length;
+  const fenced = fenceTracker();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
-    if (/^(```|~~~)/.test(line.trim())) fenced = !fenced;
-    if (fenced) continue;
+    if (fenced(line)) continue;
     const match = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
     if (match === null) continue;
     const level = match[1]?.length ?? 0;
@@ -155,23 +166,25 @@ export function readmeSection(markdown: string, heading: string, options: { subs
         start = i + 1;
       }
     } else if (level <= depth || !subsections) {
-      return lines.slice(start, i).join('\n').trim();
+      end = i;
+      break;
     }
   }
   if (start === -1) {
     throw new Error(`README.md has no "${heading}" section. The website shows it, so keep the heading or update the site.`);
   }
-  return lines.slice(start).join('\n').trim();
+  const section = lines.slice(start, end).join('\n').trim();
+  if (section === '') throw new Error(`README.md's "${heading}" section has no text of its own for the website to show.`);
+  return section;
 }
 
 /** Blocks of Markdown separated by blank lines, keeping fenced code blocks whole. */
 function blocks(markdown: string): string[] {
   const result: string[] = [];
   let current: string[] = [];
-  let fenced = false;
+  const fenced = fenceTracker();
   for (const line of markdown.replace(/\r\n/g, '\n').split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (!fenced && line.trim() === '') {
+    if (!fenced(line) && line.trim() === '') {
       if (current.length > 0) result.push(current.join('\n'));
       current = [];
     } else {
@@ -183,9 +196,9 @@ function blocks(markdown: string): string[] {
 }
 
 /**
- * The one paragraph of the README that starts with the given words. The site quotes a few
- * README paragraphs where they fit; if one is reworded, the build stops instead of showing
- * stale text.
+ * The one paragraph of the README that starts with the given words. The site shows the
+ * paragraph's current text; the build stops only when no paragraph, or more than one, starts
+ * with these words.
  */
 export function readmeParagraph(markdown: string, start: string): string {
   const found = blocks(markdown).filter((block) => block.startsWith(start));
@@ -197,13 +210,25 @@ export function readmeParagraph(markdown: string, start: string): string {
   return found[0] as string;
 }
 
-/** The list item of a README section whose bold lead is the given text, such as **Linked to this checkout.** */
+/**
+ * The list item of a README section whose bold lead is the given text, such as
+ * **Linked to this checkout.** An item ends at the next item or at the first line after a blank
+ * line that isn't indented, so a paragraph after the list is never pulled in.
+ */
 export function readmeListItem(section: string, lead: string): string {
-  const items = section.split(/\n(?=- )/).filter((item) => item.startsWith(`- **${lead}**`));
-  if (items.length !== 1) {
-    throw new Error(`README.md has ${items.length} list items starting "**${lead}**", and the website quotes exactly one.`);
+  const lines = section.split('\n');
+  const start = lines.findIndex((line) => line.startsWith(`- **${lead}**`));
+  const others = lines.filter((line) => line.startsWith(`- **${lead}**`)).length;
+  if (start === -1 || others !== 1) {
+    throw new Error(`README.md has ${others} list items starting "**${lead}**", and the website quotes exactly one.`);
   }
-  return (items[0] as string).replace(/^- /, '').trim();
+  let end = start + 1;
+  for (; end < lines.length; end++) {
+    const line = lines[end] ?? '';
+    if (line.startsWith('- ')) break;
+    if (line.trim() !== '' && !/^\s/.test(line) && (lines[end - 1] ?? '').trim() === '') break;
+  }
+  return lines.slice(start, end).join('\n').replace(/^- /, '').trim();
 }
 
 /** A README section split around its first table, so the site can show its own version of the table. */

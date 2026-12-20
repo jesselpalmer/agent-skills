@@ -28,15 +28,17 @@ const summaryMarkdown = (step: DemoStep) => step.summary.replace(/~~~~sh (.+?) ~
 const rendered = await Promise.all(
   steps.map(async (step) => ({
     step,
-    summary: (await renderMarkdown(summaryMarkdown(step), `${file}/steps.json`, names)).html,
+    summary: (await renderMarkdown(summaryMarkdown(step), `${file}/steps.json`, names, { rawHtml: false })).html,
   })),
 );
 const reportMarkdown = mode === 'full' ? demo.report.replace(/^# .*\n/, '') : demo.reportSummary;
+// The recordings quote CI logs and other people's text, so any HTML in them is shown as text.
 const report = await renderMarkdown(reportMarkdown, `${file}/report.md`, names, {
   headingOffset: level - 1,
   idPrefix: `${demo.id}-`,
+  rawHtml: false,
 });
-const Heading = `h${level}` as 'h2' | 'h3' | 'h4';
+const Heading = `h${level}` as const;
 const roleLabel = (step: DemoStep) =>
   step.role === 'reviewer' ? `Reviewer: ${step.perspective ?? ''}${step.verdict ? `, ${step.verdict}` : ''}` : step.role === 'lead' ? 'Lead' : null;
 ---

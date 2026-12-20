@@ -3,10 +3,11 @@
  * Serves the built site the way vercel.json tells Vercel to: clean URLs without trailing slashes,
  * the 404 page, the redirects and the response headers, including the production
  * Content-Security-Policy. The end-to-end tests and Lighthouse run against this server, so they
- * check the real configuration rather than a dev server.
+ * check the real configuration rather than a dev server. Run `npm run build` first.
  *
  * Usage: node scripts/serve.mjs [--port 4321] [--host codepail.dev] [--dist dist]
- * --host is the domain the server answers as, for vercel.json rules that match on the host.
+ * --host is the domain the server answers as, for vercel.json rules that match on the host. The
+ * server listens on 127.0.0.1 only.
  */
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -24,7 +25,11 @@ const { values } = parseArgs({
   },
 });
 const dist = path.resolve(values.dist);
-const config = JSON.parse(readFileSync(path.join(website, 'vercel.json'), 'utf8'));
+const notFoundPage = path.join(dist, '404.html');
+if (!existsSync(notFoundPage)) {
+  console.error(`No built site in ${dist}. Run npm run build first.`);
+  process.exit(1);
+}
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -52,25 +57,67 @@ function pattern(source) {
   return new RegExp(`^${escaped}$`);
 }
 
-const matchesHost = (rule) => (rule.has ?? []).every((condition) => condition.type === 'host' && condition.value === values.host);
+/**
+ * Read vercel.json and refuse anything this emulator would get wrong, so a test run never passes
+ * against rules it silently ignored.
+ */
+function loadConfig() {
+  const config = JSON.parse(readFileSync(path.join(website, 'vercel.json'), 'utf8'));
+  const known = new Set([
+    '$schema',
+    'framework',
+    'installCommand',
+    'buildCommand',
+    'outputDirectory',
+    'ignoreCommand',
+    'cleanUrls',
+    'trailingSlash',
+    'redirects',
+    'headers',
+  ]);
+  const unknown = Object.keys(config).filter((key) => !known.has(key));
+  if (unknown.length > 0) throw new Error(`scripts/serve.mjs does not emulate vercel.json's ${unknown.join(', ')}. Extend it.`);
+  const rules = (list, kind) =>
+    (list ?? []).map((rule) => {
+      if (rule.missing !== undefined) throw new Error(`scripts/serve.mjs does not emulate "missing" in vercel.json ${kind}.`);
+      for (const condition of rule.has ?? []) {
+        if (condition.type !== 'host' || typeof condition.value !== 'string') {
+          throw new Error(`scripts/serve.mjs only emulates "has" conditions on an exact host, in vercel.json ${kind}.`);
+        }
+      }
+      return { ...rule, regex: pattern(rule.source) };
+    });
+  return { ...config, redirects: rules(config.redirects, 'redirects'), headers: rules(config.headers, 'headers') };
+}
+
+const config = loadConfig();
+const matchesHost = (rule) => (rule.has ?? []).every((condition) => condition.value === values.host);
 
 function resolve(pathname) {
-  const file = path.join(dist, pathname);
-  if (!file.startsWith(dist)) return null;
+  const inside = (file) => {
+    const relative = path.relative(dist, file);
+    return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+  };
   const candidates = pathname === '/' ? ['index.html'] : [`${pathname}.html`, pathname];
   for (const candidate of candidates) {
     const full = path.join(dist, candidate);
-    if (existsSync(full) && statSync(full).isFile()) return full;
+    if (inside(full) && existsSync(full) && statSync(full).isFile()) return full;
   }
   return null;
 }
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', `http://${values.host}`);
-  const pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    response.statusCode = 400;
+    return response.end('Bad request');
+  }
   const send = (status, headers, file) => {
-    for (const rule of config.headers ?? []) {
-      if (matchesHost(rule) && pattern(rule.source).test(pathname)) {
+    for (const rule of config.headers) {
+      if (matchesHost(rule) && rule.regex.test(pathname)) {
         for (const { key, value } of rule.headers) response.setHeader(key, value);
       }
     }
@@ -79,14 +126,20 @@ const server = createServer((request, response) => {
     if (file === undefined) return response.end();
     response.setHeader('Content-Type', types[path.extname(file)] ?? 'application/octet-stream');
     if (request.method === 'HEAD') return response.end();
-    createReadStream(file).pipe(response);
+    createReadStream(file)
+      .on('error', (error) => {
+        console.error(`Could not read ${file}: ${error.message}`);
+        response.destroy(error);
+      })
+      .pipe(response);
   };
 
-  for (const rule of config.redirects ?? []) {
-    const match = matchesHost(rule) && pattern(rule.source).exec(pathname);
+  // Redirects keep the query string, as Vercel's do.
+  for (const rule of config.redirects) {
+    const match = matchesHost(rule) && rule.regex.exec(pathname);
     if (match) {
       const destination = rule.destination.replace(/:\w+\*/, match[1] ?? '');
-      return send(rule.permanent ? 308 : 307, { Location: destination });
+      return send(rule.permanent ? 308 : 307, { Location: `${destination}${url.search}` });
     }
   }
   // cleanUrls: /about.html and /index.html redirect to /about and /.
@@ -100,9 +153,9 @@ const server = createServer((request, response) => {
   }
   const file = resolve(pathname);
   if (file !== null) return send(200, {}, file);
-  return send(404, {}, path.join(dist, '404.html'));
+  return send(404, {}, notFoundPage);
 });
 
-server.listen(Number(values.port), () => {
-  console.log(`Serving ${path.relative(process.cwd(), dist) || '.'} as ${values.host} at http://localhost:${values.port}`);
+server.listen(Number(values.port), '127.0.0.1', () => {
+  console.log(`Serving ${path.relative(process.cwd(), dist) || '.'} as ${values.host} at http://127.0.0.1:${values.port}`);
 });

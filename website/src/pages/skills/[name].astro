@@ -6,9 +6,11 @@ import CopyCommand from '../../components/CopyCommand.astro';
 import Md from '../../components/Md.astro';
 import Quote from '../../components/Quote.astro';
 import SkillLinks from '../../components/SkillLinks.astro';
-import { getRepository, type Skill } from '../../lib/repo/index.ts';
+import { getRepository, skillByName } from '../../lib/repo/index.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
 import { invocationsFor } from '../../lib/invocation.ts';
+import { installCommandFor } from '../../lib/readme-content.ts';
+import type { RelationKind } from '../../lib/repo/index.ts';
 import { site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() =>
@@ -19,27 +21,39 @@ interface Props {
 }
 
 const repo = getRepository();
-const skill = repo.byName.get(Astro.props.name) as Skill;
+const skill = skillByName(repo, Astro.props.name);
 const names = new Set(repo.skills.map((s) => s.name));
 const { catalog } = skill;
+// The catalog's schema guarantees both: each reach level appears once, and checkCatalog checks jobs.
 const reach = repo.reach.find((level) => level.id === catalog.reach);
 const job = repo.jobs.find((j) => j.id === catalog.job);
+if (reach === undefined || job === undefined) throw new Error(`skills.yaml gives ${skill.name} an unknown reach level or job.`);
 const instructions = await renderMarkdown(skill.body, skill.path, names, { headingOffset: 2 });
 const scenarios = await Promise.all(
-  skill.scenarios.map(async (s) => ({
+  (skill.checks?.scenarios ?? []).map(async (s) => ({
     prompt: await renderInline(s.prompt, s.file, names),
     expected: await renderInline(s.expected, s.file, names),
   })),
 );
 const md = (text: string, file = skill.path) => renderInline(text, file, names);
-const reachText = reach ? await md(reach.text) : '';
+const reachText = await md(reach.text);
 const invocations = invocationsFor(skill.name, skill.readme.exampleArgs, repo.readme.invocation);
 const examples = [
   { prompt: skill.readme.example, source: 'README.md' },
   ...catalog.examples.filter((e) => e.prompt !== skill.readme.example),
 ];
-const installCommand = `python3 install.py ${skill.name}`;
-const related = catalog.related.map((r) => ({ ...r, skill: repo.byName.get(r.skill) })).filter((r) => r.skill);
+const installCommand = installCommandFor(skill.name);
+// Why each related skill is listed, said from this page's point of view. Editorial links get no note.
+const reason: Record<RelationKind, string | null> = {
+  prerequisite: `installed with ${skill.name}`,
+  'installs this skill': `installs ${skill.name}`,
+  'named in its instructions': `named in ${skill.name}'s instructions`,
+  'names this skill': `names ${skill.name} in its instructions`,
+  'paired in the README': `paired with ${skill.name} in the README`,
+  editorial: null,
+};
+const related = catalog.related.map((r) => ({ skill: skillByName(repo, r.skill), reason: reason[r.basis] }));
+const vocabulary = catalog.vocabulary;
 const link = (other: string) => `/skills/${other}`;
 ---
 
@@ -62,7 +76,7 @@ const link = (other: string) => `/skills/${other}`;
   <nav aria-label="Breadcrumb">
     <ol class="breadcrumb">
       <li><a href="/skills">Skills</a></li>
-      {job && <li><a href={`/skills#${job.id}`}>{job.label}</a></li>}
+      <li><a href={`/skills#${job.id}`}>{job.label}</a></li>
       <li><a href={link(skill.name)} aria-current="page">{skill.name}</a></li>
     </ol>
   </nav>
@@ -73,31 +87,27 @@ const link = (other: string) => `/skills/${other}`;
       <h1><code>{skill.name}</code></h1>
       <p class="lead">{skill.tagline}.</p>
       <p>{skill.description}</p>
-      {
-        reach && (
-          <p class="reach" data-reach={reach.id}>
-            <strong>{reach.label}.</strong> <span set:html={reachText} />
-          </p>
-        )
-      }
+      <p class="reach" data-reach={reach.id}>
+        <strong>{reach.label}.</strong> <span set:html={reachText} />
+      </p>
     </header>
 
     <section aria-labelledby="skill-try">
       <h2 id="skill-try">Try it</h2>
-      <CopyCommand command={installCommand} label={`the command that installs ${skill.name}`} />
+      <CopyCommand command={installCommand} label={`the commands that install ${skill.name}`} />
       <p>
+        This clones {site.name} and installs <code>{skill.name}</code>. In a checkout you already have, run
+        <code>python3 install.py {skill.name}</code>.
         {
           skill.installs.length > 0 ? (
             <>
-              Also installs <SkillLinks names={skill.installs} />, which it needs. See <a href="/install">Install</a> for
-              other ways to install.
+              It also installs <SkillLinks names={skill.installs} />, which it needs.
             </>
           ) : (
-            <>
-              Needs no other skill. See <a href="/install">Install</a> for other ways to install.
-            </>
+            <>It needs no other skill.</>
           )
         }
+        See <a href="/install">Install</a> for other ways to install.
       </p>
       <h3 id="skill-invoke">Run it</h3>
       <dl class="invocations">
@@ -105,7 +115,7 @@ const link = (other: string) => `/skills/${other}`;
           invocations.map((inv) => (
             <>
               <dt>{inv.agents.join(', ')}</dt>
-              <dd>{inv.command ? <code>{inv.command}</code> : inv.hint}</dd>
+              <dd>{inv.style === 'name' ? inv.hint : <code>{inv.command}</code>}</dd>
             </>
           ))
         }
@@ -122,6 +132,60 @@ const link = (other: string) => `/skills/${other}`;
           </p>
         )
       }
+    </section>
+
+    <section aria-labelledby="skill-output">
+      <h2 id="skill-output">What you get</h2>
+      <p><Md text={catalog.output} /></p>
+      {
+        catalog.outputSections && (
+          <>
+            <p>The report's sections:</p>
+            <ul class="output-sections">
+              {catalog.outputSections.map((heading) => (
+                <li>{heading}</li>
+              ))}
+            </ul>
+          </>
+        )
+      }
+      {
+        vocabulary && (
+          <>
+            <h3 id="skill-labels">{vocabulary.label}</h3>
+            {vocabulary.meanings ? (
+              <dl class="labels">
+                {vocabulary.terms.map((term) => (
+                  <>
+                    <dt>
+                      <code>{term}</code>
+                    </dt>
+                    {vocabulary.meanings?.[term] && <dd>{vocabulary.meanings[term]}</dd>}
+                  </>
+                ))}
+              </dl>
+            ) : (
+              <ul class="labels">
+                {vocabulary.terms.map((term) => (
+                  <li>
+                    <code>{term}</code>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )
+      }
+      <p>In the skill's own words:</p>
+      <ul>
+        {
+          catalog.outputEvidence.map((quote) => (
+            <li>
+              <Quote evidence={quote} />
+            </li>
+          ))
+        }
+      </ul>
     </section>
 
     <section aria-labelledby="skill-when">
@@ -253,11 +317,11 @@ const link = (other: string) => `/skills/${other}`;
     </section>
 
     {
-      scenarios.length > 0 && skill.scenarioFile && (
+      skill.checks && (
         <section aria-labelledby="skill-checks">
           <h2 id="skill-checks">How it's checked</h2>
           <p>
-            These cases from <a href={sourceUrl(skill.scenarioFile)}>{skill.scenarioFile}</a> are run by hand when the
+            These cases from <a href={sourceUrl(skill.checks.file)}>{skill.checks.file}</a> are run by hand when the
             skill's instructions change: a fresh agent gets the prompt and facts and says what it would do, and its
             decisions are compared with the expected behavior. They aren't automated tests.
           </p>
@@ -290,7 +354,8 @@ const link = (other: string) => `/skills/${other}`;
           <ul>
             {related.map((r) => (
               <li>
-                <a href={link(r.skill!.name)}><code>{r.skill!.name}</code></a>: {r.skill!.tagline}
+                <a href={link(r.skill.name)}><code>{r.skill.name}</code></a>: {r.skill.tagline}
+                {r.reason && <span class="relation">({r.reason})</span>}
               </li>
             ))}
           </ul>
