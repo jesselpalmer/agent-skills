@@ -4,19 +4,20 @@
 Every codepail skill is installed into a temporary project, so the skills compete with
 each other the way they do for a real user. Each query in triggers.json runs in a fresh
 `claude -p` session, several times, and the first skill the agent loads is recorded.
-A query passes when the expected skill (or no skill, for null) wins at least half the runs.
+A query passes when the expected skill, or one listed in `also`, is picked in at least
+half the runs that finished. For a query whose skill is null, the right pick is no skill.
 
     python3 evals/run_triggers.py                 # every query, 3 runs each
     python3 evals/run_triggers.py --skill prune   # queries that involve prune
     python3 evals/run_triggers.py --model claude-haiku-5-5 --runs 1
     python3 evals/run_triggers.py --export out/   # write skill-creator eval sets, run nothing
 
-Exits 1 when any query fails, so a workflow can gate on it.
+Exits 1 when a query fails, and 2 when runs could not finish (a bad API key or model,
+a rate limit, a timeout), because those results say nothing about the descriptions.
 """
 
 import argparse
 import json
-import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -39,25 +40,31 @@ def per_skill_sets(queries):
 
 
 def run_query(query, model, timeout):
-    project = harness.make_project()
+    """The skill a run picks first, None for no skill, or {"error": reason} for a failed run."""
+    project = None
     try:
-        events = harness.stream_events(harness.claude_command(query, model), project, timeout)
+        project = harness.make_project()
+        command = harness.claude_command(query, model)
+        events = harness.run_claude(command, project, timeout, stop_at_first_tool=True)
         return harness.first_skill(events)
-    except OSError as error:  # A run that cannot start counts as a miss, not a crash of the whole eval.
-        return f"error: {error}"
+    except (harness.RunError, OSError) as error:
+        return {"error": str(error)}
     finally:
-        shutil.rmtree(project, ignore_errors=True)
+        if project:
+            harness.remove_project(project)
 
 
 def summarize(queries, picks, threshold):
-    rows, failed = [], 0
+    """Score each query on its finished runs. A query with none finished is an ERROR."""
+    rows = []
     for item, chosen in zip(queries, picks):
         accepted = {item["skill"], *item.get("also", [])}
-        hits = sum(pick in accepted for pick in chosen)
-        passed = hits / len(chosen) >= threshold
-        failed += not passed
-        rows.append({**item, "picks": chosen, "rate": hits / len(chosen), "passed": passed})
-    return rows, failed
+        finished = [pick for pick in chosen if not isinstance(pick, dict)]
+        errors = [pick["error"] for pick in chosen if isinstance(pick, dict)]
+        rate = sum(pick in accepted for pick in finished) / len(finished) if finished else None
+        status = "ERROR" if rate is None else "PASS" if rate >= threshold else "FAIL"
+        rows.append({**item, "picks": finished, "errors": errors, "rate": rate, "status": status})
+    return rows
 
 
 def main(argv=None):
@@ -71,6 +78,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="write results.json here")
     parser.add_argument("--export", type=Path, help="write per-skill eval sets to this folder and exit")
     args = parser.parse_args(argv)
+    if args.runs < 1 or args.workers < 1 or args.timeout < 1:
+        parser.error("--runs, --workers and --timeout must be at least 1")
 
     queries = harness.load_triggers()
     if args.export:
@@ -84,6 +93,14 @@ def main(argv=None):
         if unknown:
             parser.error(f"unknown skill: {', '.join(sorted(unknown))}")
         queries = [q for q in queries if {q["skill"], *q.get("also", [])} & set(args.skill)]
+    if not queries:
+        parser.error("no trigger queries match")
+
+    try:
+        harness.preflight(args.model)
+    except (harness.RunError, OSError) as error:
+        print(f"Claude Code could not run, so no queries were tried: {error}")
+        return 2
 
     jobs = [(i, q["query"]) for i, q in enumerate(queries) for _ in range(args.runs)]
     picks = [[] for _ in queries]
@@ -92,17 +109,23 @@ def main(argv=None):
         for index, chosen in results:
             picks[index].append(chosen)
 
-    rows, failed = summarize(queries, picks, args.threshold)
+    rows = summarize(queries, picks, args.threshold)
     for row in rows:
-        mark = "PASS" if row["passed"] else "FAIL"
         expected = row["skill"] or "none"
-        chosen = ", ".join(str(pick or "none") for pick in row["picks"])
-        print(f"{mark}  expected {expected:<14} got {chosen:<40} {row['query'][:70]}")
-    print(f"\n{len(rows) - failed} of {len(rows)} queries passed with {args.runs} run(s) each.")
+        chosen = ", ".join(str(pick or "none") for pick in row["picks"]) or "-"
+        print(f"{row['status']:<5}  expected {expected:<14} got {chosen:<40} {row['query'][:70]}")
+        for error in row["errors"]:
+            print(f"       run failed: {error}")
+    counts = {status: sum(row["status"] == status for row in rows) for status in ("PASS", "FAIL", "ERROR")}
+    failed_runs = sum(len(row["errors"]) for row in rows)
+    print(f"\n{counts['PASS']} of {len(rows)} queries passed with {args.runs} run(s) each.", end=" ")
+    print(f"{counts['FAIL']} failed. {failed_runs} run(s) could not finish.")
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps({"model": args.model, "results": rows}, indent=2) + "\n", encoding="utf-8")
-    return 1 if failed else 0
+    if failed_runs:
+        return 2
+    return 1 if counts["FAIL"] else 0
 
 
 if __name__ == "__main__":
