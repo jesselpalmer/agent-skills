@@ -43,7 +43,7 @@ for (const path of pages) {
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(canonical).toBe(new URL(path, 'https://codepail.dev').href);
     // The HTML page is the one search engines index; only its Markdown copy is kept out.
-    expect(response?.headers()['x-robots-tag']).toBeUndefined();
+    expect(response?.headers()['x-robots-tag'] ?? '').not.toMatch(/noindex/);
     await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
     expect(problems).toEqual([]);
   });
@@ -78,6 +78,78 @@ for (const path of pages) {
   });
 }
 
+// Readers who ask their system for more contrast get stronger values in both themes (site.css).
+// A pair swapped there would fail only for them.
+for (const path of ['/', '/skills', '/start', '/runs/ci']) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`${path} passes axe in the ${colorScheme} theme with more contrast`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, contrast: 'more' });
+      await page.goto(path);
+      // The stronger values are in use: secondary text takes the text color.
+      const [quiet, text] = await page.evaluate(() => [document.querySelector('.quiet'), document.body].map((element) => (element === null ? 'none' : getComputedStyle(element).color)));
+      expect(quiet).toBe(text);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`)).toEqual([]);
+    });
+  }
+}
+
+// The light logo is oxide, 1.7:1 on the dark page, so the dark theme shows the brand's dark logo.
+// axe does not measure a drawing, so nothing else would notice the wrong one.
+test('the dark theme shows the dark logo, and the light theme and print show the light one', async ({ page }) => {
+  await page.goto('/');
+  const light = page.locator('.brand .on-light');
+  const dark = page.locator('.brand .on-dark');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(dark).toBeVisible();
+  await expect(light).toBeHidden();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(light).toBeVisible();
+  await expect(dark).toBeHidden();
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  await expect(light).toBeVisible();
+  await expect(dark).toBeHidden();
+});
+
+test('a stopping point marks the stops a run passes, also in forced colors', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  const stops = page.locator('#control .stop');
+  await stops.filter({ has: page.locator('input[value="leave-open"]') }).click();
+  const fill = await stops.evaluateAll((labels) => labels.map((label) => getComputedStyle(label.querySelector('input') as Element).backgroundColor));
+  // Stops 1 and 2 are passed, stop 3 is chosen, stop 4 is not reached: three looks.
+  expect(fill[0]).toBe(fill[1]);
+  expect(new Set([fill[1], fill[2], fill[3]]).size).toBe(3);
+});
+
+test.describe('blocks that scroll sideways', () => {
+  for (const width of [1280, 320]) {
+    test(`are tab stops with a name at ${width}px, and blocks that fit are not`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of ['/', '/start', '/runs/ci']) {
+        await page.goto(path);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
+        const wrong = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('pre[data-name]')]
+            .filter((pre) => pre.checkVisibility())
+            .flatMap((pre) => {
+              const scrolls = pre.scrollWidth > pre.clientWidth + 1;
+              const named = pre.getAttribute('tabindex') === '0' && pre.getAttribute('role') === 'region' && pre.getAttribute('aria-label') === pre.dataset['name'];
+              const plain = !pre.hasAttribute('tabindex') && !pre.hasAttribute('role') && !pre.hasAttribute('aria-label');
+              if (scrolls ? named : plain) return [];
+              return [`${scrolls ? 'scrolls but is not a named tab stop' : 'fits but is a tab stop'}: ${pre.dataset['name']}`];
+            }),
+        );
+        expect(wrong, path).toEqual([]);
+      }
+    });
+  }
+});
+
 test('agents find the site\'s files: llms.txt, llms-full.txt and the skills index, each served with its own type', async ({ request }) => {
   const llms = await request.get('/llms.txt');
   expect(llms.headers()['content-type']).toBe('text/plain; charset=utf-8');
@@ -86,9 +158,11 @@ test('agents find the site\'s files: llms.txt, llms-full.txt and the skills inde
   const full = await request.get('/llms-full.txt');
   expect(full.status()).toBe(200);
   expect(full.headers()['x-robots-tag']).toBe('noindex');
-  // Each copy in it is under its title and address, without its own front matter.
+  // Each copy in it is under its title and address, the home page first, without its own front matter.
   const fullText = await full.text();
-  expect(fullText).toMatch(/^# Skills for the rest of the job\.\n\nSource: https:\/\/codepail\.dev\/$/m);
+  const sources = [...fullText.matchAll(/^Source: (\S+)$/gm)].map((m) => m[1]);
+  expect(sources[0]).toBe('https://codepail.dev/');
+  expect([...fullText.matchAll(/^# .+\n\nSource: \S+$/gm)]).toHaveLength(sources.length);
   expect(fullText).not.toMatch(/^title: "/m);
   const index = await request.get('/.well-known/agent-skills/index.json');
   expect(index.headers()['content-type']).toMatch(/^application\/json/);
@@ -460,6 +534,26 @@ test.describe('when the scripts fail to load', () => {
     await expect(page.locator('.menu-btn')).toBeHidden();
   });
 
+  test('the home page goes back to its layout without scripts when a step of the script fails', async ({ page }) => {
+    // The reach filter is set up after the tabs have hidden every run but the first.
+    await page.addInitScript(() => {
+      const original = Document.prototype.querySelectorAll;
+      Document.prototype.querySelectorAll = function (this: Document, selector: string) {
+        if (selector === '.parts-wrap') throw new Error('A step of the script fails, for this test.');
+        return original.call(this, selector);
+      } as typeof original;
+    });
+    const problems = collectProblems(page);
+    await page.goto('/');
+    await expect(page.locator('html')).not.toHaveClass(/(^|\s)js(\s|$)/);
+    await expect(page.locator('html')).not.toHaveAttribute('data-enhanced');
+    const runs = page.locator('section.run');
+    expect(await runs.count()).toBeGreaterThan(1);
+    for (const run of await runs.all()) await expect(run).toBeVisible();
+    await expect(page.locator('.tabs')).toBeHidden();
+    expect(problems.join('\n')).toContain('The page could not be enhanced');
+  });
+
   // Script-only controls stay invisible until a script wires them, so a blocked or failed script
   // leaves no button that does nothing.
   for (const path of ['/', '/skills', '/skills/ci', '/start', '/trust']) {
@@ -496,6 +590,32 @@ test.describe('small screens', () => {
         return found;
       });
       expect(problems).toEqual([]);
+    });
+  }
+
+  // Below 1000 px a link alone in its line grows its tap area into the space around it (.solo in
+  // site.css). Where two areas overlap, a tap meant for one opens the other.
+  for (const path of pages) {
+    test(`${path} gives every link a tap area of its own at 320px`, async ({ page }) => {
+      await page.goto(path);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      const overlaps = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll<HTMLElement>('a[href]')]
+          .filter((link) => !link.classList.contains('skip') && link.checkVisibility({ visibilityProperty: true }))
+          .flatMap((link) => [...link.getClientRects()].map((rect) => ({ link, rect })));
+        const found = new Set<string>();
+        boxes.forEach((a, i) => {
+          for (const b of boxes.slice(i + 1)) {
+            if (a.link === b.link) continue;
+            const width = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+            const height = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+            const name = (link: HTMLElement) => (link.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+            if (width > 1 && height > 1) found.add(`"${name(a.link)}" and "${name(b.link)}" overlap by ${Math.round(height)}px`);
+          }
+        });
+        return [...found];
+      });
+      expect(overlaps).toEqual([]);
     });
   }
 

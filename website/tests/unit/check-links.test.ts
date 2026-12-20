@@ -103,6 +103,23 @@ describe('check-links', () => {
     expect(output).toContain('Links OK: 3 pages, 11 internal links, 4 links to repository files, 5 links in 3 Markdown and text files. 1 other external links');
   });
 
+  test('reads images, autolinks and link definitions in Markdown, not only inline links', () => {
+    const output = problems({
+      'dist/index.md': '# Home\n\n![Logo](https://codepail.dev/logo.svg)\n\n<https://codepail.dev/gone>\n\n[Skills][s]\n\n[s]: https://codepail.dev/nowhere.md\n',
+    });
+    expect(output).toContain('/index.md: https://codepail.dev/logo.svg points to /logo.svg, which the build does not have');
+    expect(output).toContain('/index.md: https://codepail.dev/gone points to /gone, which the build does not have');
+    expect(output).toContain("/index.md: https://codepail.dev/nowhere.md points to /nowhere.md, which is no page's Markdown copy");
+  });
+
+  test("checks a link to the recorded runs' commit against website/src/data/demos.yaml in the repository it checks", () => {
+    const commit = 'a'.repeat(40);
+    const linked = { 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/${commit}/install.py#L1">At the recording</a>`) };
+    expect(problems({ ...linked, 'repo/website/src/data/demos.yaml': 'recording:\n  commit: abc\n' })).toContain('website/src/data/demos.yaml: recording.commit should be the full hash');
+    // The fixture is no git repository, so it has no commit at all.
+    expect(problems({ ...linked, 'repo/website/src/data/demos.yaml': `recording:\n  commit: ${commit}\n` })).toContain("points to commit aaaaaaa, which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: fatal: not a git repository");
+  });
+
   test('stops when there is no build', () => {
     const { status, output } = run({
       'dist/index.html': null,

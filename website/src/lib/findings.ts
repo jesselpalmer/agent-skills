@@ -1,3 +1,5 @@
+import { numberWord } from './text.ts';
+
 /**
  * What two recorded runs found in this project's own installer, read from their reports at build
  * time (src/data/demos/<folder>/report.md): the panel review's numbered findings and the coverage
@@ -69,7 +71,10 @@ export function boldLeads(section: string): string[] {
   return [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map((m) => (m[1] ?? '').replace(/\.$/, ''));
 }
 
-/** Every line of a section that looks like an item, so that one in another shape stops the build instead of going missing. */
+/**
+ * Stops the build unless every line of a section that looks like an item was read as one, so an
+ * item in another shape can't go missing. The patterns are looser than the readers' on purpose.
+ */
 function sameCount(section: string, candidate: RegExp, found: readonly unknown[], what: string): void {
   const lines = section.split('\n').filter((line) => candidate.test(line));
   if (lines.length !== found.length) {
@@ -77,6 +82,11 @@ function sameCount(section: string, candidate: RegExp, found: readonly unknown[]
     throw new Error(`The report has ${count} like ${what}, but only ${found.length} in the shape the site reads: ${lines.join(' / ').slice(0, 200)}`);
   }
 }
+
+/** A numbered list item as CommonMark allows it: up to three spaces in, then 1. or 1) */
+const ITEM = /^ {0,3}\d{1,9}[.)]\s/;
+/** A table row that starts with a number. */
+const ROW = /^\s*\|\s*\d+\s*\|/;
 
 function numbered(found: readonly { number: number }[], what: string): void {
   found.forEach((item, i) => {
@@ -98,7 +108,7 @@ export function panelFindings(report: string, notes: Readonly<Record<number, str
     if (note !== undefined && !rest.includes(note)) throw new Error(`Finding ${number} of the panel report no longer says: ${note}`);
     return { number, title: m[2] ?? '', ref: firstRef(rest), ...(note !== undefined ? { note } : {}) };
   });
-  sameCount(section, /^\d+\. /, findings, 'panel findings');
+  sameCount(section, ITEM, findings, 'panel findings');
   numbered(findings, 'panel findings');
   const unknown = Object.keys(notes).filter((key) => !findings.some((finding) => String(finding.number) === key));
   if (unknown.length > 0) throw new Error(`A note is kept for panel finding ${unknown.join(', ')}, which the report does not have.`);
@@ -128,12 +138,14 @@ export function coverageGaps(report: string): CoverageGaps {
     title: firstSentence(m[2] ?? ''),
     ref: firstRef(m[3] ?? ''),
   }));
-  sameCount(answer, /^\d+\. /, top, 'gaps the answer names');
-  sameCount(ranked, /^\| \d+ \|/, rows, 'rows of smaller gaps');
+  sameCount(answer, ITEM, top, 'gaps the answer names');
+  sameCount(ranked, ROW, rows, 'rows of smaller gaps');
   const gaps = [...top, ...rows];
   numbered(gaps, 'coverage gaps');
-  const confirmed = /Each of the \w+ was confirmed three ways\. (.+)$/m.exec(answer)?.[1];
-  if (confirmed === undefined) throw new Error('The coverage report no longer says how each gap was confirmed ("Each of the nine was confirmed three ways. ...").');
+  const said = /Each of the (\w+) was confirmed three ways\. (.+)$/m.exec(answer);
+  const confirmed = said?.[2];
+  if (said === null || confirmed === undefined) throw new Error('The coverage report no longer says how each gap was confirmed ("Each of the nine was confirmed three ways. ...").');
+  if (said[1] !== numberWord(gaps.length)) throw new Error(`The coverage report says each of the ${said[1]} gaps was confirmed, but the site read ${gaps.length}.`);
   const unverified = boldLeads(reportSection(report, 'Not verified'));
   if (unverified.length === 0) throw new Error('The coverage report lists nothing as not verified.');
   return { gaps, confirmed, unverified };

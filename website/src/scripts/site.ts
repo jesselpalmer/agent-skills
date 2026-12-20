@@ -9,7 +9,7 @@
  * does nothing if it never does. If this script never runs, or fails part way, the page goes back
  * to its layout without scripts (see lib/head-script.ts and fallBack below).
  */
-import { ENHANCED, SYNTAX_KEY, SYNTAXES, type Syntax } from '../lib/head-script.ts';
+import { DEFAULT_SYNTAX, ENHANCED, SYNTAX_KEY, SYNTAXES, type Syntax } from '../lib/head-script.ts';
 
 const doc = document;
 const root = doc.documentElement;
@@ -73,7 +73,8 @@ function enableCopy() {
   for (const button of all<HTMLButtonElement>('button.copy')) {
     let reset: number | undefined;
     const from = button.dataset['copyFrom'];
-    if (from !== undefined && doc.getElementById(from) === null) console.error(`A Copy button copies from #${from}, which is not on the page.`, button);
+    // It could only ever say "Not copied", so the page goes back to its layout without scripts.
+    if (from !== undefined && doc.getElementById(from) === null) throw new Error(`A Copy button copies from #${from}, which is not on the page.`);
     button.addEventListener('click', async () => {
       const source = from !== undefined ? doc.getElementById(from) : null;
       const text = button.dataset['copy'] ?? (source !== null ? visibleText(source) : '');
@@ -116,11 +117,11 @@ function savedSyntax(): Syntax {
   } catch {
     // Storage is off, as in some private modes: the default form.
   }
-  return isSyntax(saved) ? saved : 'slash';
+  return isSyntax(saved) ? saved : DEFAULT_SYNTAX;
 }
 
 function showSyntax(syntax: Syntax) {
-  if (syntax === 'slash') root.removeAttribute('data-syn');
+  if (syntax === DEFAULT_SYNTAX) root.removeAttribute('data-syn');
   else root.setAttribute('data-syn', syntax);
   for (const input of all<HTMLInputElement>('.syn-in')) input.checked = input.value === syntax;
 }
@@ -180,10 +181,8 @@ function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
     const tabs = all<HTMLButtonElement>('[role="tab"]', list);
     const shown = tabs.map((tab) => doc.getElementById(tab.getAttribute('aria-controls') ?? '')).filter((panel) => panel !== null);
-    if (shown.length !== tabs.length) {
-      console.error('A tab list names a panel that is not on the page, so its runs stay as they are without scripts.', list);
-      continue;
-    }
+    // Tabs that can't show a run would hide it, so the page goes back to its layout without scripts.
+    if (shown.length !== tabs.length) throw new Error('A tab list names a panel that is not on the page.');
     const select = (index: number, focus: boolean) => {
       tabs.forEach((tab, i) => {
         const on = i === index;
@@ -329,6 +328,11 @@ function fallBack() {
   for (const panel of all('[role="tabpanel"]')) panel.hidden = false;
 }
 
+/**
+ * Every enhancement or none: if a step fails, the page goes back to its layout without scripts.
+ * The page is marked data-enhanced last, so unless all of this ran, the head script takes the .js
+ * class off again once the page is parsed.
+ */
 export function enhance() {
   try {
     enableCopy();
@@ -336,12 +340,19 @@ export function enhance() {
     enableTabs();
     enableFilters();
     enableMenu();
+    listen();
+    reveal();
+    fitBlocks();
   } catch (error) {
     console.error('The page could not be enhanced, so it is shown as it is without scripts.', error);
     fallBack();
     return;
   }
   root.setAttribute(ENHANCED, '');
+}
+
+/** What the enhanced page keeps up with: its width, disclosures, links within it, and history. */
+function listen() {
   window.addEventListener('resize', queueFit);
   // "toggle" does not bubble, so listen while it is captured.
   doc.addEventListener('toggle', queueFit, true);
@@ -351,12 +362,10 @@ export function enhance() {
   doc.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('a[href^="#"]') !== null) window.setTimeout(reveal, 0);
   });
-  reveal();
   // Coming back to a page from history, the browser may restore the form controls: read them again.
   window.addEventListener('pageshow', () => {
     showSyntax(savedSyntax());
     for (const filter of filters) filter.update(false);
     queueFit();
   });
-  fitBlocks();
 }

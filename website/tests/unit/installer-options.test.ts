@@ -33,6 +33,12 @@ describe("the installer's options", () => {
     expect(installerOptions(source)).toEqual([{ flag: '--force', metavar: 'NEVER', help: 'Replace links.' }]);
   });
 
+  test('refuse help text that is built rather than written, and read %% as argparse does', () => {
+    const built = ['parser.add_argument("--x", help="Install " + NAME + " now.")', 'parser.add_argument("--y", help="Default " "%(default)s.")', 'parser.add_argument("--z", help="Into " % DIR)'];
+    for (const line of built) expect(() => installerOptions(`${line}\n`), line).toThrow(/could not read the help text .*Keep it a plain string/);
+    expect(installerOptions('parser.add_argument("--w", help="100%% local.", metavar="W")\n')).toEqual([{ flag: '--w', metavar: 'W', help: '100% local.' }]);
+  });
+
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {
     expect(() => installerOptions('parser.add_argument("-q", help="Quiet.")\n')).toThrow(/-q has no long flag/);
   });

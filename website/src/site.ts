@@ -27,8 +27,8 @@ export const site = {
   },
   license: 'MIT',
   /**
-   * The latest version tag, such as 'v1.0.0', or null before the first release. Set it when you
-   * tag a release: a build in a checkout that has a newer v* tag stops until it matches
+   * The latest release tag, such as 'v1.0.0', or null before the first release. Set it when you
+   * tag a release: a build in a checkout whose latest release tag differs stops until it matches
    * (releaseStatus below). Vercel's shallow clones fetch no tags, so only local and CI builds check.
    */
   release: null as string | null,
@@ -85,23 +85,38 @@ export function markdownPath(pathname: string): string {
 }
 
 /**
- * Release tags (vMAJOR.MINOR.PATCH) in the checkout, oldest first, or none in a clone without tags.
- * Other tags that start with v and a digit, such as v2-beta, are not releases.
+ * The release tags in a list of tags, one per line, in the order given: v1, v1.2 or v1.2.3. A
+ * pre-release such as v1.2.3-rc.1 is not a release, nor is any other tag.
  */
+export function releaseTags(listing: string): string[] {
+  return listing.split('\n').filter((tag) => /^v\d+(?:\.\d+){0,2}$/.test(tag));
+}
+
+/**
+ * Whether git failed only because there is nothing to ask it: no git installed, or a folder that
+ * is not a checkout. Both happen in a build that names its commit with CODEPAIL_COMMIT
+ * (lib/repo/commit.ts). git runs with LC_ALL=C, so its message is in English.
+ */
+export function notACheckout(error: unknown): boolean {
+  const { code, stderr } = error as { code?: unknown; stderr?: unknown };
+  return code === 'ENOENT' || /not a git repository/i.test(String(stderr ?? ''));
+}
+
+/** The checkout's release tags, oldest first, or none in a clone without tags. */
 function versionTags(): string[] {
   let out: string;
   try {
     out = execFileSync('git', ['--no-optional-locks', '-C', repoRoot(), 'tag', '--list', 'v[0-9]*', '--sort=version:refname'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, LC_ALL: 'C' },
     });
   } catch (error) {
-    // Not a Git checkout (CODEPAIL_COMMIT names the commit): nothing to compare. Any other failure is a problem.
-    const said = String((error as { stderr?: unknown }).stderr ?? '');
-    if (/not a git repository/i.test(said)) return [];
-    throw new Error(`Could not list the repository's version tags: ${said.trim() || String(error)}`);
+    if (notACheckout(error)) return [];
+    const said = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    throw new Error(`Could not list the repository's version tags: ${said || String(error)}`);
   }
-  return out.split('\n').filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
+  return releaseTags(out);
 }
 
 /** One sentence for the footer: the latest release, or that there is none yet. */

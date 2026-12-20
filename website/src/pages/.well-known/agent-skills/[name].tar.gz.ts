@@ -1,10 +1,8 @@
-import type { APIRoute, GetStaticPaths } from 'astro';
-import { type SkillArchive, skillArchives } from '../../../lib/agents/archive.ts';
+import type { APIRoute, GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import { skillArchives } from '../../../lib/agents/archive.ts';
 import { getRepository } from '../../../lib/repo/index.ts';
 
-interface Props {
-  readonly archive: SkillArchive;
-}
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 /** Each skill's folder as a reproducible .tar.gz, the bytes the discovery index's digest is of. */
 export const getStaticPaths = (() => skillArchives(getRepository()).map((archive) => ({ params: { name: archive.skill.name }, props: { archive } }))) satisfies GetStaticPaths;

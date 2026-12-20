@@ -160,7 +160,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               <>
                 <h3 class="sp-sub">When it merges</h3>
                 <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}.</p>
-                <p class="solo"><a href="/#control">Where a run stops</a> <span class="sep" aria-hidden="true">·</span> <a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
+                <ul class="plain links"><li><a href="/#control">Where a run stops</a></li><li><a href="/trust#merge">The merge rules in full</a></li><li><Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></li></ul>
               </>
             )
           }

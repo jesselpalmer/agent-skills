@@ -63,7 +63,7 @@ test.describe('recorded runs on the home page', () => {
     await expect(page.locator(`#run-${first.id}`).locator(':focus')).toHaveCount(1);
   });
 
-  test('a step opens to show what it ran, labelled with where any output came from', async ({ page }) => {
+  test('a step opens to show what it ran, labeled with where any output came from', async ({ page }) => {
     await page.goto('/');
     const run = page.locator(`#run-${last.id}`);
     await tab(page, last).click();
@@ -74,6 +74,17 @@ test.describe('recorded runs on the home page', () => {
     await expect(step.locator('.step-cmd')).toBeVisible();
     await expect(step.locator('.step-out > .label')).toHaveText(/\S/);
     await expect(step.locator('.step-out pre')).toBeVisible();
+  });
+
+  test("each step's output on the home page shows something, and no more than 12 lines of it", async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+    const outputs = await page.locator('.step-out pre').evaluateAll((pres) => pres.map((pre) => (pre.textContent ?? '').split('\n').filter((line) => line.trim() !== '' && line.trim() !== '…')));
+    expect(outputs.length).toBeGreaterThan(0);
+    for (const lines of outputs) {
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.length).toBeLessThanOrEqual(12);
+    }
   });
 
   test('a link into a run that is not selected selects it', async ({ page }) => {

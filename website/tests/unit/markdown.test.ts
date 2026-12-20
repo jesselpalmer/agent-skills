@@ -139,7 +139,7 @@ describe('rendering', () => {
     expect(wide.html).toContain('<table class="md-table md-named md-wide">');
   });
 
-  test('a table of more columns scrolls inside a labelled region', async () => {
+  test('a table of more columns scrolls inside a labeled region', async () => {
     const markdown = '| A | B | C | D | E | F |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 | 6 |';
     const { html } = await renderMarkdown(markdown, 'README.md', names);
     expect(html).toContain('class="table-scroll"');

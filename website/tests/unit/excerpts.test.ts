@@ -17,6 +17,10 @@ describe("a step's output on the home page", () => {
     expect(shown).toEqual(['line 1', 'line 2', CUT, 'line 5', CUT]);
   });
 
+  test('marks a cut before the first range too, and none after a range that reaches the end', () => {
+    expect(outputExcerpt(lines(30), [[3, 4], [29, 30]], 'x')).toEqual({ lines: [CUT, 'line 3', 'line 4', CUT, 'line 29', 'line 30'], problems: [] });
+  });
+
   test('asks for ranges when a long output has none', () => {
     expect(outputExcerpt(lines(HOME_LINES + 1), undefined, 'ci step 4').problems).toEqual([expect.stringMatching(/^ci step 4: the output has 13 lines, more than the 12/)]);
   });
@@ -24,7 +28,7 @@ describe("a step's output on the home page", () => {
   test('refuses ranges out of order, overlapping, past the end, or showing too many lines', () => {
     expect(outputExcerpt(lines(30), [[5, 4]], 'x').problems).toHaveLength(1);
     expect(outputExcerpt(lines(30), [[1, 5], [5, 6]], 'x').problems).toHaveLength(1);
-    expect(outputExcerpt(lines(30), [[29, 31]], 'x').problems).toHaveLength(1);
+    expect(outputExcerpt(lines(30), [[29, 31]], 'x').problems).toEqual([expect.stringMatching(/lines 29 to 31 run past the end of the output, which has 30 lines/)]);
     expect(outputExcerpt(lines(30), [[1, HOME_LINES + 1]], 'x').problems).toEqual([expect.stringMatching(/more than the 12/)]);
   });
 });
@@ -66,7 +70,7 @@ describe('a prompt as typed', () => {
   });
 });
 
-describe("the labelled stretches of a run's log", () => {
+describe("the labeled stretches of a run's log", () => {
   const readme = (note: string) => `# Runs\n\n- **ci.** ${note}\n`;
 
   test('come from the words of the recording notes', () => {

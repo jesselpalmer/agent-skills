@@ -10,10 +10,10 @@ export interface InstallerOption {
 }
 
 /**
- * The Python string literals at the start of a piece of source, joined as Python joins adjacent
- * ones: "a " "b" is "a b". Null when it does not start with one, or when one is an f-string, whose
- * text isn't known here. It stops at the first thing that is not a literal, such as the comma
- * before the next argument.
+ * An argument's value when it is only Python string literals, joined as Python joins adjacent
+ * ones: "a " "b" is "a b". Null when the text is not known here: it does not start with a literal,
+ * a literal is an f-string, or something other than the next argument follows, such as + NAME or
+ * % value. argparse fills in help text with %, so %% is a percent sign and any other % is null too.
  */
 function leadingLiterals(text: string): string | null {
   const parts: string[] = [];
@@ -23,7 +23,9 @@ function leadingLiterals(text: string): string | null {
     parts.push((m[2] ?? '').replace(/\\(["\\])/g, '$1'));
     rest = rest.slice(m[0].length);
   }
-  return parts.length === 0 ? null : parts.join('');
+  if (parts.length === 0 || !/^\s*(?:,|$)/.test(rest)) return null;
+  const joined = parts.join('');
+  return joined.replace(/%%/g, '').includes('%') ? null : joined.replace(/%%/g, '%');
 }
 
 /**
@@ -45,7 +47,7 @@ export function installerOptions(source = readText(getRepository().root, 'instal
     if (help === null) throw new Error(`install.py: the website could not read the help text of ${flag}. Keep it a plain string.`);
     options.push({ flag, metavar, help });
   }
-  if (options.length === 0) throw new Error('install.py: the website found no options in its parser.add_argument calls.');
+  if (options.length === 0) throw new Error('install.py: the website found no options in its add_argument calls.');
   return options;
 }
 

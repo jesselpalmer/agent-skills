@@ -84,7 +84,7 @@ const outputShown = (() => {
     kinds.skillFile > 0 && `${kinds.skillFile} from the skill file`,
   ].filter((part): part is string => part !== false);
   const noun = kinds.lead > 0 ? 'an excerpt' : 'output';
-  return `${kinds.total} of the ${demo.steps.length} steps show ${noun}: ${listJoin(parts)}. Each is labelled where it appears.${kinds.lead > 0 ? '' : ' None is a live capture.'}`;
+  return `${kinds.total} of the ${demo.steps.length} steps show ${noun}: ${listJoin(parts)}. Each is labeled where it appears.${kinds.lead > 0 ? '' : ' None is a live capture.'}`;
 })();
 const withCommand = demo.steps.filter((s) => s.command !== undefined).length;
 const without = demo.steps.filter((s) => s.command === undefined);

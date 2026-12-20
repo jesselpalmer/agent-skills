@@ -19,8 +19,8 @@ export const SYNTAX_KEY = 'codepail-syntax';
 export const SYNTAXES = ['slash', 'dollar', 'name'] as const;
 export type Syntax = (typeof SYNTAXES)[number];
 
-/** The forms other than the default, which the head script restores from an earlier visit. */
-export const OTHER_SYNTAXES = SYNTAXES.filter((id): id is Exclude<Syntax, 'slash'> => id !== 'slash');
+/** The default form, and the others, which the head script restores from an earlier visit. */
+export const [DEFAULT_SYNTAX, ...OTHER_SYNTAXES] = SYNTAXES;
 
 /** The attribute scripts/site.ts sets on <html> once it has enhanced the page. */
 export const ENHANCED = 'data-enhanced';

@@ -57,7 +57,7 @@ const rules = repo.mergeRules;
                 <div class="merge-rules merge-brief">
                   <h4 class="label">When the checks permit a merge</h4>
                   <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
-                  <p class="solo"><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
+                  <ul class="plain links"><li><a href="/trust#merge">The merge rules in full</a></li><li><Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></li></ul>
                 </div>
               )
             }

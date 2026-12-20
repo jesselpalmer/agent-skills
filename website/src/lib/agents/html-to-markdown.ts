@@ -417,7 +417,10 @@ function escapeStart(text: string): string {
   return text.replace(/^(\d+)([.)])(\s|$)/, '$1\\$2$3');
 }
 
-/** A backtick fence longer than any line in the text that could close it (up to three spaces in, as CommonMark allows). */
+/**
+ * A backtick fence longer than any run of three or more backticks that starts a line of the text
+ * (after up to three spaces, as CommonMark allows), so no line inside can close it.
+ */
 function fence(text: string): string {
   const longest = Math.max(0, ...[...text.matchAll(/^ {0,3}(`{3,})/gm)].map((run) => run[1]?.length ?? 0));
   return '`'.repeat(Math.max(3, longest + 1));
