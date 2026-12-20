@@ -87,6 +87,15 @@ def git(*args):
     return result.stdout
 
 
+def merging():
+    """Return whether a merge is in progress in the current repository."""
+    try:
+        git("rev-parse", "-q", "--verify", "MERGE_HEAD")
+    except GitError:
+        return False
+    return True
+
+
 def check_range(revision_range):
     """Check every non-merge commit in a range and return (failures, number of commits checked).
 
@@ -136,8 +145,8 @@ def main(argv=None):
         return report([(args.title, errors)] if errors else [])
     with open(args.message_file, encoding="utf-8", errors="replace") as handle:
         message = strip_comments(handle.read())
-    # git's own merge messages and fixups made during local work pass the hook.
-    if GIT_MERGE.match(message):
+    # git's own message for a merge in progress, and fixups made during local work, pass the hook.
+    if GIT_MERGE.match(message) and merging():
         return 0
     errors = message_errors(message, allow_autosquash=True)
     return report([(message.splitlines()[0] if message else "", errors)] if errors else [])

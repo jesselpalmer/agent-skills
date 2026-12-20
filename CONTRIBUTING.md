@@ -79,7 +79,7 @@ feat(deliver)!: rename the ship skill to deliver
 
 `scripts/check_commits.py` checks the format: the type, the scope's characters, the header length, the final period and the blank line before the body. The mood, the choice of scope and the footers are up to you and your reviewer.
 
-On every pull request, CI checks each commit on the branch except merge commits, and the pull request title. It runs again when you edit the title. The commit-msg hook in `.githooks/` runs the same check on each commit once you set `core.hooksPath` as shown above. It lets `fixup!`, `squash!` and `amend!` commits and git's own merge messages through locally, but CI rejects the first three, so squash them with `git rebase --autosquash` before you merge. The hook needs `python3` on your `PATH`, which on Windows means Git Bash with Python installed. To check a branch before pushing:
+On every pull request, CI checks each commit on the branch except merge commits, and the pull request title. It runs again when you edit the title. The commit-msg hook in `.githooks/` runs the same check on each commit once you set `core.hooksPath` as shown above. It lets `fixup!`, `squash!` and `amend!` commits, and git's own message while a merge is in progress, through locally, but CI rejects the first three, so squash them with `git rebase --autosquash` before you merge. The hook needs `python3` on your `PATH`, which on Windows means Git Bash with Python installed. To check a branch before pushing:
 
 ```sh
 python3 scripts/check_commits.py --range origin/main..HEAD
