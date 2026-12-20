@@ -1,9 +1,4 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-stacked-dark.svg">
-    <img src="brand/logo/codepail-logo-stacked.svg" alt="Codepail" width="200">
-  </picture>
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-stacked-dark.svg"><img src="brand/logo/codepail-logo-stacked.svg" alt="Codepail" width="191"></picture></h1>
 
 <p align="center">
   <em>A toolbox of agent skills for software engineers.</em>
