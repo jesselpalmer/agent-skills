@@ -218,7 +218,18 @@ Start with `deps audit only` for a prioritized report. Bare `deps` requests repa
 
 ## Development and feedback
 
-Run `python3 -m unittest discover -s tests -v` from the repository root. Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, skills and test cases resolve. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+Run `python3 -m unittest discover -s tests -v` from the repository root. The tests and the installer need only the standard library.
+
+Lint and format Python files with [Ruff](https://docs.astral.sh/ruff/), managed by [uv](https://docs.astral.sh/uv/). `pyproject.toml` pins the Ruff version and holds its settings, and `uv run` installs it into a local `.venv` on first use:
+
+```sh
+uv run ruff check --fix .
+uv run ruff format .
+```
+
+CI runs both checks without changes, plus the tests on Linux and macOS with Python 3.9 and the newest release. To have `git blame` skip formatting-only commits, run `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
+Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, skills and test cases resolve. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
 For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
 
