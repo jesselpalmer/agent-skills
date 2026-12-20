@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,37 @@ LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 # Exit code for evals whose runs could not finish, so their results say nothing about the
 # skills. It differs from 1 (an eval failed) and from argparse's 2 (bad arguments).
 EXIT_UNFINISHED = 3
+
+
+# Runs in progress, so an interrupted runner can stop them all: each runs in its own process
+# group, which a Ctrl-C in the terminal does not reach.
+LIVE = set()
+LIVE_LOCK = threading.Lock()
+STOPPING = threading.Event()
+
+
+def stop_all():
+    """Stop every run in progress, and any started later, after the runner is interrupted."""
+    with LIVE_LOCK:
+        STOPPING.set()
+        for process in LIVE:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def run_pool(function, jobs, workers):
+    """Run function on each job in worker threads, in order, stopping every run on Ctrl-C."""
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        return list(pool.map(function, jobs))
+    except KeyboardInterrupt:
+        pool.shutdown(wait=False, cancel_futures=True)
+        stop_all()
+        raise
+    finally:
+        pool.shutdown(wait=True)
 
 
 class RunError(RuntimeError):
@@ -173,8 +205,9 @@ def make_project(with_skills=True):
 
 
 def remove_project(project):
-    def report(_function, failed, _error):
-        print(f"warning: could not remove {failed}", flush=True)
+    def report(_function, failed, error):
+        error = error[1] if isinstance(error, tuple) else error
+        print(f"warning: could not remove {failed}: {error}", file=sys.stderr, flush=True)
 
     if sys.version_info >= (3, 12):
         shutil.rmtree(project, onexc=report)
@@ -233,6 +266,10 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
             # holds the output open.
             start_new_session=True,
         )
+        with LIVE_LOCK:
+            if STOPPING.is_set():
+                process.kill()
+            LIVE.add(process)
         timed_out = threading.Event()
 
         def kill():
@@ -242,9 +279,10 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
                 pass
 
         def stop():
-            if process.poll() is None:
-                timed_out.set()
-                kill()
+            # Kill the group even when claude itself has exited: something it started may
+            # still hold the output open.
+            timed_out.set()
+            kill()
 
         # Reading blocks until the agent prints, so a timer stops a run that hangs.
         timer = threading.Timer(timeout, stop)
@@ -269,8 +307,9 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
                     break
         finally:
             timer.cancel()
-            if process.poll() is None:
-                kill()
+            kill()
+            with LIVE_LOCK:
+                LIVE.discard(process)
             process.stdout.close()
             process.wait()
         if stopped:
@@ -282,7 +321,9 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
     result = next((event for event in reversed(events) if event.get("type") == "result"), None)
     failed = result is None or result.get("is_error") or result.get("subtype", "success") != "success"
     if process.returncode or failed:
-        reason = (result or {}).get("result") or (result or {}).get("subtype") or detail or "no result"
+        result = result or {}
+        subtype = result.get("subtype") if result.get("subtype") != "success" else None
+        reason = str(result.get("result") or subtype or detail or "no result")
         if garbled:
             reason += f" ({garbled} unreadable output lines)"
         raise RunError(f"claude exited {process.returncode}: {reason}")

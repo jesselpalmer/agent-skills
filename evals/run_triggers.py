@@ -5,7 +5,8 @@ Every codepail skill is installed into a temporary project, so the skills compet
 each other the way they do for a real user. Each query in triggers.json runs in a fresh
 `claude -p` session, several times, and the first skill the agent loads is recorded.
 A query passes when the expected skill, or one listed in `also`, is picked in at least
-half the runs that finished. For a query whose skill is null, the right pick is no skill.
+half its runs. For a query whose skill is null, the right pick is no skill. A query with
+any run that could not finish is reported as an error, not scored.
 
     python3 evals/run_triggers.py                 # every query, 3 runs each
     python3 evals/run_triggers.py --skill prune   # queries that involve prune
@@ -20,7 +21,7 @@ Bad arguments exit 2.
 import argparse
 import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
+import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -52,6 +53,7 @@ def run_query(query, model, timeout):
         return {"error": str(error)}
     # One broken run must not discard the results of every other run in the pool.
     except Exception as error:  # noqa: BLE001
+        traceback.print_exc()
         return {"error": f"{type(error).__name__}: {error}"}
     finally:
         if project:
@@ -108,10 +110,9 @@ def main(argv=None):
 
     jobs = [(i, q["query"]) for i, q in enumerate(queries) for _ in range(args.runs)]
     picks = [[] for _ in queries]
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = pool.map(lambda job: (job[0], run_query(job[1], args.model, args.timeout)), jobs)
-        for index, chosen in results:
-            picks[index].append(chosen)
+    results = harness.run_pool(lambda job: (job[0], run_query(job[1], args.model, args.timeout)), jobs, args.workers)
+    for index, chosen in results:
+        picks[index].append(chosen)
 
     rows = summarize(queries, picks, args.threshold)
     for row in rows:

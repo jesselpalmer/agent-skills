@@ -64,8 +64,11 @@ jobs:
           status=0
           report() {
             case "$1" in
+              0) ;;
+              1) echo "::error::Some $2 evals failed. See the log for which." ;;
               2) echo "::error::The $2 eval runner rejected its arguments. Check the skill and runs inputs." ;;
               3) echo "::error::Some $2 eval runs could not finish. See the log for each run's error." ;;
+              *) echo "::error::The $2 eval runner stopped with exit code $1." ;;
             esac
             [ "$1" -gt "$status" ] && status=$1
             return 0
