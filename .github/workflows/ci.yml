@@ -18,6 +18,18 @@ jobs:
       - run: uv run --locked ruff check --output-format=github .
       - run: uv run --locked ruff format --check .
 
+  skill-validator:
+    runs-on: ubuntu-latest
+    env:
+      # Pinned so new rules don't fail unrelated pull requests. Bump it deliberately and fix
+      # what the new version flags in the same change. The Go checksum database verifies the download.
+      SKILL_VALIDATOR_VERSION: v1.8.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The runner's Go fetches a newer toolchain if the tool's go.mod needs one.
+      - run: go install "github.com/agent-ecosystem/skill-validator/cmd/skill-validator@$SKILL_VALIDATOR_VERSION"
+      - run: python3 scripts/run_skill_validator.py --bin "$(go env GOPATH)/bin/skill-validator"
+
   test:
     strategy:
       fail-fast: false

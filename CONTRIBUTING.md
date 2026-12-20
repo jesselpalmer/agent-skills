@@ -33,7 +33,16 @@ uv run ruff check --fix .
 uv run ruff format .
 ```
 
-CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15. The commit message check is described under [Commit messages](#commit-messages). Commit `uv.lock` whenever you change `pyproject.toml`.
+Check the skills against [skill-validator](https://github.com/agent-ecosystem/skill-validator)'s best-practice rules: structure, frontmatter, token budgets, unclosed code fences, descriptions that read as keyword lists, and instructions that mix unrelated languages or tools. It needs [Go](https://go.dev/dl/) 1.21 or later, and CI uses the version pinned in `.github/workflows/ci.yml`:
+
+```sh
+go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@v1.8.0
+python3 scripts/run_skill_validator.py --bin "$(go env GOPATH)/bin/skill-validator"
+```
+
+The script fails on any warning or a high contamination rating in a skill or its references. It allows each skill's `agents/` folder, which holds Codex's metadata, and links to a sibling skill's `SKILL.md`, which the installer places side by side.
+
+CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15, and runs skill-validator. The commit message check is described under [Commit messages](#commit-messages). Commit `uv.lock` whenever you change `pyproject.toml`.
 
 ## Commit messages
 
@@ -100,7 +109,7 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 - `install.py` is the standalone installer. It uses only the standard library.
 - `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
 - `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md).
-- `scripts/` holds repository tooling, such as the commit message check.
+- `scripts/` holds repository tooling: the commit message check and the skill-validator wrapper.
 - `tests/` holds the unit tests and the agent test cases.
 
 Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification and Claude's extra rules (no `anthropic` or `claude` in names, no angle brackets in names or descriptions), reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, this guide, `AGENTS.md`, `brand/README.md`, the skills and the test cases resolve. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. The [workflow scenarios](tests/workflows.md) and the individual skill cases linked there describe the decisions each skill should lead to. [`evals/`](evals/README.md) runs those cases against Claude Code and grades the responses, and runs trigger queries that check each description picks the right skill, following Anthropic's skill-creator method. `tests/test_evals.py` checks that every skill has enough cases and queries.
