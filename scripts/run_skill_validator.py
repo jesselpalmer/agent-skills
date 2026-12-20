@@ -1,8 +1,10 @@
 """Run skill-validator's offline checks on every skill and fail on any warning or error.
 
-skill-validator (https://github.com/agent-ecosystem/skill-validator) checks structure, token
-budgets, code fences, keyword-stuffed descriptions and cross-agent contamination. Two of its
-findings conflict with how Codepail is built, so this script sets them aside:
+skill-validator (https://github.com/agent-ecosystem/skill-validator) checks structure,
+frontmatter, token budgets, code fences and keyword-list descriptions. It also rates
+cross-language contamination (instructions that mix unrelated languages or tools) without
+failing on it; this script fails on a high rating. Two of its findings conflict with how
+Codepail is built, so this script sets them aside:
 
 - agents/openai.yaml is Codex's per-skill metadata, so agents/ is an allowed directory.
 - Skills link to sibling skills (../panel/SKILL.md) on purpose, and install.py installs them
@@ -11,7 +13,7 @@ findings conflict with how Codepail is built, so this script sets them aside:
 
 Uses only the standard library. CI installs the pinned skill-validator first.
 
-    python3 scripts/run_skill_validator.py                      # skill-validator on PATH
+    python3 scripts/run_skill_validator.py                      # $SKILL_VALIDATOR, else PATH
     python3 scripts/run_skill_validator.py --bin ~/go/bin/skill-validator
 """
 
@@ -28,6 +30,7 @@ SIBLING_LINK = re.compile(r"^internal link escapes skill directory: \.\./([a-z0-
 # skill-validator exits 0 when clean, 1 on errors and 2 on warnings only. Anything else
 # (3 is its usage error, which includes finding no skills) means it did not check.
 CHECKED = (0, 1, 2)
+TIMEOUT = 300
 
 
 def skill_reports(report):
@@ -38,10 +41,21 @@ def skill_reports(report):
 
 
 def findings(report, skills_root):
-    """Split warnings and errors into (reported, accepted) lists of (skill, level, message, file)."""
+    """Split problems into (reported, accepted) lists of (skill, level, message, file).
+
+    Raises ValueError when the results don't add up to the tool's own error and warning
+    counts, so a finding in a shape this script doesn't know can't pass unseen.
+    """
     reported, accepted = [], []
     for skill in skill_reports(report):
         name = Path(skill["skill_dir"]).name
+        listed = sum(result["level"] in ("warning", "error") for result in skill["results"])
+        if listed != skill["errors"] + skill["warnings"]:
+            raise ValueError(f"{name}: {skill['errors']} errors and {skill['warnings']} warnings, {listed} in results")
+        contamination = skill.get("contamination_analysis") or {}
+        if contamination.get("contamination_level") == "high":
+            score = contamination.get("contamination_score")
+            reported.append((name, "error", f"high cross-language contamination (score {score})", "SKILL.md"))
         for result in skill["results"]:
             if result["level"] not in ("warning", "error"):
                 continue
@@ -63,7 +77,11 @@ def annotation(level, path, message):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--bin", default=os.environ.get("SKILL_VALIDATOR", "skill-validator"))
+    parser.add_argument(
+        "--bin",
+        default=os.environ.get("SKILL_VALIDATOR", "skill-validator"),
+        help="the skill-validator binary (default: $SKILL_VALIDATOR, else skill-validator on PATH)",
+    )
     parser.add_argument("--skills", type=Path, default=ROOT / "skills", help="folder holding one folder per skill")
     args = parser.parse_args(argv)
     skills_root = args.skills.resolve()
@@ -74,23 +92,38 @@ def main(argv=None):
 
     command = [args.bin, "check", "-o", "json", "--allow-dirs", "agents", str(skills_root)]
     try:
-        run = subprocess.run(command, check=False, capture_output=True, text=True, encoding="utf-8")
+        run = subprocess.run(
+            command, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        print(f"error: {args.bin} did not finish in {TIMEOUT} seconds", file=sys.stderr)
+        return 1
     except OSError as error:
         print(f"error: could not run {args.bin}: {error}", file=sys.stderr)
         return 1
+    if run.stderr.strip():
+        print(run.stderr.strip(), file=sys.stderr)
     if run.returncode not in CHECKED:
-        print(f"error: {args.bin} exited with {run.returncode}:\n{run.stderr.strip()}", file=sys.stderr)
+        print(f"error: {args.bin} exited with {run.returncode}", file=sys.stderr)
         return 1
     try:
         report = json.loads(run.stdout)
         checked = sorted(Path(skill["skill_dir"]).name for skill in skill_reports(report))
         reported, accepted = findings(report, skills_root)
     except (ValueError, KeyError, TypeError) as error:
-        print(f"error: could not read {args.bin}'s JSON report: {error!r}", file=sys.stderr)
+        print(f"error: could not read {args.bin}'s JSON report: {error}", file=sys.stderr)
         return 1
     if checked != expected:
         missing = ", ".join(sorted(set(expected) - set(checked))) or "none"
-        print(f"error: {args.bin} checked {len(checked)} skills, expected {len(expected)} (missing: {missing})")
+        extra = ", ".join(sorted(set(checked) - set(expected))) or "none"
+        print(
+            f"error: {args.bin} checked {len(checked)} skills, expected {len(expected)} "
+            f"(missing: {missing}; unexpected: {extra})",
+            file=sys.stderr,
+        )
+        return 1
+    if run.returncode != 0 and not reported and not accepted:
+        print(f"error: {args.bin} exited with {run.returncode} but listed no problems", file=sys.stderr)
         return 1
 
     annotate = os.environ.get("GITHUB_ACTIONS") == "true"

@@ -28,8 +28,15 @@ def result(level, message, file="SKILL.md"):
     return {"level": level, "category": "Structure", "message": message, "file": file}
 
 
-def skill(root, name, *results):
-    return {"skill_dir": str(root / name), "results": [result("pass", "SKILL.md found"), *results]}
+def skill(root, name, *results, contamination="low"):
+    """A per-skill report whose error and warning counts match its results, as the tool's do."""
+    return {
+        "skill_dir": str(root / name),
+        "errors": sum(r["level"] == "error" for r in results),
+        "warnings": sum(r["level"] == "warning" for r in results),
+        "results": [result("pass", "SKILL.md found"), result("info", "agents/ allowed"), *results],
+        "contamination_analysis": {"contamination_level": contamination, "contamination_score": 0.7},
+    }
 
 
 class ValidatorTests(unittest.TestCase):
@@ -38,11 +45,12 @@ class ValidatorTests(unittest.TestCase):
             self.skipTest("the stand-in is a shell launcher")
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name) / "skills"
+        # Resolved, as the script resolves it: macOS temp folders sit behind a /var symlink.
+        self.root = (Path(temp.name) / "skills").resolve()
         for name in ("alpha", "beta"):
             (self.root / name).mkdir(parents=True)
             (self.root / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
-        # The stand-in runs through a launcher script so it works without an executable bit.
+        # A shell launcher runs the stand-in with this test's Python.
         launcher = Path(temp.name) / "fake.py"
         launcher.write_text(FAKE, encoding="utf-8")
         self.bin = Path(temp.name) / "skill-validator"
@@ -100,6 +108,22 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f"::warning file={self.root / 'alpha' / 'SKILL.md'}::50%25 over%0Abudget", output)
 
+    def test_annotates_repository_paths_relative_to_the_root(self):
+        report = {"skills": [skill(self.root, "alpha", result("warning", "x", file=None)), skill(self.root, "beta")]}
+        with unittest.mock.patch.object(run_skill_validator, "ROOT", self.root.parent):
+            status, output = self.run_wrapper(report, code=2, env={"GITHUB_ACTIONS": "true"})
+        self.assertEqual(status, 1)
+        self.assertIn("::warning file=skills/alpha/SKILL.md::x", output)
+
+    def test_escapes_annotation_paths(self):
+        self.assertEqual(run_skill_validator.annotation("error", "a,b:c%", "m"), "::error file=a%2Cb%3Ac%25::m")
+
+    def test_reports_high_contamination(self):
+        report = {"skills": [skill(self.root, "alpha", contamination="high"), skill(self.root, "beta")]}
+        status, output = self.run_wrapper(report)
+        self.assertEqual(status, 1)
+        self.assertIn("alpha: error: high cross-language contamination (score 0.7)", output)
+
     def test_passes_a_clean_report(self):
         status, output = self.run_wrapper({"skills": [skill(self.root, "alpha"), skill(self.root, "beta")]})
         self.assertEqual(status, 0, output)
@@ -107,10 +131,22 @@ class ValidatorTests(unittest.TestCase):
 
     def test_fails_when_the_tool_does_not_check(self):
         for report, code, expected in (
-            ("", 3, "exited with 3:\nfake stderr"),
+            ("", 3, "fake stderr\nerror: "),
             ("not json", 0, "could not read"),
             ({"skills": [{"results": []}]}, 0, "could not read"),
-            ({"skills": [skill(self.root, "alpha")]}, 0, "checked 1 skills, expected 2 (missing: beta)"),
+            (
+                {"skills": [skill(self.root, "alpha")]},
+                0,
+                "checked 1 skills, expected 2 (missing: beta; unexpected: none)",
+            ),
+            (
+                {"skills": [skill(self.root, n) for n in ("alpha", "beta", "gamma")]},
+                0,
+                "(missing: none; unexpected: gamma)",
+            ),
+            # The tool counted a problem that isn't in its results, say under a new level.
+            ({"skills": [dict(skill(self.root, "alpha"), errors=1), skill(self.root, "beta")]}, 1, "1 errors"),
+            ({"skills": [skill(self.root, "alpha"), skill(self.root, "beta")]}, 1, "exited with 1 but listed no"),
         ):
             with self.subTest(report=report, code=code):
                 status, output = self.run_wrapper(report, code=code)
@@ -121,6 +157,14 @@ class ValidatorTests(unittest.TestCase):
         (self.root / "beta" / "SKILL.md").unlink()
         status, output = self.run_wrapper(skill(self.root, "alpha"))
         self.assertEqual(status, 0, output)
+        self.assertIn("checked 1 skills: 0 problems", output)
+
+    def test_fails_when_there_are_no_skills(self):
+        for name in ("alpha", "beta"):
+            (self.root / name / "SKILL.md").unlink()
+        status, output = self.run_wrapper({"skills": []})
+        self.assertEqual(status, 1)
+        self.assertIn("no skills found", output)
 
     def test_fails_when_the_tool_is_missing(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -132,7 +176,7 @@ class ValidatorTests(unittest.TestCase):
 class PinTests(unittest.TestCase):
     def test_every_install_uses_the_ci_version(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        version = re.search(r"SKILL_VALIDATOR_VERSION: (v[\d.]+)", ci).group(1)
+        version = re.search(r"SKILL_VALIDATOR_VERSION: (v\S+)", ci).group(1)
         for path in (".github/workflows/evals.yml", "CONTRIBUTING.md"):
             with self.subTest(path=path):
                 text = (ROOT / path).read_text(encoding="utf-8")
