@@ -9,7 +9,7 @@ const viewports = [
   { name: 'tablet', width: 834, height: 1194 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const paths = ['/', '/skills', '/skills/ci', '/install', '/trust', '/about'];
+const paths = ['/', '/skills', '/skills/ci', '/install', '/trust', '/about', '/demos/ci'];
 
 test.skip(!process.env['SCREENSHOTS'], 'Set SCREENSHOTS=1 to save screenshots.');
 

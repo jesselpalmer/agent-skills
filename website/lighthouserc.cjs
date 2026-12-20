@@ -4,7 +4,7 @@
  * Set CHROME_PATH to use a particular Chrome or Chromium.
  */
 const port = 4322;
-const pages = ['/', '/skills', '/skills/ci', '/install', '/trust', '/about'];
+const pages = ['/', '/skills', '/skills/ci', '/install', '/trust', '/about', '/demos/ci'];
 
 module.exports = {
   ci: {

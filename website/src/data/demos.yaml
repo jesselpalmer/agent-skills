@@ -1,0 +1,50 @@
+# The recorded skill runs the site shows. The runs themselves are in src/data/demos/<folder>/,
+# copied unchanged from the recording (see src/data/demos/README.md for how they were made).
+#
+# Every prompt and caveat quote here is checked against src/data/demos/README.md on each build,
+# and every highlighted step must exist. Highlights are the steps the home page plays; each run's
+# own page shows every step.
+recording:
+  model: Claude Fable 5.2
+  date: 2026-12-20
+  commit: 73644a036d93d6b925a093911a7bc59787d0fe13
+  platform: Linux only
+demos:
+  - id: ci
+    folder: ci
+    skill: ci
+    title: Diagnose a failed CI run
+    prompt: '/ci Diagnose the failures on PR #21.'
+    reportSections: [Cause]
+    highlights: [1, 4, 8, 9, 10, 12, 20, 22, 25, 35, 40, 43]
+    caveats:
+      - text: The agent logged each command and what it established, not the raw output. The output shown under some steps was produced afterwards by replaying the same commands over the responses and logs the run saved.
+        quote: The agent logged each command and what it established, not raw output.
+      - text: Steps that called the GitHub API show no output.
+        quote: Steps that called the GitHub API have no excerpt.
+      - text: GitHub deletes Actions logs after 90 days by default, so the report's links to the failed run will outlive its logs. The agent's own log, kept with the recording, is the lasting record.
+        quote: Actions logs expire on GitHub (90 days by default)
+  - id: coverage
+    folder: coverage-installer
+    skill: coverage
+    title: Find test gaps that matter
+    prompt: '/coverage Audit only. What could break in install.py without failing a test?'
+    reportSections: []
+    highlights: [1, 17, 18, 26, 33, 42, 47, 52, 53, 65]
+    caveats:
+      - text: The agent wrote the first 66 entries of its log from its session record after they ran, and they could not be compared with a recording. Later entries re-check the numbers against saved files.
+        quote: The agent says entries 1 to 66 of its log were written from its session record after they ran, and could not be compared with a recording afterwards.
+      - text: The steps show commands and what each established, with no output.
+        quote: No excerpts.
+  - id: panel
+    folder: panel
+    skill: panel
+    title: Get an independent review
+    prompt: "/panel Review install.py. Can it replace or remove anything it didn't create?"
+    reportSections: ["Can it replace or remove anything it didn't create?"]
+    highlights: [1, 2, 3, 4, 5, 6, 7, 10, 14]
+    caveats:
+      - text: The lead in this run was an agent session that was already running, following `skills/panel/SKILL.md`, rather than a fresh agent. The three reviewers were fresh subagents.
+        quote: The lead was the design thread's own session, following `skills/panel/SKILL.md`.
+      - text: Reviewer steps show no commands, because the reviewers returned reports, not command logs. Their output is quoted from those reports.
+        quote: 'Reviewer steps have no `command`: the reviewers returned reports, not command logs.'
