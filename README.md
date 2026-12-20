@@ -7,34 +7,34 @@ Choose the skill that matches your goal. Each one works directly in a chat with 
 | Start with | Example | Also installs |
 | --- | --- | --- |
 | [`start-task`](skills/start-task/SKILL.md) | `start-task Prepare a branch and worktree for the editor fix.` | Nothing |
-| [`do-the-things`](skills/do-the-things/SKILL.md) | `do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `ship`, `panel`, `prune`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
+| [`do-the-things`](skills/do-the-things/SKILL.md) | `do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `deliver`, `panel`, `prune`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
 | [`backlog`](skills/backlog/SKILL.md) | `backlog Turn the beta checklist into proposed issues and a launch tracker.` | `reconcile` |
 | [`triage`](skills/triage/SKILL.md) | `triage Pick the next three issues for the MVP.` | Nothing |
 | [`reconcile`](skills/reconcile/SKILL.md) | `reconcile Compare the roadmap and open issues with main.` | Nothing |
 | [`design`](skills/design/SKILL.md) | `design Propose a simpler checkout and review it before implementation.` | `panel` |
 | [`ready`](skills/ready/SKILL.md) | `ready Is onboarding ready for a public beta?` | Nothing |
 | [`panel`](skills/panel/SKILL.md) | `panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
-| [`ship`](skills/ship/SKILL.md) | `ship Fix issue #42 and leave the PR open.` | `panel`, `prune` |
-| [`coordinate`](skills/coordinate/SKILL.md) | `coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `ship` |
-| [`coverage`](skills/coverage/SKILL.md) | `coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `ship`, `coordinate`, `ci`, `wrap` |
-| [`ci`](skills/ci/SKILL.md) | `ci Diagnose the failures on PR #42.` | `panel`, `prune`, `ship`, `coordinate` |
-| [`deps`](skills/deps/SKILL.md) | `deps audit only` | `panel`, `prune`, `ship`, `coordinate` |
-| [`release`](skills/release/SKILL.md) | `release Plan the next release and draft the notes.` | `panel`, `prune`, `ship` |
+| [`deliver`](skills/deliver/SKILL.md) | `deliver Fix issue #42 and leave the PR open.` | `panel`, `prune` |
+| [`coordinate`](skills/coordinate/SKILL.md) | `coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `deliver` |
+| [`coverage`](skills/coverage/SKILL.md) | `coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `deliver`, `coordinate`, `ci`, `wrap` |
+| [`ci`](skills/ci/SKILL.md) | `ci Diagnose the failures on PR #42.` | `panel`, `prune`, `deliver`, `coordinate` |
+| [`deps`](skills/deps/SKILL.md) | `deps audit only` | `panel`, `prune`, `deliver`, `coordinate` |
+| [`release`](skills/release/SKILL.md) | `release Plan the next release and draft the notes.` | `panel`, `prune`, `deliver` |
 | [`retro`](skills/retro/SKILL.md) | `retro` | Nothing |
 | [`wrap`](skills/wrap/SKILL.md) | `wrap Summarize this session and tell me where to resume.` | `prune` |
 | [`prune`](skills/prune/SKILL.md) | `prune Show which branches and worktrees I can remove.` | Nothing |
 
-Examples in this README name the skill first, such as `ship Fix issue #42`. Type it with your agent's prefix:
+Examples in this README name the skill first, such as `deliver Fix issue #42`. Type it with your agent's prefix:
 
 | Agent | How to run a skill |
 | --- | --- |
-| Claude Code, GitHub Copilot, Antigravity, Grok Build | `/ship Fix issue #42.` |
-| Codex | `$ship Fix issue #42.` |
-| Gemini CLI | Ask by name: `Use the ship skill to fix issue #42.` |
+| Claude Code, GitHub Copilot, Antigravity, Grok Build | `/deliver Fix issue #42.` |
+| Codex | `$deliver Fix issue #42.` |
+| Gemini CLI | Ask by name: `Use the deliver skill to fix issue #42.` |
 
 Every agent can also choose a skill on its own when your request matches the skill's description.
 
-> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `ship`, `coordinate`, `deps`, and `do-the-things`, including bare `deps` and bare `do-the-things`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `panel` and `deps audit only` are read-only.
+> **Full delivery can push branches, open and merge PRs, and clean up merged work.** This applies to explicit implementation runs of `deliver`, `coordinate`, `deps`, and `do-the-things`, including bare `deps` and bare `do-the-things`. Add `local only` to keep changes local or `leave PRs open` to stop before merging. Standalone `panel` and `deps audit only` are read-only.
 
 ## Install
 
@@ -57,7 +57,7 @@ The installer always links into the shared `~/.agents/skills` folder. It also li
 
 The installer lists each folder it will use and marks the detected ones. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
 
-Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py ship` installs `ship` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
 Before adding any link, it checks that the selected skills' files are present in this checkout and share one workflow version. It also checks every folder for conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
@@ -67,9 +67,10 @@ Reviews need an agent that can start independent subagents. Where an agent canno
 
 ### Updating an earlier installation
 
+- **`ship` is now `deliver`.** Claude Code's built-in `/ship` command hid a skill with that name, so it was renamed. Use `/deliver`, `$deliver`, or ask for the deliver skill by name wherever you used `ship` before. Use `deliver` when you rerun the installer with skill names, because `python3 install.py ship` now stops with `Unknown skill 'ship'`. The installer does not remove the old entry. Once you pull this change, a linked `ship` entry points nowhere and is safe to remove. Remove it from each skills folder you installed into, such as `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/config/skills`, and any folder you passed with `--into`. For example, run `rm ~/.agents/skills/ship` without `-r` or a trailing slash. Skip this for a skills folder that is itself a link to this checkout's `skills` folder. For a copied install, older copies of the other skills also refer to `ship`, so replace the old `ship` folder along with every copied skill, as described under **Copied, customized, or linked elsewhere**.
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in every agent folder it detects now. The first rerun after updating from an installer without agent folders may therefore add links in `~/.claude/skills` or `~/.gemini/config/skills`. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
 - **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. If an agent's skills folder is itself a link into another clone, remove only that link, for example with `rm ~/.claude/skills`, without `-r` or a trailing slash. Then rerun the installer. Don't move entries out of the clone. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
-- **Missing prerequisite.** Earlier standalone copies of `ship` and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `ship` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
+- **Missing prerequisite.** Earlier standalone copies of `ship` (now `deliver`) and `coordinate` included their own review instructions. Use one compatible set of siblings. For example, `deliver` reads the shared cleanup rules in `prune`. A missing prerequisite can block the affected stage. Reinstall the outer skill and its prerequisites together. Dependency audits can still report findings independently.
 
 ## Compatibility
 
@@ -96,7 +97,7 @@ To check another agent, restart it and ask it to list its skills. If they are mi
 ```text
 deps          Finds and verifies dependency problems
   coordinate  Schedules independent items
-    ship      Delivers one change through its requested stopping point
+    deliver   Takes one change through its requested stopping point
       panel   Reviews the exact candidate and returns a verdict
       prune   Supplies the cleanup rules for eligible merged resources
 ```
@@ -140,7 +141,7 @@ design Prepare a checkout handoff for issue #42. Save desktop and mobile mockups
 
 Run `retro` in the chat where the work happened. In Codex you can also select **Retro (Review a Skill Run)** in the picker. It compares the run with current skill instructions, identifies what to keep, and ranks changes that could prevent repeated corrections. It can also recommend no change. Try `retro Focus on the handoff from triage to delivery` or `retro plan` for an ordered implementation plan. All three report in chat without making changes. Install independently with `python3 install.py retro`.
 
-`wrap` summarizes one session. `prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `prune local`, `prune remote`, or `prune worktrees` to request removal of eligible resources in that category. **`prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `ship`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
+`wrap` summarizes one session. `prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `prune local`, `prune remote`, or `prune worktrees` to request removal of eligible resources in that category. **`prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `deliver`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
 
 ### Independent reviews
 
@@ -152,7 +153,7 @@ During delivery, a small low-risk change gets one reviewer. Higher risks get add
 
 Implementation runs require automated coverage and evidence that the change works. Expect the test commands, results, and an observed outcome for each requirement. For UI changes you also get screenshots or video of the running change. Missing required proof blocks delivery, including local completion.
 
-With `ship`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
+With `deliver`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
 Both use the same per-item checks. Publication requires local verification and clean independent review. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
@@ -160,13 +161,13 @@ Use `ci` to investigate failing checks before deciding whether to fix code or re
 
 Delivery checks start early, including during dependency audits on delivery runs. Informed merge instructions can cover the usual automatic deployment. Unexpected environments, manual deployments, releases and package publication need separate authority.
 
-**Check exceptions.** A proven unrelated baseline failure can proceed to review and PR with passing focused tests and disclosure. Merging with that failure or disabled CI needs explicit informed permission. Disabled checks need passing local equivalents. The same substitutes suffice under ordinary merge authority when provider evidence ties a billing block alone to the affected jobs. Exceptions need a PR record and all other safeguards. Add `require green CI` to require actual remote passes. See [Ship’s merge rules](skills/ship/SKILL.md#decide-whether-checks-permit-merge).
+**Check exceptions.** A proven unrelated baseline failure can proceed to review and PR with passing focused tests and disclosure. Merging with that failure or disabled CI needs explicit informed permission. Disabled checks need passing local equivalents. The same substitutes suffice under ordinary merge authority when provider evidence ties a billing block alone to the affected jobs. Exceptions need a PR record and all other safeguards. Add `require green CI` to require actual remote passes. See [Deliver’s merge rules](skills/deliver/SKILL.md#decide-whether-checks-permit-merge).
 
 ### Test coverage
 
 Run `coverage` to find high-risk gaps, add local tests, and verify which regressions they catch. Narrow the scope with a feature, diff, or coverage target. For a read-only report, try `coverage Audit only. What could break in this PR without failing a test?` The skill works with or without a coverage report.
 
-For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `ship` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
+For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `deliver` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
 
 ```text
 coverage Strengthen retry tests and have the panel skill review the result locally.
