@@ -437,10 +437,12 @@ class InstallerTests(unittest.TestCase):
         kept[2].symlink_to("mine")
 
         def run(text):
-            # find exits non-zero for a listed folder that is missing, which the README allows.
-            return subprocess.run(
+            result = subprocess.run(
                 ["sh", "-c", text], cwd=self.repo, env=self.installer_env(), capture_output=True, text=True, check=False
-            ).stdout
+            )
+            # Every listed folder exists here, so find should neither fail nor complain.
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            return result.stdout
 
         preview = run(command.replace(" -delete", ""))
         self.assertEqual({Path(line) for line in preview.splitlines()}, installed)
