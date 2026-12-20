@@ -1,5 +1,6 @@
 ---
 import AgentsSheet from '../components/AgentsSheet.astro';
+import Code from '../components/Code.astro';
 import Disclosure from '../components/Disclosure.astro';
 import Ext from '../components/Ext.astro';
 import Fig1 from '../components/Fig1.astro';
@@ -17,7 +18,7 @@ import Base from '../layouts/Base.astro';
 import { getDemos } from '../lib/demos.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { countWords, getRepository } from '../lib/repo/index.ts';
-import { requirementsLine } from '../lib/readme-content.ts';
+import { readmeSentencesHtml, requirementsLine } from '../lib/readme-content.ts';
 import { about, capitalize, listJoin, numberWord, plural } from '../lib/text.ts';
 import { releaseStatus, repoUrl, site, sourceUrl } from '../site.ts';
 
@@ -35,6 +36,8 @@ const agentLines = [...new Set(agentFiles.map((file) => file?.lines))];
 const agentLength = agentFiles.every((file) => file !== undefined) && agentLines.length === 1 && agentLines[0] !== undefined ? `${numberWord(agentLines[0])}-line ` : 'short ';
 const scripts = repo.skills.flatMap((skill) => skill.files.filter((file) => file.kind === 'script').map((file) => ({ skill: skill.name, ...file })));
 const dryRun = installerRun('dry-run-ci');
+// What removing takes, in the README's words, so it changes when the README does.
+const removing = await readmeSentencesHtml('The installer only adds links');
 const dryLines = dryRun.output.split('\n').length;
 const short = recording.commit.slice(0, 7);
 const strip = [
@@ -120,14 +123,14 @@ const strip = [
           <div><dt>What the installer does</dt><dd><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext> is {plural(repo.installer.lines, 'line')} of standard-library Python. It makes no network requests and starts no other program. It creates folders{repo.installer.mkdirLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.mkdirLine}`}>line {repo.installer.mkdirLine}</Ext>)</>} and symbolic links{repo.installer.symlinkLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.symlinkLine}`}>line {repo.installer.symlinkLine}</Ext>)</>}, and never deletes, renames or replaces.</dd></div>
           <div><dt>What can change your repository</dt><dd>Nothing at install time. In use, {inReach('reads')} skills are read-only, {inReach('asks')} are read-only unless asked, {inReach('local')} change local files and {inReach('publishes')} can push and merge. Those are instructions to your agent, not a sandbox. <a href="/trust">How the limits work, and what enforces them</a></dd></div>
           <div><dt>Updating</dt><dd>Skills are links into your clone, so they change only when you pull. Run <code>git pull --ff-only</code>. Then rerun the installer with the same skill names and options you used before.</dd></div>
-          <div><dt>Removing</dt><dd>The installer only adds links, so removing them uninstalls the skills, and your checkout stays as it is. <a href="/start#uninstall">The command is in Get started</a></dd></div>
+          <div><dt>Removing</dt><dd><Fragment set:html={removing} /> <a href="/start#uninstall">The command is in Get started</a></dd></div>
         </dl>
       </div>
       <Disclosure id="dry-run">
-        <Fragment slot="summary"><span class="label">Fig. 2</span> See what <code>{dryRun.command}</code> prints: {dryLines} lines, nothing written</Fragment>
+        <Fragment slot="summary"><span class="label">Fig. 2</span> See what <Code text={dryRun.command} /> prints: {dryLines} lines, nothing written</Fragment>
         <Figure number={2} id="fig2" class="fig-2">
           <OutputBlock text={dryRun.output} label={`$ ${dryRun.command}`} note={CAPTURE_NOTE} />
-          <Fragment slot="caption">What <code>{dryRun.command}</code> prints. Nothing is written.</Fragment>
+          <Fragment slot="caption">What <Code text={dryRun.command} /> prints. Nothing is written.</Fragment>
         </Figure>
       </Disclosure>
     </div>

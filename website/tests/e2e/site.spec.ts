@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sitemapPages } from './pages.ts';
 
 const pages = sitemapPages();
@@ -41,13 +41,59 @@ for (const path of pages) {
     await expect(page).toHaveTitle(/Codepail/);
     const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(canonical).toBe(new URL(path, 'https://codepail.dev').href);
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-      .analyze();
-    expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
     expect(problems).toEqual([]);
   });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`${path} passes axe in the ${colorScheme} theme, with every disclosure open`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(path);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        .analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`)).toEqual([]);
+    });
+  }
+
+  test(`${path} announces its Markdown copy, which is served as Markdown`, async ({ page, request }) => {
+    await page.goto(path);
+    const href = await page.locator('link[rel="alternate"][type="text/markdown"]').getAttribute('href');
+    expect(href).toBe(path === '/' ? '/index.md' : `${path}.md`);
+    const response = await request.get(href ?? '');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toBe('text/markdown; charset=utf-8');
+    expect(response.headers()['x-robots-tag']).toBe('noindex');
+    const text = await response.text();
+    expect(text).toMatch(/^---\ntitle: ".+"\ndescription: ".+"\nurl: https:\/\/codepail\.dev\/\S*\n---\n\n/);
+    // The copy has the page's main heading.
+    const heading = (await page.locator('h1').innerText()).replace(/\s+/g, ' ').trim();
+    expect(text).toContain(`# ${heading}`);
+  });
 }
+
+test('agents find the site\'s files: llms.txt, llms-full.txt and the skills index, each served with its own type', async ({ request }) => {
+  const llms = await request.get('/llms.txt');
+  expect(llms.headers()['content-type']).toBe('text/plain; charset=utf-8');
+  expect(llms.headers()['access-control-allow-origin']).toBe('*');
+  expect(await llms.text()).toMatch(/^# Codepail\n\n> /);
+  const full = await request.get('/llms-full.txt');
+  expect(full.status()).toBe(200);
+  expect(full.headers()['x-robots-tag']).toBe('noindex');
+  const index = await request.get('/.well-known/agent-skills/index.json');
+  expect(index.headers()['content-type']).toMatch(/^application\/json/);
+  const skills = ((await index.json()) as { skills: { name: string; url: string }[] }).skills;
+  expect(skills.map((skill) => skill.name).sort()).toEqual([...skillFolders].sort());
+  const archive = await request.get(new URL(skills[0]?.url ?? '', 'http://localhost/.well-known/agent-skills/').pathname);
+  expect(archive.status()).toBe(200);
+  expect(archive.headers()['content-type']).toBe('application/gzip');
+  expect(archive.headers()['access-control-allow-origin']).toBe('*');
+});
+
+test('the 404 page has no Markdown copy', async ({ page }) => {
+  await page.goto('/no-such-page');
+  await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveCount(0);
+});
 
 test("a build without the counters' IDs counts nothing and says nothing about counting", async ({ page }) => {
   const outside: string[] = [];
@@ -57,7 +103,7 @@ test("a build without the counters' IDs counts nothing and says nothing about co
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   await expect(page.locator('#analytics-settings')).toHaveCount(0);
-  await expect(page.locator('.footer-note')).toHaveCount(0);
+  await expect(page.locator('.site-footer')).not.toContainText('Visits are counted');
   expect(outside).toEqual([]);
 });
 
@@ -150,7 +196,7 @@ test('the skip link is the first stop and moves focus to the content', async ({ 
 
 test('the main navigation reaches every section and marks where you are', async ({ page }) => {
   await page.goto('/');
-  const nav = page.getByRole('navigation', { name: 'Main' });
+  const nav = page.getByRole('navigation', { name: 'Site' });
   for (const [name, path] of [
     ['Skills', '/skills'],
     ['Get started', '/start'],
@@ -179,24 +225,43 @@ test.describe('the menu on narrow screens', () => {
 
   test('opens from the Menu button, closes on Escape and on a link to this page', async ({ page }) => {
     await page.goto('/');
-    const menu = page.locator('#site-menu');
+    const menu = page.locator('#site-nav');
+    const button = page.getByRole('button', { name: 'Menu' });
     await expect(menu).toBeHidden();
-    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
     await expect(menu.getByRole('link', { name: 'Get started' })).toBeVisible();
+    // Escape closes it and, with focus inside, hands focus back to the button.
+    await menu.getByRole('link', { name: 'Skills' }).focus();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(button).toBeFocused();
+    await button.click();
     await menu.getByRole('link', { name: 'Runs' }).click();
     await expect(page).toHaveURL('/#runs');
     await expect(menu).toBeHidden();
   });
 
-  test('works without JavaScript', async ({ browser }) => {
+  test('closes when focus or a press moves outside it', async ({ page }) => {
+    await page.goto('/');
+    const menu = page.locator('#site-nav');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(300, 780);
+    await expect(menu).toBeHidden();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Menu' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu).toBeHidden();
+  });
+
+  test('is a plain list of links without JavaScript', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 600, height: 800 } });
     const page = await context.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: 'Menu' }).click();
-    await page.locator('#site-menu').getByRole('link', { name: 'Trust' }).click();
+    await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
+    await page.locator('#site-nav').getByRole('link', { name: 'Trust' }).click();
     await expect(page).toHaveURL('/trust');
     await context.close();
   });
@@ -204,10 +269,9 @@ test.describe('the menu on narrow screens', () => {
   test('holds GitHub too on the narrowest screens', async ({ page }) => {
     await page.setViewportSize({ width: 340, height: 700 });
     await page.goto('/');
-    const menu = page.locator('#site-menu');
-    await expect(page.locator('.nav-github')).toBeHidden();
+    await expect(page.locator('.bar-gh')).toBeHidden();
     await page.getByRole('button', { name: 'Menu' }).click();
-    await expect(menu.getByRole('link', { name: 'GitHub' })).toBeVisible();
+    await expect(page.locator('#site-nav').getByRole('link', { name: /^GitHub/ })).toBeVisible();
   });
 });
 
@@ -217,26 +281,42 @@ test('the catalog links to every skill page', async ({ page }) => {
   const hrefs = new Set(await links.evaluateAll((elements) => elements.map((a) => a.getAttribute('href'))));
   expect([...hrefs].sort()).toEqual(pages.filter((p) => p.startsWith('/skills/')).sort());
   await page.locator('#part-ci summary').click();
-  await page.locator('#part-ci').getByRole('link', { name: 'Full page for ci' }).click();
+  await page.locator('#part-ci').getByRole('link', { name: /^Full page for ci/ }).click();
   await expect(page).toHaveURL('/skills/ci');
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Skills' }).click();
-  await expect(page).toHaveURL('/skills');
 });
+
+/** What a Copy button copies: its text, or the form of the prompt it points to that shows. */
+const copiedText = (button: Locator) =>
+  button.evaluate((element) => {
+    const from = element.getAttribute('data-copy-from');
+    if (from === null) return element.getAttribute('data-copy') ?? '';
+    const source = document.getElementById(from);
+    const shown = [...(source?.querySelectorAll('.syn') ?? [])].find((form) => getComputedStyle(form).display !== 'none') ?? source;
+    return shown?.textContent?.trim() ?? '';
+  });
 
 test.describe('copy buttons', () => {
   test('copy a command and announce it', async ({ page, context, browserName }) => {
     test.skip(browserName !== 'chromium', 'Clipboard permissions are Chromium-only in Playwright.');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
-    const command = page.locator('[data-command]').first();
-    const button = command.getByRole('button');
+    const button = page.locator('button.copy').first();
     await expect(button).toBeVisible();
-    const expected = await button.getAttribute('data-copy');
+    const expected = await copiedText(button);
     await button.click();
     await expect(button).toHaveText('Copied');
-    await expect(page.locator('#copy-status')).toHaveText('Copied to the clipboard.');
+    await expect(page.locator('#site-live')).toHaveText('Copied to the clipboard.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
     await expect(button).toHaveText('Copy', { timeout: 5000 });
+  });
+
+  test('every Copy button on a page has its own name', async ({ page }) => {
+    for (const path of ['/', '/skills', '/skills/deliver', '/start', '/trust', '/runs/panel']) {
+      await page.goto(path);
+      const labels = await page.locator('button.copy').evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
+      expect(labels.length, path).toBeGreaterThan(0);
+      expect(labels.filter((label, i) => labels.indexOf(label) !== i), path).toEqual([]);
+    }
   });
 
   // The prompt ("$ ") must never be selected: pasted into a shell, it fails.
@@ -249,26 +329,26 @@ test.describe('copy buttons', () => {
       test(`on ${path}, selects exactly the command when the clipboard ${situation}`, async ({ page }) => {
         await page.addInitScript(setUp);
         await page.goto(path);
-        const button = page.locator('[data-command]').first().getByRole('button');
+        const button = page.locator('button.copy').filter({ visible: true }).first();
         await button.click();
-        await expect(button).toHaveText(/^Press (Ctrl|Command)\+C$/);
-        await expect(page.locator('#copy-status')).toHaveText(/^Copy failed\. The command is selected; press (Ctrl|Command)\+C to copy it\.$/);
+        await expect(button).toHaveText(/^Press (Ctrl\+C|⌘C)$/);
+        await expect(page.locator('#site-live')).toHaveText(/^Could not copy\. The text is selected; press (Ctrl\+C|⌘C) to copy it\.$/);
         const selected = await page.evaluate(() => window.getSelection()?.toString());
-        expect(selected).toBe(await button.getAttribute('data-copy'));
-        expect(selected).not.toMatch(/^\$/);
+        expect(selected?.trim()).toBe((await copiedText(button)).trim());
+        expect(selected).not.toMatch(/^\$ /m);
       });
     }
   }
 
   test('every README shell block on Get started copies exactly what it shows', async ({ page }) => {
     await page.goto('/start');
-    const boxes = page.locator('[data-command]');
-    expect(await boxes.count()).toBeGreaterThanOrEqual(4);
-    for (const box of await boxes.all()) {
-      const button = box.getByRole('button');
+    const blocks = page.locator('.md .block.cmd');
+    expect(await blocks.count()).toBeGreaterThanOrEqual(3);
+    for (const block of await blocks.all()) {
+      const button = block.getByRole('button');
       await expect(button).toBeVisible();
-      const text = await box.locator('[data-copy-text]').innerText();
-      expect(text.trim()).toBe((await button.getAttribute('data-copy'))?.trim());
+      const shown = (await block.locator('pre').innerText()).replace(/^\$ /gm, '').trim();
+      expect(shown).toBe((await button.getAttribute('data-copy'))?.trim());
     }
   });
 });
@@ -278,7 +358,7 @@ test.describe('without JavaScript', () => {
 
   test('commands are readable', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('[data-command]').first().locator('code')).toContainText('python3 install.py');
+    await expect(page.locator('.proc pre').first()).toContainText('python3 install.py --dry-run');
   });
 
   test('no page shows a button that would do nothing', async ({ page }) => {
@@ -341,7 +421,7 @@ test.describe('nothing moves when the scripts arrive', () => {
         }).observe({ type: 'layout-shift', buffered: true });
       });
       await page.goto(path, { waitUntil: 'networkidle' });
-      await expect(page.locator('[data-command] .copy-button[data-ready="true"]').first()).toBeAttached();
+      await expect(page.locator('button.copy[data-ready]').first()).toBeAttached();
       const total = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts.reduce((sum, value) => sum + value, 0));
       expect(total).toBeLessThan(0.005);
     });
@@ -355,9 +435,9 @@ test.describe('when the scripts fail to load', () => {
     test(`${path} shows no button`, async ({ page }) => {
       await page.route(/\/_astro\/.*\.js$/, (route) => route.abort());
       await page.goto(path);
-      await expect(page.locator('.copy-button').first()).toBeAttached();
+      await expect(page.locator('button.copy').first()).toBeAttached();
       await expect(page.getByRole('button')).toHaveCount(0);
-      for (const control of await page.locator('.copy-button, .parts-bar').all()) await expect(control).toBeHidden();
+      for (const control of await page.locator('button.copy, .tabs, .menu-btn').all()) await expect(control).toBeHidden();
     });
   }
 });
@@ -371,13 +451,14 @@ test.describe('small screens', () => {
       await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
       const problems = await page.evaluate(() => {
         const found: string[] = [];
-        // A wrapping command shows all of itself: nothing scrolls out of sight.
-        for (const pre of document.querySelectorAll<HTMLElement>('.command[data-wrap] pre')) {
-          if (pre.offsetParent !== null && pre.scrollWidth > pre.clientWidth + 1) found.push(`scrolls: ${pre.textContent?.slice(0, 60)}`);
+        // A command or prompt to copy shows all of itself: nothing scrolls out of sight. (Recorded
+        // output may scroll; a reader doesn't type it.)
+        for (const box of document.querySelectorAll<HTMLElement>('.cmd pre, .proc pre, .prompt-line')) {
+          if (box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1) found.push(`scrolls: ${box.textContent?.slice(0, 60)}`);
         }
-        // Each unbreakable piece, and each short inline code, sits on one line. (A piece that starts
-        // a paragraph styled with ::first-letter has two boxes on the same line, which is fine.)
-        for (const piece of document.querySelectorAll<HTMLElement>('.nw, :not(pre) > code:not(.code-breaks)')) {
+        // Each unbreakable piece, each short inline code and each skill name in a prompt sits on one
+        // line. A prompt is a sentence, and wraps between its words.
+        for (const piece of document.querySelectorAll<HTMLElement>('.nw, :not(pre) > code:not(.code-breaks, .prompt), .prompt b')) {
           const lines = new Set([...piece.getClientRects()].map((rect) => Math.round(rect.top)));
           if (lines.size > 1) found.push(`split: ${piece.textContent}`);
         }

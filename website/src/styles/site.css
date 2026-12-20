@@ -222,7 +222,7 @@ ul.plain > li + li { margin-top: 8px; }
   border-top: 1px solid var(--rule-strong);
 }
 
-.sec-grid { display: grid; gap: 8px; }
+.sec-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .sec-label { color: var(--accent); }
 .sec-body > h2 + .lead { margin-top: 16px; }
 .sec-body > h2 + :not(.lead) { margin-top: 24px; }
@@ -1118,6 +1118,25 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .md-table code { background: var(--surface); padding: .08em .32em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .md code { overflow-wrap: anywhere; }
 .md-nw { white-space: nowrap; }
+/* A table with more columns than rows of named cells read well with scrolls
+   sideways inside its labelled region (lib/markdown.ts). */
+.table-scroll { overflow-x: auto; }
+.table-scroll > table { border-collapse: collapse; font-size: var(--s-14); line-height: 1.5; }
+.table-scroll th, .table-scroll td { padding: 8px 16px 8px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
+/* A code block in rendered Markdown, such as recorded output in a report or a
+   README block that isn't a shell command, is a panel like the site's own,
+   and scrolls sideways rather than widening the page. */
+.md pre:not(.block > pre) {
+  padding: 12px 16px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  overflow-x: auto;
+  font: 400 var(--s-14)/1.7 var(--font-mono);
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  white-space: pre;
+  tab-size: 2;
+}
 /* a link alone in a table cell: its hit area grows into the cell's padding */
 .md-table a { display: inline-block; padding-block: 12px; margin-block: -12px; }
 /* the line about a link sits under it, so a long one wraps evenly */
@@ -1127,7 +1146,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
    or five columns, which needs about 660 px and reads badly under 900. The
    header row is hidden there because every cell carries its column's name. */
 @media (max-width: 1199px) {
-  .md-wide, .md-wide tbody, .md-wide tr, .md-wide td { display: block; }
+  .md-wide, .md-wide tbody, .md-wide tr, .md-wide td, .md-wide th[scope="row"] { display: block; }
   .md-wide thead { display: none; }
   .md-wide tr { padding: 8px 0; border-top: 1px solid var(--rule); }
   .md-wide td { padding: 2px 0; border: 0; }
@@ -1141,7 +1160,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .rp-top > .wrap { padding-block: 16px 48px; }
   .rp-row, .rp-step > summary { grid-template-columns: 24px minmax(0, 1fr) 20px; column-gap: 8px; }
   .rp-body { padding: 0 0 16px; }
-  .md-table, .md-table tbody, .md-table tr, .md-table td { display: block; }
+  .md-table, .md-table tbody, .md-table tr, .md-table td, .md-table th[scope="row"] { display: block; }
   .md-table thead { display: none; }
   .md-table tr { padding: 8px 0; border-top: 1px solid var(--rule); }
   .md-table td { padding: 2px 0; border: 0; }
@@ -1338,11 +1357,12 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
    is an inline box with the same 44 px height on one line. */
 :is(.page-start, .page-trust, .page-about) ul.links a { display: inline-block; min-height: 0; padding-block: 10px; }
 
-/* get started: on a phone the commands of the procedure wrap, with a hanging
-   indent, as every other command block does. The shared rule that says so is
-   declared before the shared .proc pre rule and loses to it. */
+/* On a phone the commands of the install procedure wrap, with a hanging
+   indent, as every other command block does, on the home page and on Get
+   started. The shared rule that says so is declared before the .proc pre rule
+   and loses to it. */
 @media (max-width: 639px) {
-  .page-start .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 /* document pages: body rhythm and measure. Running prose is set at the
@@ -1390,7 +1410,12 @@ ul.marks > li::marker { color: var(--accent); }
 
 /* document pages: tables that restack on phones */
 .tbl { width: 100%; border-collapse: collapse; border-bottom: 1px solid var(--rule-strong); }
-.tbl caption { text-align: left; padding-bottom: 12px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 54em; }
+/* A caption with links in it is a paragraph just before its table, which it
+   names: links inside a <caption> break the table's ARIA structure, which the
+   explicit roles (for small screens, where the cells stack) depend on. */
+.tbl caption, .tbl-cap { text-align: left; padding-bottom: 12px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 54em; }
+.flow > .tbl-cap { font-size: var(--s-14); max-width: 54em; }
+.flow > .tbl-cap + .tbl, .tbl-cap + .tbl { margin-top: 0; }
 .tbl th, .tbl td { padding: 12px var(--gap) 12px 0; text-align: left; vertical-align: top; font-weight: 400; line-height: 1.5; }
 .tbl tr > :last-child { padding-right: 0; }
 .tbl thead th {

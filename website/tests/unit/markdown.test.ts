@@ -71,24 +71,25 @@ describe('rendering', () => {
     const copyable = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
     expect(copyable.html).toContain('data-copy="python3 install.py"');
     // The same markup as CommandBlock.astro: in place from the first paint, and CSS hides it until the script wires it.
-    expect(copyable.html).toMatch(/<div class="block cmd one"><pre[^>]*>.*<\/pre><button class="copy" type="button"[^>]*aria-label="Copy this command"[^>]*>Copy<\/button><\/div>/s);
+    expect(copyable.html).toMatch(/<div class="block cmd one"><pre[^>]*>.*<\/pre><button class="copy" type="button"[^>]*aria-label="Copy the python3 install.py command"[^>]*>Copy<\/button><\/div>/s);
     expect(copyable.html).not.toMatch(/<button[^>]*hidden/);
   });
 
-  test('each line of a shell block is its own line after a "$" that is not copied', async () => {
-    const markdown = '```sh\ncd codepail\npython3 install.py\n```';
+  test('each line of a shell block is its own line after a "$" that is not copied, its words unbreakable', async () => {
+    const markdown = '```sh\ncd codepail\npython3 install.py --dry-run\n```';
     const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
-    const line = (text: string) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${text}</span>`;
-    expect(html).toContain(line('cd codepail') + line('python3 install.py'));
-    expect(html).toContain('data-copy="cd codepail\npython3 install.py"');
+    const line = (...words: string[]) =>
+      `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${words.map((word) => `<span class="nw">${word}</span>`).join(' ')}</span>`;
+    expect(html).toContain(line('cd', 'codepail') + line('python3', 'install.py', '--dry-run'));
+    expect(html).toContain('data-copy="cd codepail\npython3 install.py --dry-run"');
     // Several commands get a head row, so the "$" reads as a terminal's.
-    expect(html).toMatch(/<div class="block cmd"><div class="block-head"><span class="label">Terminal<\/span><button class="copy"[^>]*aria-label="Copy these commands"/);
+    expect(html).toMatch(/<div class="block cmd"><div class="block-head"><span class="label">Terminal<\/span><button class="copy"[^>]*aria-label="Copy the 2 commands from cd codepail"/);
   });
 
-  test('a long path in a shell block may wrap after a slash, and copies whole', async () => {
+  test('a long path in a shell block may wrap after a slash, never inside a name, and copies whole', async () => {
     const markdown = '```sh\ncd ~/.claude/skills/coordinate\n```';
     const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
-    expect(html).toContain('cd ~/<wbr>.claude/<wbr>skills/<wbr>coordinate');
+    expect(html).toContain('<span class="nw">cd</span> <span class="nw">~/.claude/</span><wbr><span class="nw">skills/</span><wbr><span class="nw">coordinate</span>');
     expect(html).toContain('data-copy="cd ~/.claude/skills/coordinate"');
   });
 
@@ -116,10 +117,25 @@ describe('rendering', () => {
     );
   });
 
-  test('tables scroll inside a labelled region', async () => {
-    const { html } = await renderMarkdown('| A | B |\n| --- | --- |\n| 1 | 2 |', 'README.md', names);
+  test('a table of up to five columns names each cell, for the rows it becomes on small screens', async () => {
+    const markdown = '| File | Why no test fails |\n| --- | --- |\n| `install.py` | It checks only the exit code, not the folders it made. |';
+    const { html } = await renderMarkdown(markdown, 'README.md', names);
+    expect(html).toContain('<table class="md-table md-named">');
+    // The column's name starts each cell; the Markdown copy of the page leaves it out.
+    expect(html).toContain('<td class="md-in"><span class="md-th" data-md="skip">File</span> <code>install.py</code></td>');
+    // A long cell puts its text under the name instead of beside it.
+    expect(html).toContain('<td><span class="md-th" data-md="skip">Why no test fails</span> It checks only');
+    expect(html).not.toContain('table-scroll');
+    const wide = await renderMarkdown('| A | B | C | D |\n| --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 |', 'README.md', names);
+    expect(wide.html).toContain('<table class="md-table md-named md-wide">');
+  });
+
+  test('a table of more columns scrolls inside a labelled region', async () => {
+    const markdown = '| A | B | C | D | E | F |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 | 5 | 6 |';
+    const { html } = await renderMarkdown(markdown, 'README.md', names);
     expect(html).toContain('class="table-scroll"');
-    expect(html).toContain('aria-label="Table: A, B"');
+    expect(html).toContain('aria-label="Table: A, B, C, D"');
+    expect(html).not.toContain('md-th');
   });
 
   test('text stays as written, with no curly quotes added', async () => {

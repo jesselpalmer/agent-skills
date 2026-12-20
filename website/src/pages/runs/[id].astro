@@ -6,6 +6,7 @@
  * and their titles come from demos.yaml, each checked against the recording.
  */
 import type { GetStaticPaths } from 'astro';
+import Code from '../../components/Code.astro';
 import Disclosure from '../../components/Disclosure.astro';
 import Ext from '../../components/Ext.astro';
 import Md from '../../components/Md.astro';
@@ -160,7 +161,7 @@ const description = `A run of the ${site.name} ${demo.skill} skill on ${site.nam
         ))
       }
     </div>
-    <p class="quiet">{capitalize(plural(raw.length, 'more file'))} of this recording, unchanged in the repository: {raw.map((file, i) => <>{i === 0 ? '' : i === raw.length - 1 ? ' and ' : ', '}<Ext href={sourceUrl(file)}><code>{fileName(file)}</code></Ext></>)}. <Ext href={sourceUrl('website/src/data/demos/README.md')}>How the runs were recorded</Ext></p>
+    <p class="quiet">{capitalize(plural(raw.length, 'more file'))} of this recording, unchanged in the repository: {raw.map((file, i) => <>{i === 0 ? '' : i === raw.length - 1 ? ' and ' : ', '}<Ext href={sourceUrl(file)}><Code text={fileName(file)} /></Ext></>)}. <Ext href={sourceUrl('website/src/data/demos/README.md')}>How the runs were recorded</Ext></p>
   </Section>
 
   <Section id="next" label="Next" heading="Where to go from here">

@@ -11,7 +11,7 @@ import SyntaxSwitch from './SyntaxSwitch.astro';
 import { tryPrompt } from '../lib/content.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
 import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
-import { softBreaks } from '../lib/text.ts';
+import { codeBreaksHtml } from '../lib/code-breaks.ts';
 
 interface Props {
   /** Starts the ids on the page, and names the agent switch. */
@@ -40,7 +40,7 @@ const steps = [
     note: `Links all ${repo.skills.length}. To link one, add its name: \`${installerCommand(first.name)}\`.`,
   },
 ];
-const html = (lines: readonly string[]) => lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${softBreaks(line)}</span>`).join('');
+const html = (lines: readonly string[]) => lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
 const promptId = `${prefix}-first`;
 const tryIt = tryPrompt(repo, first);
 ---

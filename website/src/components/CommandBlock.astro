@@ -3,10 +3,11 @@
  * Shell commands on a panel, each line after a "$ " that is neither read out nor copied. With a
  * label the block has a head row, label at the left and Copy at the right; without one, Copy sits
  * beside the commands. Label a terminal block "Terminal", so its "$" is never mistaken for Codex's
- * $name. Long paths and URLs may wrap after a slash; the copied text is unchanged.
+ * $name. On a narrow screen a command wraps only between words and after a path's slashes, so a
+ * flag such as --dry-run never splits (lib/code-breaks.ts); the copied text is unchanged.
  */
 import CopyButton from './CopyButton.astro';
-import { softBreaks } from '../lib/text.ts';
+import { codeBreaksHtml } from '../lib/code-breaks.ts';
 
 interface Props {
   lines: string | readonly string[];
@@ -19,7 +20,7 @@ interface Props {
 
 const { lines: given, label, copy = true, what, class: className } = Astro.props;
 const lines = typeof given === 'string' ? [given] : given;
-const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${softBreaks(line)}</span>`).join('');
+const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
 ---
 
 {

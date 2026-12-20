@@ -15,7 +15,8 @@ import { renderInline, renderMarkdown } from './markdown.ts';
  */
 export const readmeAnchors: Readonly<Record<string, string>> = {
   install: '/start#install',
-  'install-with-the-skills-cli': '/start#install-with-the-skills-cli',
+  'install-with-the-skills-cli': '/start#skills-cli',
+  'install-as-a-claude-code-plugin': '/start#plugin',
   uninstall: '/start#uninstall',
   'claude-apps-and-cloud-sessions': '/start#claude-apps-and-cloud-sessions',
   compatibility: '/start#compatibility',

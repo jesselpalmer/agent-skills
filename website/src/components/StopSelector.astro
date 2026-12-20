@@ -7,6 +7,7 @@
  * is shown and never offered for copying. Every phrase, quote and example is checked against the
  * skill or README that says it (skills.yaml).
  */
+import Code from './Code.astro';
 import Ext from './Ext.astro';
 import PromptLine from './PromptLine.astro';
 import { mergeRulesUrl } from '../lib/content.ts';
@@ -56,7 +57,7 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
                 <div class="merge-rules merge-brief">
                   <h4 class="label">When the checks permit a merge</h4>
                   <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lower(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lower(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
-                  <p><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <code>{rules.source.replace(/^skills\//, '')}</code></Ext></p>
+                  <p><a href="/trust#merge">The merge rules in full</a> <span class="sep" aria-hidden="true">·</span> <Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></p>
                 </div>
               )
             }
