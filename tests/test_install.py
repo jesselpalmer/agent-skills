@@ -5,17 +5,16 @@ import errno
 import io
 import itertools
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import install
-
 
 ROOT = Path(install.__file__).resolve().parent
 CHAINS = {
@@ -35,8 +34,20 @@ CHAINS = {
     "retro": ["retro"],
     "wrap": ["prune", "wrap"],
     "release": ["panel", "prune", "deliver", "release"],
-    "do-the-things": ["reconcile", "triage", "panel", "prune", "deliver", "coordinate", "wrap",
-                      "backlog", "design", "ci", "coverage", "do-the-things"],
+    "do-the-things": [
+        "reconcile",
+        "triage",
+        "panel",
+        "prune",
+        "deliver",
+        "coordinate",
+        "wrap",
+        "backlog",
+        "design",
+        "ci",
+        "coverage",
+        "do-the-things",
+    ],
 }
 
 
@@ -52,12 +63,23 @@ class InstallerTests(unittest.TestCase):
         shutil.copytree(ROOT / "skills", self.repo / "skills")
         shutil.copy2(ROOT / "install.py", self.repo)
 
+    def installer_env(self, **extra):
+        """Return the environment for an installer run under the temporary home, with extra variables added.
+
+        Apple's Python (/usr/bin/python3 from the Command Line Tools) writes bytecode under
+        ~/Library/Caches. That would put files in the temporary home, which some tests expect to
+        hold only what the installer creates, so bytecode writing is turned off."""
+        return {**os.environ, "HOME": str(self.home), "PYTHONDONTWRITEBYTECODE": "1", **extra}
+
     def cli(self, *args, ok=True, cwd=None, repo=None):
         """Run a checkout's installer under the temporary home and return its combined output."""
         result = subprocess.run(
             [sys.executable, str((repo or self.repo) / "install.py"), *args],
-            env=dict(os.environ, HOME=str(self.home)), cwd=cwd or self.home,
-            capture_output=True, text=True,
+            env=self.installer_env(),
+            cwd=cwd or self.home,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode == 0, ok, output)
@@ -79,14 +101,18 @@ class InstallerTests(unittest.TestCase):
         """Call main() in this process with the changes in env made to the environment, by default
         HOME set to the temporary home. Return its exit code, standard output and standard error."""
         stdout, stderr = io.StringIO(), io.StringIO()
-        with patch.dict(os.environ, {"HOME": str(self.home)} if env is None else env), \
-                patch.object(sys, "argv", ["install.py", *args]), \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with (
+            patch.dict(os.environ, {"HOME": str(self.home)} if env is None else env),
+            patch.object(sys, "argv", ["install.py", *args]),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
             code = install.main()
         return code, stdout.getvalue(), stderr.getvalue()
 
     def before(self, method, action):
         """Patch a Path method, such as Path.symlink_to, to call action(path) first."""
+
         def patched(path, *args, **kwargs):
             action(path)
             return method(path, *args, **kwargs)
@@ -95,6 +121,7 @@ class InstallerTests(unittest.TestCase):
 
     def deny(self, method, denied):
         """Patch a Path method to fail with Permission denied for each path where denied(path) is true."""
+
         def refuse(path):
             if denied(path):
                 raise PermissionError(13, "Permission denied", str(path))
@@ -105,12 +132,19 @@ class InstallerTests(unittest.TestCase):
         """Run the copied checkout's installer under the temporary home with the given output
         streams. Its output is buffered unless unbuffered is true, whatever PYTHONUNBUFFERED is
         set to here."""
-        env = dict(os.environ, HOME=str(self.home))
+        env = self.installer_env()
         env.pop("PYTHONUNBUFFERED", None)
         if unbuffered:
             env["PYTHONUNBUFFERED"] = "1"
-        return subprocess.run([sys.executable, str(self.repo / "install.py"), *args],
-                              stdout=stdout, stderr=stderr, text=True, env=env, cwd=self.home)
+        return subprocess.run(
+            [sys.executable, str(self.repo / "install.py"), *args],
+            stdout=stdout,
+            stderr=stderr,
+            text=True,
+            env=env,
+            cwd=self.home,
+            check=False,
+        )
 
     def unsearchable(self, folder):
         """Patch os.stat, os.lstat and os.access as if an ordinary user could not open folder."""
@@ -124,6 +158,7 @@ class InstallerTests(unittest.TestCase):
                 if below(path):
                     raise PermissionError(13, "Permission denied", str(path))
                 return real(path, *args, **kwargs)
+
             return call
 
         def access(path, mode, *args, **kwargs):
@@ -162,7 +197,8 @@ class InstallerTests(unittest.TestCase):
 
     def test_links_and_repeat(self):
         selections = [(name,) for name in CHAINS] + [
-            ("deliver", "coordinate", "wrap"), ("design", "ci", "release", "ready"),
+            ("deliver", "coordinate", "wrap"),
+            ("design", "ci", "release", "ready"),
         ]
         for names in selections:
             with self.subTest(names=names):
@@ -205,9 +241,16 @@ class InstallerTests(unittest.TestCase):
         missing = re.escape(f"Expected a regular file in this checkout at {file}")
         with patch.object(install, "SKILLS", self.repo / "skills"):
             # Root can open every folder, so stand in for an ordinary user who cannot.
-            with self.unsearchable(agents), self.assertRaisesRegex(
-                    ValueError, re.escape(f"Cannot check {file} in this checkout: Permission denied. "
-                                          "Make sure you can cd into every folder above it. Nothing changed.")):
+            with (
+                self.unsearchable(agents),
+                self.assertRaisesRegex(
+                    ValueError,
+                    re.escape(
+                        f"Cannot check {file} in this checkout: Permission denied. "
+                        "Make sure you can cd into every folder above it. Nothing changed."
+                    ),
+                ),
+            ):
                 self.run_install(["panel"], [self.dest])
             # Other errors get no advice about folders.
             real_stat = os.stat
@@ -217,9 +260,12 @@ class InstallerTests(unittest.TestCase):
                     raise OSError(errno.EIO, "Input/output error", str(path))
                 return real_stat(path, *args, **kwargs)
 
-            with patch.object(install.os, "stat", failing_stat), self.assertRaisesRegex(
-                    ValueError, re.escape(f"Cannot check {file} in this checkout: Input/output error. "
-                                          "Nothing changed.")):
+            with (
+                patch.object(install.os, "stat", failing_stat),
+                self.assertRaisesRegex(
+                    ValueError, re.escape(f"Cannot check {file} in this checkout: Input/output error. Nothing changed.")
+                ),
+            ):
                 self.run_install(["panel"], [self.dest])
             # A missing file, a file where a folder should be, or a link that loops leaves no file to check.
             file.unlink()
@@ -249,8 +295,7 @@ class InstallerTests(unittest.TestCase):
         heading = "Apply only authorized tracker changes"
         anchor = heading.lower().replace(" ", "-")
         self.assertIn(f"## {heading}\n", sibling.read_text())
-        self.assertIn(f"](../reconcile/SKILL.md#{anchor})",
-                      (self.repo / "skills/backlog/SKILL.md").read_text())
+        self.assertIn(f"](../reconcile/SKILL.md#{anchor})", (self.repo / "skills/backlog/SKILL.md").read_text())
         sibling.write_text(re.sub(r'workflow-version: "[0-9]+"', 'workflow-version: "999999"', sibling.read_text()))
         self.assertIn("Incompatible workflow version", self.cli("backlog", ok=False))
         self.assertFalse(self.dest.exists())
@@ -352,10 +397,9 @@ class InstallerTests(unittest.TestCase):
             if current in visited:
                 continue
             visited.add(current)
-            for link in re.findall(r'\]\((\.\./[\w-]+/SKILL\.md)(?:#[\w-]+)?\)', current.read_text()):
+            for link in re.findall(r"\]\((\.\./[\w-]+/SKILL\.md)(?:#[\w-]+)?\)", current.read_text()):
                 pending.append((current.parent / link).resolve(strict=True))
-        self.assertEqual(visited, {self.repo / "skills" / name / "SKILL.md"
-                                   for name in CHAINS["coordinate"]})
+        self.assertEqual(visited, {self.repo / "skills" / name / "SKILL.md" for name in CHAINS["coordinate"]})
 
     def test_dangling_foreign_and_equivalent_links(self):
         self.dest.mkdir(parents=True)
@@ -420,8 +464,10 @@ class InstallerTests(unittest.TestCase):
         self.assertIsInstance(caught.exception.__cause__, FileExistsError)
         self.assertEqual(list(panel.iterdir()), [])
         panel.rmdir()
-        with self.before(Path.symlink_to, lambda link: os.symlink(elsewhere, link)), \
-                self.assertRaises(OSError) as caught:
+        with (
+            self.before(Path.symlink_to, lambda link: os.symlink(elsewhere, link)),
+            self.assertRaises(OSError) as caught,
+        ):
             self.run_install(["panel"], [self.dest])
         self.assertIsInstance(caught.exception.__cause__, FileExistsError)
         self.assertEqual(os.readlink(panel), str(elsewhere))
@@ -516,10 +562,9 @@ class InstallerTests(unittest.TestCase):
         first = self.home / "a/b/my-skills"
         skills = self.repo / "skills"
         before = sorted(skills.rglob("*"))
-        with patch.object(install, "SKILLS", skills):
-            with self.assertRaisesRegex(ValueError, re.escape("through a link added after the run began. "
-                                                              f"Links made before this remain: 1 in {first}.")):
-                self.run_install(["panel"], [first, Path(f"{first}/panel/../../skills/panel/extra")])
+        message = re.escape(f"through a link added after the run began. Links made before this remain: 1 in {first}.")
+        with patch.object(install, "SKILLS", skills), self.assertRaisesRegex(ValueError, message):
+            self.run_install(["panel"], [first, Path(f"{first}/panel/../../skills/panel/extra")])
         self.assertEqual(sorted(skills.rglob("*")), before)
         self.assertLinked(first, ["panel"])
         # Another process could change a folder's path after the checks, before any link is made.
@@ -552,8 +597,10 @@ class InstallerTests(unittest.TestCase):
         alias.symlink_to(self.repo, target_is_directory=True)
         skills = self.repo / "skills"
         before = sorted(skills.rglob("*"))
-        with patch.object(install, "SKILLS", skills), \
-                patch.object(install.os.path, "realpath", lambda path, **kwargs: os.path.abspath(path)):
+        with (
+            patch.object(install, "SKILLS", skills),
+            patch.object(install.os.path, "realpath", lambda path, **kwargs: os.path.abspath(path)),
+        ):
             with self.assertRaisesRegex(ValueError, "is inside this checkout's skills folder"):
                 self.run_install(["panel"], [self.dest, alias / "skills/panel/extra"])
             self.assertLine(self.run_install(["panel"], [alias / "skills"]), "Already linked", alias / "skills/panel")
@@ -563,8 +610,9 @@ class InstallerTests(unittest.TestCase):
         alternate = self.repo.with_name(self.repo.name.upper())
         if not alternate.exists() or not alternate.samefile(self.repo):
             self.skipTest("Case-sensitive filesystem")
-        self.refused("--into", str(alternate / "skills/panel/extra"), "panel",
-                     message="is inside this checkout's skills folder")
+        self.refused(
+            "--into", str(alternate / "skills/panel/extra"), "panel", message="is inside this checkout's skills folder"
+        )
         self.assertEqual(sorted(p.name for p in (self.repo / "skills/panel").iterdir()), ["SKILL.md", "agents"])
 
     def test_checkout_whose_skills_folder_is_the_shared_folder_counts_as_installed(self):
@@ -622,12 +670,17 @@ class InstallerTests(unittest.TestCase):
             folder.chmod(0)
             self.addCleanup(folder.chmod, 0o700)
         output = self.cli("panel")
-        self.assertLine(output, "Skipped folder", f"{self.claude_dest} (cannot read {claude} or a folder above it; "
-                                                  "fix access, then rerun to include it)")
+        self.assertLine(
+            output,
+            "Skipped folder",
+            f"{self.claude_dest} (cannot read {claude} or a folder above it; fix access, then rerun to include it)",
+        )
         self.assertLine(output, "Skipped folder", f"{self.antigravity_dest} (cannot read {gemini / 'config'} or")
         self.assertLinked(self.dest, ["panel"])
         # Asked for explicitly, the folder is refused before anything is written.
-        self.assertIn(f"because {claude} is not writable", self.cli("--agent", "claude", "--dry-run", "panel", ok=False))
+        self.assertIn(
+            f"because {claude} is not writable", self.cli("--agent", "claude", "--dry-run", "panel", ok=False)
+        )
 
     def test_permission_checks_do_not_depend_on_the_user(self):
         # Root passes most permission checks, so stand in for an ordinary user.
@@ -641,8 +694,11 @@ class InstallerTests(unittest.TestCase):
                 self.run_install(["panel"], [self.dest, self.claude_dest], dry_run=True)
             code, output, errors = self.run_main("--dry-run", "panel")
             self.assertEqual(code, 0, errors)
-            self.assertLine(output, "Skipped folder", f"{self.claude_dest} (cannot read {claude} or a folder "
-                                                      "above it; fix access, then rerun to include it)")
+            self.assertLine(
+                output,
+                "Skipped folder",
+                f"{self.claude_dest} (cannot read {claude} or a folder above it; fix access, then rerun to include it)",
+            )
             self.assertLine(output, "Would link", self.dest / "panel")
             code, output, errors = self.run_main("--dry-run", "--no-detect", "panel")
             self.assertEqual(code, 0, errors)
@@ -653,8 +709,9 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(install.detect_agents(self.home), (["claude"], {"antigravity": gemini / "config"}))
         # Detection and linking need search access, not only read and write access.
         real_access = os.access
-        with patch.object(install.os, "access",
-                          lambda path, mode: not (path == claude and mode & os.X_OK) and real_access(path, mode)):
+        with patch.object(
+            install.os, "access", lambda path, mode: not (path == claude and mode & os.X_OK) and real_access(path, mode)
+        ):
             self.assertEqual(install.detect_agents(self.home), (["antigravity"], {"claude": claude}))
             with self.assertRaisesRegex(ValueError, f"because {re.escape(str(claude))} is not writable"):
                 self.run_install(["panel"], [self.dest, self.claude_dest], dry_run=True)
@@ -727,8 +784,10 @@ class InstallerTests(unittest.TestCase):
         other = self.home / "other/skills"
         with self.deny(Path.symlink_to, lambda link: link.parent == other), self.assertRaises(OSError) as caught:
             self.run_install(["panel"], [self.dest, self.dest, other])
-        self.assertIn(f"Permission denied: '{other / 'panel'}'. Links made before this remain: 1 in {self.dest}.",
-                      str(caught.exception))
+        self.assertIn(
+            f"Permission denied: '{other / 'panel'}'. Links made before this remain: 1 in {self.dest}.",
+            str(caught.exception),
+        )
 
     def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
         other = self.home / "other/skills"
@@ -737,7 +796,9 @@ class InstallerTests(unittest.TestCase):
                 self.run_install(["deliver"], [self.dest, other])
             code, output, errors = self.run_main("--into", str(other), "triage")
         self.assertEqual(code, 1)
-        self.assertRegex(errors, rf"^Installation stopped\. .*Links made before this remain: 1 in {re.escape(str(self.dest))}\.")
+        self.assertRegex(
+            errors, rf"^Installation stopped\. .*Links made before this remain: 1 in {re.escape(str(self.dest))}\."
+        )
         self.assertLine(output, "Linked", self.dest / "triage")
         self.assertLinked(self.dest, [*CHAINS["deliver"], "triage"], install.SKILLS)
         self.run_install(["deliver"], [self.dest, other])
@@ -750,14 +811,18 @@ class InstallerTests(unittest.TestCase):
 
     def test_failure_partway_through_a_folder_keeps_prerequisites(self):
         # backlog needs reconcile, which is linked first and stays usable.
-        with self.deny(Path.symlink_to, lambda link: link.name == "backlog"), \
-                self.assertRaisesRegex(OSError, re.escape(f"Links made before this remain: 1 in {self.dest}.")):
+        with (
+            self.deny(Path.symlink_to, lambda link: link.name == "backlog"),
+            self.assertRaisesRegex(OSError, re.escape(f"Links made before this remain: 1 in {self.dest}.")),
+        ):
             self.run_install(["backlog"], [self.dest])
         self.assertLinked(self.dest, ["reconcile"], install.SKILLS)
         (self.dest / "reconcile").unlink()
         # With nothing linked, the error says so.
-        with self.deny(Path.symlink_to, lambda link: link.name == "reconcile"), \
-                self.assertRaisesRegex(OSError, "Permission denied.*No links were made") as caught:
+        with (
+            self.deny(Path.symlink_to, lambda link: link.name == "reconcile"),
+            self.assertRaisesRegex(OSError, "Permission denied.*No links were made") as caught,
+        ):
             self.run_install(["backlog"], [self.dest])
         self.assertNotIn("remain", str(caught.exception))
         self.assertEqual(list(self.dest.iterdir()), [])
@@ -777,8 +842,7 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
                 self.assertLinked(self.dest, CHAINS)
                 # A refusal still reaches standard error.
-                refusal = self.run_with_streams("--into", str(conflict), "panel", stdout=closed,
-                                                unbuffered=unbuffered)
+                refusal = self.run_with_streams("--into", str(conflict), "panel", stdout=closed, unbuffered=unbuffered)
                 self.assertEqual(refusal.returncode, 1)
                 self.assertIn("Installation stopped. Existing installation", refusal.stderr)
 
@@ -795,8 +859,9 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(result.stderr.count("Progress output stopped."), 1, result.stderr)
                 self.assertIn("The run continues without it.", result.stderr)
                 self.assertLinked(self.dest, ["panel"])
-                refusal = self.run_with_streams("--into", str(conflict), "panel", stdout=unwritable,
-                                                unbuffered=unbuffered)
+                refusal = self.run_with_streams(
+                    "--into", str(conflict), "panel", stdout=unwritable, unbuffered=unbuffered
+                )
                 self.assertEqual(refusal.returncode, 1)
                 self.assertIn("Installation stopped. Existing installation", refusal.stderr)
                 # With nowhere to report anything, the install still finishes.
@@ -807,9 +872,12 @@ class InstallerTests(unittest.TestCase):
     def test_folder_names_that_are_not_text_do_not_stop_the_run(self):
         # On Linux a folder name can be any bytes. Printing it must not stop the run partway.
         into = os.fsencode(str(self.home)) + b"/caf\xe9/skills"
-        result = subprocess.run([sys.executable, str(self.repo / "install.py"), "--dry-run", "--into", into, "panel"],
-                                capture_output=True, env=dict(os.environ, HOME=str(self.home),
-                                                              PYTHONIOENCODING="utf-8:strict"))
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "install.py"), "--dry-run", "--into", into, "panel"],
+            capture_output=True,
+            env=self.installer_env(PYTHONIOENCODING="utf-8:strict"),
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"/caf\\udce9/skills/panel", result.stdout)
 
@@ -847,8 +915,11 @@ class InstallerTests(unittest.TestCase):
         output = self.cli("deliver", ok=False)
         self.assertIn(f"\n  {self.dest / 'prune'}, which links to {self.home / 'moved/skills/prune'}\n", output)
         self.assertIn(f"\n  {self.claude_dest / 'panel'}, which is {other / 'panel'}\n", output)
-        self.assertIn("If the skills folder itself links into another checkout, remove only that link, "
-                      "using rm without -r or a trailing slash.", output)
+        self.assertIn(
+            "If the skills folder itself links into another checkout, remove only that link, "
+            "using rm without -r or a trailing slash.",
+            output,
+        )
 
     def test_blocked_agent_folder_blocks_every_folder(self):
         (self.home / ".claude").write_text("keep")
@@ -883,9 +954,8 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((self.home / ".gemini").exists())
 
     def test_cycle_rejected(self):
-        with patch.dict(install.REQUIRES, panel=("deliver",)):
-            with self.assertRaisesRegex(ValueError, "Circular"):
-                self.run_install(["deps"], [self.dest])
+        with patch.dict(install.REQUIRES, panel=("deliver",)), self.assertRaisesRegex(ValueError, "Circular"):
+            self.run_install(["deps"], [self.dest])
         self.assertFalse(self.dest.exists())
 
     def test_docs_and_required_links_match_installer(self):
@@ -896,13 +966,18 @@ class InstallerTests(unittest.TestCase):
             path = install.SKILLS / name / "SKILL.md"
             text = path.read_text()
             # Any link into a sibling skill, inline or by reference, needs it as a prerequisite.
-            links = re.findall(r"(?:\]\(|^\s*\[[^\]]+\]:\s*)\.\./([\w-]+)/", text, re.M)
+            links = re.findall(r"(?:\]\(|^\s*\[[^\]]+\]:\s*)\.\./([\w-]+)/", text, re.MULTILINE)
             self.assertEqual(set(links), set(required), name)
-            versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.M).group(1))
+            versions.add(re.search(r'^  workflow-version: "([^"]+)"$', text, re.MULTILINE).group(1))
         self.assertEqual(len(versions), 1)
         # The README's skill table lists what each skill also installs.
-        rows = dict(re.findall(r"^\| \[`([\w-]+)`\]\(skills/[\w-]+/SKILL\.md\) \| .* \| (.*) \|$",
-                               (ROOT / "README.md").read_text(), re.M))
+        rows = dict(
+            re.findall(
+                r"^\| \[`([\w-]+)`\]\(skills/[\w-]+/SKILL\.md\) \| .* \| (.*) \|$",
+                (ROOT / "README.md").read_text(),
+                re.MULTILINE,
+            )
+        )
         self.assertEqual(set(rows), set(CHAINS))
         for name, also in rows.items():
             self.assertEqual(set(re.findall(r"`([\w-]+)`", also)), set(CHAINS[name]) - {name}, name)

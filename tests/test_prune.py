@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/prune/scripts/delete_local.py"
@@ -17,9 +17,15 @@ class LocalDeletion(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        env.update(HOME=tmp.name, XDG_CONFIG_HOME=tmp.name, GIT_CONFIG_NOSYSTEM="1",
-                   GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
-                   GIT_AUTHOR_EMAIL="test@example.org", GIT_COMMITTER_EMAIL="test@example.org")
+        env.update(
+            HOME=tmp.name,
+            XDG_CONFIG_HOME=tmp.name,
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_AUTHOR_NAME="Test",
+            GIT_COMMITTER_NAME="Test",
+            GIT_AUTHOR_EMAIL="test@example.org",
+            GIT_COMMITTER_EMAIL="test@example.org",
+        )
         clean = patch.dict(os.environ, env, clear=True)
         clean.start()
         self.addCleanup(clean.stop)
@@ -29,12 +35,22 @@ class LocalDeletion(unittest.TestCase):
         self.git("commit", "--allow-empty", "-m", "second")
         self.head = self.git("rev-parse", "HEAD")
         self.git("branch", "topic")
-        self.supported = self.run_cmd("git", "-c", "hook.probe.event=reference-transaction",
-                                      "-c", "hook.probe.command=true", "hook", "list",
-                                      "reference-transaction").stdout.strip() == "probe"
+        self.supported = (
+            self.run_cmd(
+                "git",
+                "-c",
+                "hook.probe.event=reference-transaction",
+                "-c",
+                "hook.probe.command=true",
+                "hook",
+                "list",
+                "reference-transaction",
+            ).stdout.strip()
+            == "probe"
+        )
 
     def run_cmd(self, *cmd):
-        return subprocess.run(cmd, cwd=self.root, text=True, capture_output=True)
+        return subprocess.run(cmd, cwd=self.root, text=True, capture_output=True, check=False)
 
     def git(self, *args):
         result = self.run_cmd("git", *args)
@@ -42,8 +58,7 @@ class LocalDeletion(unittest.TestCase):
         return result.stdout.strip()
 
     def delete(self, success=False, exclusive=True, ref=REF):
-        result = self.run_cmd(sys.executable, SCRIPT, *(["--exclusive"] if exclusive else []),
-                              ref, self.head)
+        result = self.run_cmd(sys.executable, SCRIPT, *(["--exclusive"] if exclusive else []), ref, self.head)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result
 
