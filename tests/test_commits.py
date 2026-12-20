@@ -37,11 +37,17 @@ class HeaderTests(unittest.TestCase):
             ("fix: ", "empty"),
             ("fix:keep links", "must look like"),
             ("fix: keep links.", "period"),
-            ("docs: " + "x" * 70, "characters"),
+            ("docs: " + "x" * 67, "characters"),
+            ("feat:  add a skill", "extra spaces"),
+            ("feat: add a skill ", "extra spaces"),
         ):
             with self.subTest(header=header):
                 errors = check_commits.header_errors(header)
                 self.assertTrue(any(expected in error for error in errors), errors)
+
+    def test_header_length_limit(self):
+        self.assertEqual(check_commits.header_errors("docs: " + "x" * 66), [])
+        self.assertEqual(len("docs: " + "x" * 66), check_commits.MAX_HEADER)
 
 
 class MessageTests(unittest.TestCase):
@@ -71,6 +77,16 @@ class CommandTests(unittest.TestCase):
         result = run("--title", "Add CONTRIBUTING.md")
         self.assertEqual(result.returncode, 1)
         self.assertIn("CONTRIBUTING.md", result.stderr)
+        self.assertEqual(run("--title", "").returncode, 1)
+
+    def test_bad_ranges_fail_with_a_message(self):
+        result = run("--range", "")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("empty", result.stderr)
+        result = run("--range", "no-such-revision..HEAD")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Could not list the commits", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_message_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,6 +94,10 @@ class CommandTests(unittest.TestCase):
             for message, code in (
                 ("feat: add a skill\n# comment\n", 0),
                 ("Merge branch 'main' into topic\n", 0),
+                ("Merge remote-tracking branch 'origin/main' into topic\n", 0),
+                ("fixup! feat: add a skill\n", 0),
+                ("Merge the two skills\n", 1),
+                ('Revert "feat: add a skill"\n', 1),
                 ("Add a skill\n", 1),
             ):
                 with self.subTest(message=message):
@@ -106,6 +126,9 @@ class CommandTests(unittest.TestCase):
             git("checkout", "-q", "main")
             git("commit", "-q", "--allow-empty", "-m", "fix: repair a link")
             git("merge", "-q", "--no-ff", "-m", "Merge branch 'topic'", "topic")
+            git("checkout", "-q", "-b", "next")
+            git("commit", "-q", "--allow-empty", "-m", "docs: explain a skill")
+            git("commit", "-q", "--allow-empty", "-m", "fixup! docs: explain a skill")
 
             def check(revision_range):
                 return subprocess.run(
@@ -117,11 +140,16 @@ class CommandTests(unittest.TestCase):
                     text=True,
                 )
 
-            self.assertEqual(check("HEAD~2..HEAD").returncode, 0)
-            result = check("HEAD")
+            result = check("main~2..main")
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("Checked 2 commits", result.stderr)
+            result = check("main")
             self.assertEqual(result.returncode, 1)
             self.assertIn("Initial commit", result.stderr)
             self.assertNotIn("add a skill", result.stderr)
+            result = check("main..next")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("fixup! docs: explain a skill", result.stderr)
 
 
 if __name__ == "__main__":
