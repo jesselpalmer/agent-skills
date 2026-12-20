@@ -8,10 +8,9 @@ parser reads the same text as YAML even where PyYAML is not installed to confirm
 """
 
 import os
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_FILES = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -32,8 +31,8 @@ NOT_TEXT = re.compile(
     r"|\d{4}-\d\d?-\d\d?([Tt ].*)?"
     r"|<<|="
 )
-LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.M)
-FENCE = re.compile(r"^```.*?^```", re.M | re.S)
+LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)|^\s*\[[^\]]+\]:\s*(\S+)', re.MULTILINE)
+FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 
 
 def frontmatter_text(text, where):
@@ -54,8 +53,15 @@ def scalar(value, where):
     # Plain YAML values cannot start with most of these, and some agents parse frontmatter
     # loosely, so require quotes for all of them. YAML also drops spaces around a plain value,
     # and some readers reject tabs.
-    if (not value or value[0] in "!&*[]{}|>%@`#,?:-\"'" or value.endswith(":")
-            or ": " in value or " #" in value or value != value.strip() or "\t" in value):
+    if (
+        not value
+        or value[0] in "!&*[]{}|>%@`#,?:-\"'"
+        or value.endswith(":")
+        or ": " in value
+        or " #" in value
+        or value != value.strip()
+        or "\t" in value
+    ):
         raise AssertionError(f"{where}: quote this value or simplify it: {value!r}")
     if NOT_TEXT.fullmatch(value):
         raise AssertionError(f"{where}: YAML reads {value!r} as something other than text. Quote it.")
@@ -94,7 +100,7 @@ def without_code(text):
 
 
 def heading_slugs(text):
-    headings = re.findall(r"^#+ (.+)$", without_code(text), re.M)
+    headings = re.findall(r"^#+ (.+)$", without_code(text), re.MULTILINE)
     return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
 
 
@@ -114,9 +120,36 @@ def local_links(path):
 
 class ParserTests(unittest.TestCase):
     def test_plain_values_must_read_as_text(self):
-        for value in ("Use it for:", "1.0", "1.", "3", "017", "1e3", "0x1F", "+0x1F", "0b101", "1:30",
-                      "12:30", ".inf", "-.inf", ".NaN", "yes", "Off", "null", "~", "2026-12-14", "<<", "=",
-                      "key: value", "text # comment", "- item", "[list]", " lead", "trail ", "a\tb"):
+        for value in (
+            "Use it for:",
+            "1.0",
+            "1.",
+            "3",
+            "017",
+            "1e3",
+            "0x1F",
+            "+0x1F",
+            "0b101",
+            "1:30",
+            "12:30",
+            ".inf",
+            "-.inf",
+            ".NaN",
+            "yes",
+            "Off",
+            "null",
+            "~",
+            "2026-12-14",
+            "<<",
+            "=",
+            "key: value",
+            "text # comment",
+            "- item",
+            "[list]",
+            " lead",
+            "trail ",
+            "a\tb",
+        ):
             with self.subTest(value=value), self.assertRaises(AssertionError):
                 scalar(value, "fixture")
         for value in ("Plan a release. Use for tags", "v1.0", "1.0.2", "Version 2", ".", '"3"', "'yes'"):
@@ -133,8 +166,9 @@ class ParserTests(unittest.TestCase):
         for header, message in cases.items():
             with self.subTest(header=header), self.assertRaisesRegex(AssertionError, message):
                 frontmatter(f"---\n{header}\n---\nBody\n", "fixture")
-        self.assertEqual(frontmatter('---\nname: a\nmetadata:\n  v: "1"\n---\n', "fixture"),
-                         {"name": "a", "metadata": {"v": "1"}})
+        self.assertEqual(
+            frontmatter('---\nname: a\nmetadata:\n  v: "1"\n---\n', "fixture"), {"name": "a", "metadata": {"v": "1"}}
+        )
 
     def test_skill_prefix_detection(self):
         self.assertEqual(SIGIL.findall("Use $panel, then $do-the-things."), ["panel", "do-the-things"])
@@ -178,6 +212,9 @@ class SkillSpecTests(unittest.TestCase):
         try:
             import yaml
         except ImportError:
+            # CI sets REQUIRE_PYYAML so that this check can't quietly stop running there.
+            if os.environ.get("REQUIRE_PYYAML"):
+                raise
             self.skipTest("PyYAML is not installed")
         for path in SKILL_FILES:
             with self.subTest(skill=path.parent.name):

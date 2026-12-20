@@ -18,7 +18,6 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-
 SKILLS = Path(__file__).resolve().parent / "skills"
 REQUIRES = {
     "start-task": (),
@@ -137,8 +136,7 @@ def home_folder():
         except KeyError:
             raise ValueError("Cannot find your home folder. Set HOME, then retry. Nothing changed.") from None
     if not os.path.isabs(home):
-        raise ValueError(f"The home folder {home!r} is not a full path. Set HOME to one, then retry. "
-                         "Nothing changed.")
+        raise ValueError(f"The home folder {home!r} is not a full path. Set HOME to one, then retry. Nothing changed.")
     return Path(os.path.abspath(home))
 
 
@@ -190,8 +188,9 @@ def skill_folders(home, agents=(), extra=()):
         except (KeyError, RuntimeError):
             raise ValueError(f"Cannot find the home folder named in --into {value!r}. Nothing changed.") from None
         except FileNotFoundError:
-            raise ValueError(f"Cannot place --into {value!r} because the current folder no longer exists. "
-                             "Nothing changed.") from None
+            raise ValueError(
+                f"Cannot place --into {value!r} because the current folder no longer exists. Nothing changed."
+            ) from None
     kept = {}
     aliases = {}
     for folder in folders:
@@ -228,8 +227,9 @@ def checked_destinations(destinations):
             continue
         # Below this checkout's skills folder, links would be written into the skills.
         if any(same_folder(folder, SKILLS) for folder in real.parents):
-            raise ValueError(f"{destination} is inside this checkout's skills folder. "
-                             "Choose a folder outside it. Nothing changed.")
+            raise ValueError(
+                f"{destination} is inside this checkout's skills folder. Choose a folder outside it. Nothing changed."
+            )
         for other, other_real in planned.items():
             # A folder inside another could pass through a skill linked there earlier in the run.
             if other_real in real.parents:
@@ -257,8 +257,9 @@ def checked_sources(selected):
                     # Checking a file needs no access to the file itself, only to the folders above it.
                     denied = isinstance(exc, PermissionError)
                     advice = " Make sure you can cd into every folder above it." if denied else ""
-                    raise ValueError(f"Cannot check {file} in this checkout: {exc.strerror}.{advice} "
-                                     "Nothing changed.") from None
+                    raise ValueError(
+                        f"Cannot check {file} in this checkout: {exc.strerror}.{advice} Nothing changed."
+                    ) from None
                 regular = False
             if not regular or os.path.realpath(file) != str(file):
                 raise ValueError(f"Expected a regular file in this checkout at {file}")
@@ -328,16 +329,22 @@ def install(selected, destinations, dry_run=False):
         now = Path(os.path.realpath(link.parent))
         if now != planned[link.parent]:
             # Letter case can hide from the checks above that one folder is inside another.
-            raise ValueError(f"{link.parent} now leads to {now}, through a link added after the run began. "
-                             f"{links_made(made)} Choose separate folders, then rerun.")
+            raise ValueError(
+                f"{link.parent} now leads to {now}, through a link added after the run began. "
+                f"{links_made(made)} Choose separate folders, then rerun."
+            )
         try:
             link.parent.mkdir(parents=True, exist_ok=True)
             # An exclusive create also protects a path added since the check above.
             link.symlink_to(source, target_is_directory=True)
         except OSError as exc:
             # Another spelling of a folder linked earlier in this run lands here.
-            if (isinstance(exc, FileExistsError) and os.path.islink(link) and os.path.isdir(link)
-                    and os.path.samefile(link, source)):
+            if (
+                isinstance(exc, FileExistsError)
+                and os.path.islink(link)
+                and os.path.isdir(link)
+                and os.path.samefile(link, source)
+            ):
                 say("Already linked", link)
                 continue
             # Prerequisites are linked first, so earlier links stay usable and rerunning resumes.
@@ -347,19 +354,31 @@ def install(selected, destinations, dry_run=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("skills", nargs="*", metavar="SKILL",
-                        help=f"Choose from {', '.join(REQUIRES)}. Omit to install all.")
-    parser.add_argument("--agent", action="append", default=[], choices=(*AGENTS, "all"),
-                        help="Also link into this agent's skills folder even if it was not detected: "
-                             "claude (~/.claude/skills), antigravity for the Antigravity IDE "
-                             "(~/.gemini/config/skills), or all for both. Repeatable.")
-    parser.add_argument("--into", action="append", default=[], metavar="FOLDER",
-                        help="Also link into this skills folder, for any other agent. Repeatable.")
-    parser.add_argument("--no-detect", action="store_true",
-                        help="Skip detected agent folders. Use only the shared folder and those named "
-                             "with --agent or --into.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "skills", nargs="*", metavar="SKILL", help=f"Choose from {', '.join(REQUIRES)}. Omit to install all."
+    )
+    parser.add_argument(
+        "--agent",
+        action="append",
+        default=[],
+        choices=(*AGENTS, "all"),
+        help="Also link into this agent's skills folder even if it was not detected: "
+        "claude (~/.claude/skills), antigravity for the Antigravity IDE "
+        "(~/.gemini/config/skills), or all for both. Repeatable.",
+    )
+    parser.add_argument(
+        "--into",
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help="Also link into this skills folder, for any other agent. Repeatable.",
+    )
+    parser.add_argument(
+        "--no-detect",
+        action="store_true",
+        help="Skip detected agent folders. Use only the shared folder and those named with --agent or --into.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Check and preview without writing.")
     args = parser.parse_args()
     # A folder name that is not valid text, possible on Linux, must not stop the run partway.
@@ -370,15 +389,19 @@ def main():
         home = home_folder()
         found, unreadable = ([], {}) if args.no_detect else detect_agents(home, skip=requested)
         folders, aliases = skill_folders(home, [*found, *requested], args.into)
-        notes = {home / AGENTS[name].folder: f" ({AGENTS[name].label} detected; skip with --no-detect)"
-                 for name in found}
+        notes = {
+            home / AGENTS[name].folder: f" ({AGENTS[name].label} detected; skip with --no-detect)" for name in found
+        }
         for folder in folders:
             say("Skills folder", f"{folder}{notes.get(folder, '')}")
         for alias, folder in aliases.items():
             say("Skills folder", f"{alias} (same as {folder})")
         for name, settings in unreadable.items():
-            say("Skipped folder", f"{home / AGENTS[name].folder} (cannot read {settings} or a folder "
-                                  "above it; fix access, then rerun to include it)")
+            say(
+                "Skipped folder",
+                f"{home / AGENTS[name].folder} (cannot read {settings} or a folder "
+                "above it; fix access, then rerun to include it)",
+            )
         install(args.skills or REQUIRES, folders, args.dry_run)
     except (OSError, ValueError) as exc:
         print(f"Installation stopped. {exc}", file=sys.stderr)
