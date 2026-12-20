@@ -68,8 +68,9 @@ if (bySource.skill + bySource.readme + bySource.tests + bySource.described !== a
 }
 const publisherPhrases = publishers.reduce((sum, skill) => sum + skill.catalog.modifiers.length, 0);
 const sourceNote = (skill: Skill, modifier: Skill['catalog']['modifiers'][number]) => {
-  const { tag } = phraseSource(skill, modifier);
-  if (tag === 'described') return 'A kind of request, not fixed words';
+  const source = phraseSource(skill, modifier);
+  if (source.kind === 'described') return 'A kind of request, not fixed words';
+  const { tag } = source;
   if (tag === 'SKILL.md') return `From ${skill.name}/SKILL.md`;
   if (tag === 'README') return 'From the README';
   return `From ${tag}, a test scenario`;
@@ -130,7 +131,7 @@ const found = panelFindings(panel.report, {
 const gaps = coverageGaps(coverage.report);
 const recorded = recording.commit.slice(0, 7);
 const atRecording = (ref: CodeRef) => `${repoUrl}/blob/${recording.commit}/${ref.path}#L${ref.from}${ref.to === ref.from ? '' : `-L${ref.to}`}`;
-const asked = (demo: typeof panel) => demo.prompt.replace(/^[/$][\w-]+\s+/, '');
+const asked = (demo: typeof panel) => demo.typed.text;
 
 const title = 'Trust and control: what Codepail can change';
 const description = `What each of ${site.name}’s ${repo.skills.length} skills can change, the ${numberWord(publishers.length)} that can push and merge, what enforces a limit, what the installer does, and what two recorded runs found in the installer.`;
@@ -224,7 +225,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
             publishers.map((skill) => (
               <div class="pub" id={`say-${skill.name}`}>
                 <h4><a href={skillLink(skill)}><code>{skill.name}</code></a> <span class="quiet">{skill.number}</span></h4>
-                <ul class="plain says">{skill.catalog.modifiers.map((m) => <li>{phraseSource(skill, m).tag === 'described' ? <span class="say-desc">{m.say}</span> : <Code class="say" text={m.say} />} <span class="quiet"><Md text={m.effect} /></span><span class="say-src">{sourceNote(skill, m)}</span></li>)}</ul>
+                <ul class="plain says">{skill.catalog.modifiers.map((m) => <li>{phraseSource(skill, m).kind === 'described' ? <span class="say-desc">{m.say}</span> : <Code class="say" text={m.say} />} <span class="quiet"><Md text={m.effect} /></span><span class="say-src">{sourceNote(skill, m)}</span></li>)}</ul>
               </div>
             ))
           }
@@ -258,7 +259,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <h3 id="dry-run">See it before it writes</h3>
       <p>Add <code>--dry-run</code> to any installer command and it prints every link it would make, then stops. <a href="/start#disk">More of the installer’s output, in Get started</a></p>
       <Figure number={1} id="fig-dry-run" class="fig-out">
-        <OutputBlock text={dryRun.output} label={`$ ${dryRun.command}`} note={CAPTURE_NOTE} />
+        <OutputBlock run={dryRun} note={CAPTURE_NOTE} />
         <Fragment slot="caption">What <Code text={dryRun.command} /> prints. Nothing is written.</Fragment>
       </Figure>
       <p>Three independent reviewers also went through the file, and an audit measured what its tests miss. <a href="#findings">What they found</a></p>

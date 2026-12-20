@@ -12,6 +12,7 @@ import { tryPrompt } from '../lib/content.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
 import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
 import { codeBreaksHtml } from '../lib/code-breaks.ts';
+import { lowerFirst } from '../lib/text.ts';
 
 interface Props {
   /** Starts the ids on the page, and names the agent switch. */
@@ -52,10 +53,10 @@ const tryIt = tryPrompt(repo, first);
         <span class="proc-n" aria-hidden="true">{i + 1}</span>
         <div class="proc-main">
           <p class="proc-head"><span class="label">{step.label}</span> <span class="proc-where">Terminal</span></p>
-          <pre data-name={`Step ${i + 1}: ${step.label}`}><code set:html={html(step.lines)} /></pre>
+          <pre data-name={`Step ${i + 1}: ${step.label}`} tabindex="0" role="region" aria-label={`Step ${i + 1}: ${step.label}`}><code set:html={html(step.lines)} /></pre>
           <p class="proc-note"><Md text={step.note} /></p>
         </div>
-        <CopyButton text={step.lines.join('\n')} what={`step ${i + 1}, ${step.label.toLowerCase()}`} />
+        <CopyButton text={step.lines.join('\n')} what={`step ${i + 1}, ${lowerFirst(step.label)}`} />
       </li>
     ))
   }

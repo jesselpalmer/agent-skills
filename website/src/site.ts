@@ -84,18 +84,24 @@ export function markdownPath(pathname: string): string {
   return pathname === '/' ? '/index.md' : `${pathname.replace(/\/$/, '')}.md`;
 }
 
-/** Version tags in the checkout, oldest first, or none in a clone without tags. */
+/**
+ * Release tags (vMAJOR.MINOR.PATCH) in the checkout, oldest first, or none in a clone without tags.
+ * Other tags that start with v and a digit, such as v2-beta, are not releases.
+ */
 function versionTags(): string[] {
+  let out: string;
   try {
-    const out = execFileSync('git', ['--no-optional-locks', '-C', repoRoot(), 'tag', '--list', 'v[0-9]*', '--sort=version:refname'], {
+    out = execFileSync('git', ['--no-optional-locks', '-C', repoRoot(), 'tag', '--list', 'v[0-9]*', '--sort=version:refname'], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return out.split('\n').filter((tag) => tag !== '');
-  } catch {
-    // Not a Git checkout (CODEPAIL_COMMIT names the commit): nothing to compare.
-    return [];
+  } catch (error) {
+    // Not a Git checkout (CODEPAIL_COMMIT names the commit): nothing to compare. Any other failure is a problem.
+    const said = String((error as { stderr?: unknown }).stderr ?? '');
+    if (/not a git repository/i.test(said)) return [];
+    throw new Error(`Could not list the repository's version tags: ${said.trim() || String(error)}`);
   }
+  return out.split('\n').filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
 }
 
 /** One sentence for the footer: the latest release, or that there is none yet. */

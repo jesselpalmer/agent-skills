@@ -1,9 +1,11 @@
 ---
 /**
- * One page for each recorded run, read top to bottom as: what was typed and the result, what to
- * know about the recording, every step in order, and the files the run wrote, as written. The
- * steps, output and files are the recording, unchanged (src/data/demos/); the result, the caveats
- * and their titles come from demos.yaml, each checked against the recording.
+ * One page for each recorded run, read top to bottom as: the question it answers, what was typed
+ * and the result, what to know about the recording, every step in order, the files the run wrote,
+ * as written, and where to go from here. The steps, output and files are the recording, unchanged
+ * (src/data/demos/). The result comes from demos.yaml, checked against the run's report; each
+ * caveat's quote is checked against the recording's README, but its title and text are the site's
+ * words, and the caveat about the platform is written here.
  */
 import type { GetStaticPaths } from 'astro';
 import Code from '../../components/Code.astro';
@@ -16,7 +18,6 @@ import RunLogStep from '../../components/RunLogStep.astro';
 import RunResult from '../../components/RunResult.astro';
 import Section from '../../components/Section.astro';
 import Base from '../../layouts/Base.astro';
-import { splitPrompt } from '../../lib/content.ts';
 import { demoById, getDemos, NOT_RECORDED, outputKinds, type Demo } from '../../lib/demos.ts';
 import { RECORDING_FOLDER, renderMarkdown } from '../../lib/markdown.ts';
 import { getRepository } from '../../lib/repo/index.ts';
@@ -36,10 +37,13 @@ const demo = demoById(all, Astro.props.id);
 const repo = getRepository();
 const skill = repo.byName.get(demo.skill);
 if (skill === undefined) throw new Error(`The ${demo.id} run is of ${demo.skill}, which is not a skill in the repository.`);
+// NOT_RECORDED tells every reader that no run of a skill that can push and merge has been recorded.
+if (skill.catalog.reach === 'publishes') {
+  throw new Error(`The ${demo.id} run is of ${skill.name}, which can push and merge, so NOT_RECORDED in lib/demos.ts is no longer true. Reword it.`);
+}
 const others = all.demos.filter((d) => d.id !== demo.id);
 const names = new Set(repo.skills.map((s) => s.name));
 const count = (n: number) => (n <= 12 ? numberWord(n) : String(n));
-const typed = splitPrompt(demo.prompt.replace(/^[/$]/, ''));
 const home = new Set(demo.picked.map((p) => p.step.n));
 
 // The files the run wrote, rendered as written. steps.json and the agent's own log are the page itself.
@@ -99,7 +103,7 @@ const segments = (() => {
 const steps = (from: number, to: number) => demo.steps.filter((s) => s.n >= from && s.n <= to);
 const runLink = (d: Demo) => `/runs/${d.id}`;
 
-const title = `${demo.title}: a recorded run of ${demo.skill}, ${demo.steps.length} steps`;
+const title = `${demo.question} A recorded run of ${demo.skill}, ${demo.steps.length} steps`;
 const description = `A run of the ${site.name} ${demo.skill} skill on ${site.name}’s own repository, recorded ${recording.date}: what was typed, the result, what to know about the recording, and all ${demo.steps.length} steps in order.`;
 ---
 
@@ -107,10 +111,10 @@ const description = `A run of the ${site.name} ${demo.skill} skill on ${site.nam
   <div class="rp-top">
     <div class="wrap">
       <p class="rp-crumb"><a href="/#runs">Recorded runs</a><span aria-hidden="true">/</span><span class="label">Full log</span></p>
-      <h1 id="page-h">{demo.title}</h1>
+      <h1 id="page-h">{demo.question}</h1>
       <p class="lead">A recorded run of <a href={`/skills/${skill.name}`}><code>{skill.name}</code></a> on {site.name}’s own repository. The result comes first, then <a href="#caveats">what to know about the recording</a>, then <a href="#log">all {demo.steps.length} steps as they were logged</a>.</p>
       <div class="rp-top-grid">
-        <div class="rp-typed"><span class="label">What was typed</span><PromptLine skill={typed.skill} text={typed.text} id="run-prompt" fixed="/" what="the prompt of this run" /></div>
+        <div class="rp-typed"><span class="label">What was typed</span><PromptLine skill={demo.typed.skill} text={demo.typed.text} id="run-prompt" fixed={demo.typed.prefix} what="the prompt of this run" /></div>
         <div class="rp-found"><RunResult demo={demo} prefix="run" heading="h2" /></div>
         <div class="rp-about">
           <dl class="sheet rp-meta">
@@ -168,7 +172,7 @@ const description = `A run of the ${site.name} ${demo.skill} skill on ${site.nam
     <ul class="plain links rp-next">
       <li><a href={`/skills/${skill.name}`}><span>The <code>{skill.name}</code> skill</span></a> <span class="quiet"><Md text={skill.catalog.line} /></span></li>
       <li><a href="/#runs">All {numberWord(all.demos.length)} recorded runs, in short</a></li>
-      {others.map((other) => <li><a href={runLink(other)}>{other.title}</a> <span class="quiet">A run of <code>{other.skill}</code>, {other.steps.length} steps.</span></li>)}
+      {others.map((other) => <li><a href={runLink(other)}>{other.question}</a> <span class="quiet">A run of <code>{other.skill}</code>, {other.steps.length} steps.</span></li>)}
     </ul>
   </Section>
 </Base>

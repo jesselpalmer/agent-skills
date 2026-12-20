@@ -305,7 +305,9 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     cases.forEach((c, j) => check(`mergeRules.${key}[${j}].evidence`, c.evidence.quote, c.evidence.source));
   }
   check('mergeRules.strict.evidence', rules.strict.evidence.quote, rules.strict.evidence.source);
-  if (exists(root, rules.source) && !readText(root, rules.source).split('\n').some((line) => line.replace(/^#+\s*/, '') === rules.heading && line.startsWith('#'))) {
+  if (!exists(root, rules.source)) {
+    problems.push(`mergeRules.source: ${rules.source} is not in the repository.`);
+  } else if (!readText(root, rules.source).split('\n').some((line) => line.replace(/^#+\s*/, '') === rules.heading && line.startsWith('#'))) {
     problems.push(`mergeRules.heading: "${rules.heading}" is not a heading in ${rules.source}.`);
   }
   data.authority.evidence.forEach((e, j) => check(`authority.evidence[${j}]`, e.quote, e.source));

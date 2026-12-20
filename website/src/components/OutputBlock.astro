@@ -1,25 +1,28 @@
 ---
 /**
- * Recorded output, verbatim. The label says where it came from: a command when it starts with
- * "$ " (shown in code, as typed), otherwise a file or a plain label. The note under it is how the
- * output was captured or cut.
+ * An installer run's recorded output, verbatim, under the command that printed it (shown in code,
+ * as typed). The note under it is how the output was captured or cut.
+ *
+ * Output can't wrap, so the block may scroll sideways: it is focusable and named in the HTML, and
+ * scripts/site.ts takes that off again wherever the block fits. Give `name` when the same command's
+ * output shows twice on a page, so the two keep different names.
  */
 import Md from './Md.astro';
 import { codeBreaksHtml } from '../lib/code-breaks.ts';
+import type { InstallerRun } from '../lib/installer-output.ts';
 
 interface Props {
-  text: string;
-  label: string;
+  run: InstallerRun;
+  name?: string | undefined;
   note?: string | undefined;
   class?: string | undefined;
 }
 
-const { text, label, note, class: className } = Astro.props;
-const command = label.startsWith('$ ') ? label.slice(2) : null;
+const { run, name = `Output of ${run.command}`, note, class: className } = Astro.props;
 ---
 
 <div class:list={['block out', className]}>
-  <div class="block-head">{command !== null ? <code class="block-cmd code-breaks"><span class="ps" aria-hidden="true">$ </span><Fragment set:html={codeBreaksHtml(command)} /></code> : <span class="label">{label}</span>}</div>
-  <pre data-name={command !== null ? `Output of ${command}` : label}><code>{text}</code></pre>
+  <div class="block-head"><code class="block-cmd code-breaks"><span class="ps" aria-hidden="true">$ </span><Fragment set:html={codeBreaksHtml(run.command)} /></code></div>
+  <pre data-name={name} tabindex="0" role="region" aria-label={name}><code>{run.output}</code></pre>
   {note !== undefined && <p class="block-note"><Md text={note} /></p>}
 </div>

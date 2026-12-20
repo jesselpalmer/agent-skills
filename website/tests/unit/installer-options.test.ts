@@ -24,6 +24,19 @@ describe("the installer's options", () => {
     expect(installerOptions(source.split('\n').slice(0, 5).join('\n') + '\n')).toEqual([{ flag: '--x', metavar: null, help: 'One two.' }]);
   });
 
+  test('take the long flag after a short one, read any parser object, and keep later arguments out of the help', () => {
+    const source = [
+      'group.add_argument("-f", "--force", action="store_true", help="Replace " "links.", metavar="NEVER")',
+      'parser.add_argument("names", nargs="*", help="Positional, so not an option.")',
+      '',
+    ].join('\n');
+    expect(installerOptions(source)).toEqual([{ flag: '--force', metavar: 'NEVER', help: 'Replace links.' }]);
+  });
+
+  test('refuse an option with no long flag, since the site shows each by its long flag', () => {
+    expect(() => installerOptions('parser.add_argument("-q", help="Quiet.")\n')).toThrow(/-q has no long flag/);
+  });
+
   test('stop the build when an option the site describes is gone', () => {
     expect(() => installerOption('--gone')).toThrow(/no --gone option/);
   });

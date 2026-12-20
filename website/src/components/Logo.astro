@@ -3,8 +3,8 @@
 import { logoSvgs } from '../lib/brand.ts';
 
 interface Props {
-  height?: number;
-  class?: string;
+  height?: number | undefined;
+  class?: string | undefined;
 }
 
 const { height = 32, class: className = 'logo' } = Astro.props;

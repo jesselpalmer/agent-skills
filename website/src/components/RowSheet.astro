@@ -32,7 +32,7 @@ const example = tryPrompt(repo, skill);
       <div><dt>By default</dt><dd><p><Md text={skill.catalog.bare} /></p></dd></div>
       <div>
         <dt>More</dt>
-        <dd><ul class="plain links"><li><a href={`/skills/${skill.name}`}>Full page for <code>{skill.name}</code>: rules, phrases, files and source</a></li>{run !== undefined && <li><a href={`/runs/${run.id}`}>Recorded run of <code>{skill.name}</code>: {run.title}</a></li>}</ul></dd>
+        <dd><ul class="plain links"><li><a href={`/skills/${skill.name}`}>Full page for <code>{skill.name}</code>: rules, phrases, files and source</a></li>{run !== undefined && <li><a href={`/runs/${run.id}`}>Recorded run of <code>{skill.name}</code>: {run.question}</a></li>}</ul></dd>
       </div>
     </dl>
     <dl class="sheet">

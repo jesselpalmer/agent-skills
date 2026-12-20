@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'vitest';
+import { carriesStop, stopPhrases, tryPrompt } from '../../src/lib/content.ts';
+import { commandExcerpt, CUT, HOME_COMMAND, HOME_LINES, logSpans, outputExcerpt, typedPrompt } from '../../src/lib/demos.ts';
+import { firstRef, panelFindings, coverageGaps } from '../../src/lib/findings.ts';
+import { getRepository } from '../../src/lib/repo/index.ts';
+
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
+
+describe("a step's output on the home page", () => {
+  test('is whole when it is short enough', () => {
+    expect(outputExcerpt(lines(3), undefined, 'x')).toEqual({ lines: ['line 1', 'line 2', 'line 3'], problems: [] });
+  });
+
+  test('shows the ranges it is given, with a cut mark for each gap and at the end', () => {
+    const { lines: shown, problems } = outputExcerpt(lines(30), [[1, 2], [5, 5]], 'x');
+    expect(problems).toEqual([]);
+    expect(shown).toEqual(['line 1', 'line 2', CUT, 'line 5', CUT]);
+  });
+
+  test('asks for ranges when a long output has none', () => {
+    expect(outputExcerpt(lines(HOME_LINES + 1), undefined, 'ci step 4').problems).toEqual([expect.stringMatching(/^ci step 4: the output has 13 lines, more than the 12/)]);
+  });
+
+  test('refuses ranges out of order, overlapping, past the end, or showing too many lines', () => {
+    expect(outputExcerpt(lines(30), [[5, 4]], 'x').problems).toHaveLength(1);
+    expect(outputExcerpt(lines(30), [[1, 5], [5, 6]], 'x').problems).toHaveLength(1);
+    expect(outputExcerpt(lines(30), [[29, 31]], 'x').problems).toHaveLength(1);
+    expect(outputExcerpt(lines(30), [[1, HOME_LINES + 1]], 'x').problems).toEqual([expect.stringMatching(/more than the 12/)]);
+  });
+});
+
+describe("a step's command on the home page", () => {
+  test('is whole when it is short', () => {
+    expect(commandExcerpt('git status')).toBe('git status');
+  });
+
+  test('keeps three lines and marks the rest as cut', () => {
+    expect(commandExcerpt('a\nb\nc\nd')).toBe(`a\nb\nc\n${CUT}`);
+  });
+
+  test('is cut after its last whole statement within the limit', () => {
+    const command = `cd /tmp/work && ${'x'.repeat(60)} --flag; ${'y'.repeat(HOME_COMMAND)}`;
+    const cut = commandExcerpt(command);
+    expect(cut.endsWith(` ${CUT}`)).toBe(true);
+    expect(cut).toBe(`cd /tmp/work && ${'x'.repeat(60)} --flag; ${CUT}`);
+  });
+
+  test('is cut at a word when no statement ends late enough', () => {
+    const command = `echo ${'word '.repeat(50)}`;
+    const cut = commandExcerpt(command);
+    expect(cut.length).toBeLessThanOrEqual(HOME_COMMAND + 2);
+    expect(cut).toMatch(/word …$/);
+  });
+});
+
+describe('a prompt as typed', () => {
+  test('keeps its slash or dollar sign, the skill and the rest', () => {
+    expect(typedPrompt('/ci Diagnose the failed run.')).toEqual({ prefix: '/', skill: 'ci', text: 'Diagnose the failed run.' });
+    expect(typedPrompt('$panel Review this.')).toEqual({ prefix: '$', skill: 'panel', text: 'Review this.' });
+    expect(typedPrompt('/prune')).toEqual({ prefix: '/', skill: 'prune', text: '' });
+  });
+
+  test('is refused when it does not start with a skill', () => {
+    expect(typedPrompt('Use the ci skill.')).toBeNull();
+    expect(typedPrompt('/ ci')).toBeNull();
+  });
+});
+
+describe("the labelled stretches of a run's log", () => {
+  const readme = (note: string) => `# Runs\n\n- **ci.** ${note}\n`;
+
+  test('come from the words of the recording notes', () => {
+    const { spans, problems } = logSpans(readme('Entries 3 to 5 re-check the numbers against saved files.'), 'ci', 10);
+    expect(problems).toEqual([]);
+    expect(spans).toEqual([expect.objectContaining({ from: 3, to: 5, label: 'Re-checks' })]);
+  });
+
+  test('named in other words are a problem, not silently unmarked', () => {
+    const { spans, problems } = logSpans(readme('Entries 3 to 5 were checked again by hand.'), 'ci', 10);
+    expect(spans).toEqual([]);
+    expect(problems).toEqual([expect.stringMatching(/names entries 3 to 5 in words the site does not read/)]);
+  });
+
+  test('outside the log are a problem', () => {
+    expect(logSpans(readme('Entries 8 to 12 re-check the numbers against saved files.'), 'ci', 10).problems).toEqual([expect.stringMatching(/not steps of the log, which has 10/)]);
+  });
+});
+
+describe('the stopping words in an example prompt', () => {
+  const phrases = stopPhrases(getRepository());
+
+  test('are found with a few words between them, ignoring case and hyphens', () => {
+    expect(carriesStop('Fix issue #42 and leave the PR open.', ['leave open'])).toBe(true);
+    expect(carriesStop('Fix it, LOCAL-ONLY.', ['local only'])).toBe(true);
+    expect(carriesStop('Fix issue #42.', ['leave open'])).toBe(false);
+    expect(carriesStop('Leave it all as it is, then open a PR.', ['leave open'])).toBe(false);
+  });
+
+  test('are in the prompt offered for every skill that can push and merge', () => {
+    const repo = getRepository();
+    const publishers = repo.skills.filter((skill) => skill.catalog.reach === 'publishes');
+    expect(publishers.length).toBeGreaterThan(0);
+    for (const skill of publishers) {
+      const { skill: name, text } = tryPrompt(repo, skill);
+      expect(carriesStop(`${name} ${text}`, phrases), skill.name).toBe(true);
+    }
+  });
+});
+
+describe('reading the recorded reports strictly', () => {
+  test('a code reference that ends before it starts is refused', () => {
+    expect(() => firstRef('`install.py:20-12`')).toThrow(/ends before it starts/);
+  });
+
+  test('a finding in another shape stops the build instead of going missing', () => {
+    const report = '## Findings\n\n1. **One.** See `install.py:1`.\n2. Two, not bold. See `install.py:2`.\n\nAll are low severity. Checked.\n\n## What was not verified\n\n- **Windows.** Not run.\n';
+    expect(() => panelFindings(report)).toThrow(/2 lines that look like panel findings, but only 1 in the shape/);
+  });
+
+  test('a note for a finding the report does not have stops the build', () => {
+    const report = '## Findings\n\n1. **One.** See `install.py:1`.\n\nAll are low severity. Checked.\n\n## What was not verified\n\n- **Windows.** Not run.\n';
+    expect(() => panelFindings(report, { 7: 'Seven.' })).toThrow(/panel finding 7, which the report does not have/);
+  });
+
+  test('a smaller gap whose row lost a cell stops the build', () => {
+    const answer = '## Answer\n\n1. **Gap one.**\n\nEach of the two was confirmed three ways. By hand.\n';
+    const ranked = '## Confirmed gaps, ranked\n\n### 1. Gap one\n- **Code:** `install.py:3`\n\n| # | Gap | Code |\n| --- | --- | --- |\n| 2 | Gap two. |\n';
+    const notVerified = '## Not verified\n\n- **Sampling.** Some.\n';
+    expect(() => coverageGaps(`${answer}\n${ranked}\n${notVerified}`)).toThrow(/1 line that looks like rows of smaller gaps, but only 0 in the shape/);
+  });
+});

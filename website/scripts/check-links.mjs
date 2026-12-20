@@ -17,7 +17,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GithubSlugger from 'github-slugger';
 import { fromHtml } from 'hast-util-from-html';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
+import { parse as parseYaml } from 'yaml';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -168,19 +170,26 @@ function siteCommit() {
 }
 
 let recordingCommit;
-/** The commit the recorded runs ran on (src/data/demos.yaml), which pages may link to for what the runs found. */
+/** The commit the recorded runs ran on (recording.commit in src/data/demos.yaml), which pages may link to for what the runs found. */
 function runsCommit() {
-  recordingCommit ??= /^\s*commit:\s*([0-9a-f]{40})\s*$/m.exec(readFileSync(path.join(website, 'src', 'data', 'demos.yaml'), 'utf8'))?.[1] ?? null;
+  if (recordingCommit === undefined) {
+    const commit = parseYaml(readFileSync(path.join(website, 'src', 'data', 'demos.yaml'), 'utf8'))?.recording?.commit;
+    recordingCommit = typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
+    if (recordingCommit === null) fail('src/data/demos.yaml: recording.commit should be the full hash of the commit the runs ran on');
+  }
   return recordingCommit;
 }
+
+/** What git said when a command failed, for the message. */
+const gitError = (error) => String(error?.stderr ?? '').trim().split('\n')[0] || String(error?.message ?? error);
 
 /** A link to lines of a file at the recorded runs' commit: the file must exist there and have those lines. */
 function checkRecordingLink(page, url, ref, repoPath, fragment) {
   let text;
   try {
     text = execFileSync('git', ['--no-optional-locks', '-C', repoRoot, 'show', `${ref}:${decodeURIComponent(repoPath)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch {
-    return fail(`${page}: ${url} points to ${repoPath} at ${ref.slice(0, 7)}, which the history doesn't have there (a shallow clone needs fetch-depth: 0)`);
+  } catch (error) {
+    return fail(`${page}: ${url} points to ${repoPath} at ${ref.slice(0, 7)}, which the history doesn't have there (a shallow clone needs fetch-depth: 0). git: ${gitError(error)}`);
   }
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
@@ -261,10 +270,13 @@ for (const [page, { markdown }] of pages) {
 /** The page a Markdown copy was made from, by the copy's path: /index.md is /, /skills/ci.md is /skills/ci. */
 const copies = new Map([...pages].filter(([, { markdown }]) => markdown !== null).map(([page, { markdown }]) => [markdown, page]));
 
-/** The links in Markdown text, outside code blocks and code spans. */
+/** The links in Markdown text as a CommonMark parser reads them: inline links, autolinks and link definitions, none in code. */
 function markdownLinks(text) {
-  const prose = text.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, '').replace(/(`+)[\s\S]*?\1/g, '');
-  return [...prose.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
+  const urls = [];
+  visit(fromMarkdown(text), (node) => {
+    if (node.type === 'link' || node.type === 'definition') urls.push(node.url);
+  });
+  return urls;
 }
 
 let inCopies = 0;

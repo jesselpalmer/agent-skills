@@ -9,26 +9,39 @@ export interface InstallerOption {
   readonly help: string;
 }
 
-/** Adjacent Python string literals, joined: "a " "b" is "a b". f-strings are refused, since their text isn't known here. */
-function joinedLiterals(text: string): string | null {
-  const parts = [...text.matchAll(/(f?)"((?:[^"\\]|\\.)*)"/g)];
-  if (parts.length === 0 || parts.some((p) => p[1] === 'f')) return null;
-  return parts.map((p) => (p[2] ?? '').replace(/\\(["\\])/g, '$1')).join('');
+/**
+ * The Python string literals at the start of a piece of source, joined as Python joins adjacent
+ * ones: "a " "b" is "a b". Null when it does not start with one, or when one is an f-string, whose
+ * text isn't known here. It stops at the first thing that is not a literal, such as the comma
+ * before the next argument.
+ */
+function leadingLiterals(text: string): string | null {
+  const parts: string[] = [];
+  let rest = text;
+  for (let m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest); m !== null; m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest)) {
+    if (m[1] === 'f') return null;
+    parts.push((m[2] ?? '').replace(/\\(["\\])/g, '$1'));
+    rest = rest.slice(m[0].length);
+  }
+  return parts.length === 0 ? null : parts.join('');
 }
 
 /**
- * The installer's options, read from the parser.add_argument calls in install.py, so the site
- * describes each one in the installer's own --help words. Positional arguments are left out.
+ * The installer's options, read from the add_argument calls in install.py, so the site describes
+ * each one in the installer's own --help words. Positional arguments are left out. An option is
+ * shown by its long flag, so "-f", "--force" is --force.
  */
 export function installerOptions(source = readText(getRepository().root, 'install.py')): InstallerOption[] {
   const options: InstallerOption[] = [];
-  for (const call of source.matchAll(/parser\.add_argument\(([\s\S]*?)\)\n/g)) {
+  for (const call of source.matchAll(/\b\w+\.add_argument\(([\s\S]*?)\)\n/g)) {
     const body = call[1] ?? '';
-    const flag = /^\s*"(--[a-z-]+)"/.exec(body)?.[1];
-    if (flag === undefined) continue;
+    const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(body)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');
+    if (!names[0]?.startsWith('-')) continue;
+    const flag = names.find((name) => /^--[a-z][a-z-]*$/.test(name));
+    if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
     const metavar = /\bmetavar="([^"]+)"/.exec(body)?.[1] ?? null;
     const helpAt = body.search(/\bhelp=/);
-    const help = helpAt === -1 ? null : joinedLiterals(body.slice(helpAt + 'help='.length).replace(/,\s*$/, ''));
+    const help = helpAt === -1 ? null : leadingLiterals(body.slice(helpAt + 'help='.length));
     if (help === null) throw new Error(`install.py: the website could not read the help text of ${flag}. Keep it a plain string.`);
     options.push({ flag, metavar, help });
   }

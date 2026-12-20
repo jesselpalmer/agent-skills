@@ -82,16 +82,19 @@ export function examplePrompts(skill: Skill): string[] {
 }
 
 /**
- * A phrase's source as the short tag beside it: "SKILL.md" for the skill's own file, "README",
- * a test file's path, or "described" for a kind of request with no set wording. `url` is null
- * for a described one.
+ * Where a phrase's wording comes from, as the short tag beside it: a file ("SKILL.md" for the
+ * skill's own, "README", or a test file's path) with its link, or "described" for a kind of
+ * request with no set wording, which has no file.
  */
-export function phraseSource(skill: Skill, modifier: Skill['catalog']['modifiers'][number]): { tag: string; url: string | null } {
-  if (modifier.sayIsVerbatim === false) return { tag: 'described', url: null };
+export type PhraseSource =
+  | { readonly kind: 'described'; readonly tag: 'described'; readonly url: null }
+  | { readonly kind: 'file'; readonly tag: string; readonly url: string };
+
+export function phraseSource(skill: Skill, modifier: Skill['catalog']['modifiers'][number]): PhraseSource {
+  if (modifier.sayIsVerbatim === false) return { kind: 'described', tag: 'described', url: null };
   const file = modifier.sayIn ?? modifier.evidence.source;
-  if (file === skill.path) return { tag: 'SKILL.md', url: sourceUrl(file) };
-  if (file === 'README.md') return { tag: 'README', url: sourceUrl(file) };
-  return { tag: file, url: sourceUrl(file) };
+  const tag = file === skill.path ? 'SKILL.md' : file === 'README.md' ? 'README' : file;
+  return { kind: 'file', tag, url: sourceUrl(file) };
 }
 
 /** Tests in the repository's Python suite: each `def test_` in tests/*.py, which is what unittest runs. */
@@ -135,4 +138,19 @@ export function stopPhrase(point: Repository['stoppingPoints'][number]): string 
   const phrase = (point.say.find((p) => point.example.prompt.toLowerCase().includes(p.phrase.toLowerCase())) ?? point.say[0])?.phrase;
   if (phrase === undefined) throw new Error(`skills.yaml: the stopping point ${point.id} has no words to say.`);
   return phrase;
+}
+
+/** The stopping points the site names on its own: the two ways to stop a run before it merges. */
+export type NamedStop = 'local-only' | 'leave-open';
+
+/** A stopping point the site names, from skills.yaml. Throws if skills.yaml no longer has it. */
+export function stoppingPoint(repo: Repository, id: NamedStop): Repository['stoppingPoints'][number] {
+  const point = repo.stoppingPoints.find((p) => p.id === id);
+  if (point === undefined) throw new Error(`skills.yaml has no ${id} stopping point, which the site names.`);
+  return point;
+}
+
+/** The words that stop a run at a stopping point the site names, such as "local only". */
+export function stopWords(repo: Repository, id: NamedStop): string {
+  return stopPhrase(stoppingPoint(repo, id));
 }

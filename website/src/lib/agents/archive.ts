@@ -97,10 +97,10 @@ export interface SkillArchive {
   readonly digest: string;
 }
 
-let cached: { repo: Repository; archives: SkillArchive[] } | undefined;
+let cached: { repo: Repository; archives: readonly SkillArchive[] } | undefined;
 
-/** Every skill's archive, made once per build. */
-export function skillArchives(repo: Repository): SkillArchive[] {
+/** Every skill's archive, made once per build and shared, so read-only. */
+export function skillArchives(repo: Repository): readonly SkillArchive[] {
   if (cached?.repo === repo) return cached.archives;
   const archives = repo.skills.map((skill) => {
     const bytes = gzip(tar(skillFiles(repo, skill)));

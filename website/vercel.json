@@ -44,7 +44,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-q5XT18CxFKY9PGRUBiUMIFkpNXfrImDpIf9UG8mk3DY=' https://www.statcounter.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://c.statcounter.com; font-src 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://c.statcounter.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self' 'sha256-82K/8WSUS3+FA4iUHQcSezOr1aGJsfQwjeG432Xb364=' https://www.statcounter.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https://c.statcounter.com; font-src 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://c.statcounter.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
         }
       ]
     },
