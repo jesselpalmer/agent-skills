@@ -663,6 +663,14 @@ svg {
   border-left: 1px solid var(--iron);
 }
 
+/* Without scripting the button could do nothing, so it isn't shown. With it, the button is there
+   from the first paint, so the command doesn't grow when the copy script arrives. */
+@media (scripting: none) {
+  .copy-button {
+    display: none;
+  }
+}
+
 .copy-button:hover,
 .copy-button:focus-visible {
   background: var(--oxide);
@@ -1698,8 +1706,11 @@ blockquote.warning {
   gap: 0.75rem 1.5rem;
 }
 
-.parts-bar:not(:has(> :not([hidden]))) {
-  display: none;
+/* Everything in the bar needs the script: Show all, the status line and the syntax switch. */
+@media (scripting: none) {
+  .parts-bar {
+    display: none;
+  }
 }
 
 .legend {
@@ -1731,12 +1742,18 @@ blockquote.warning {
   max-width: none;
 }
 
+/* A key takes the same box as the toggle the script makes of it, so the legend doesn't move. */
 .legend-key {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-weight: 700;
+  min-height: 44px;
+  margin: -0.4rem 0;
+  padding: 0.4rem 0.7rem 0.4rem 0.5rem;
+  border: 1px solid transparent;
+  font-weight: 600;
   font-size: var(--size-16);
+  line-height: 1.2;
 }
 
 .legend-count {

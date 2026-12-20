@@ -295,6 +295,35 @@ test('no page puts a space before punctuation, or at either end of a link', () =
   expect(problems).toEqual([]);
 });
 
+test.describe('nothing moves when the scripts arrive', () => {
+  // Script-only controls (Copy, the filters and the syntax switch) are in place from the first
+  // paint; CSS hides them when scripting is off. A control revealed by script would push the page
+  // down, and on phones a Copy button sits under its command. Holding the scripts back makes any
+  // such shift land after the first paint, where the browser counts it.
+  test.use({ viewport: { width: 390, height: 844 } });
+  for (const path of ['/', '/skills', '/skills/ci', '/start']) {
+    test(`on ${path} at 390px`, async ({ page }) => {
+      await page.route(/\.js$/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await route.continue();
+      });
+      await page.addInitScript(() => {
+        const shifts: number[] = [];
+        (window as unknown as { shifts: number[] }).shifts = shifts;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
+            if (!entry.hadRecentInput) shifts.push(entry.value);
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await page.goto(path, { waitUntil: 'networkidle' });
+      await expect(page.locator('[data-command] .copy-button[data-ready="true"]').first()).toBeAttached();
+      const total = await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts.reduce((sum, value) => sum + value, 0));
+      expect(total).toBeLessThan(0.005);
+    });
+  }
+});
+
 test.describe('small screens', () => {
   test.use({ viewport: { width: 320, height: 640 } });
 

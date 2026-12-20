@@ -10,11 +10,11 @@ const statusText = (shown: number, total: number) => (shown === total ? `Showing
 
 function enableFilter(parts: HTMLElement) {
   const keys = [...parts.querySelectorAll<HTMLElement>('[data-reach-key]')];
-  const tools = parts.querySelector<HTMLElement>('[data-parts-tools]');
+  const showAll = parts.querySelector<HTMLButtonElement>('[data-show-all]');
   const status = parts.querySelector<HTMLElement>('[data-parts-status]');
   const rows = [...parts.querySelectorAll<HTMLElement>('.part[data-reach]')];
   const groups = [...parts.querySelectorAll<HTMLElement>('.parts-group')];
-  if (keys.length === 0 || tools === null || status === null) return;
+  if (keys.length === 0 || showAll === null || status === null) return;
 
   const toggles = keys.map((key) => {
     const button = document.createElement('button');
@@ -26,13 +26,6 @@ function enableFilter(parts: HTMLElement) {
     key.replaceWith(button);
     return button;
   });
-  const showAll = document.createElement('button');
-  showAll.type = 'button';
-  showAll.className = 'toggle';
-  showAll.textContent = 'Show all';
-  tools.prepend(showAll);
-  tools.hidden = false;
-
   const apply = () => {
     const chosen = new Set(toggles.filter((t) => t.getAttribute('aria-pressed') === 'true').map((t) => t.dataset['reach']));
     let shown = 0;
@@ -80,7 +73,6 @@ function enableSyntax(parts: HTMLElement) {
     }
   };
   for (const button of buttons) button.addEventListener('click', () => choose(button.dataset['prefix'] ?? '/'));
-  switcher.hidden = false;
 }
 
 /**
