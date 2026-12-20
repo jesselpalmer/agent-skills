@@ -2,8 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseDataYaml } from './yaml-data.ts';
 import { z } from 'astro/zod';
-import { devServer, reportProblems } from './problems.ts';
+import { reportProblems } from './problems.ts';
 import { normalize } from './repo/catalog.ts';
+import { repositoryVersion } from './repo/version.ts';
+import { NUMBER_WORDS } from './text.ts';
 
 /**
  * Recorded skill runs. The files in src/data/demos/ are the recording, unchanged; demos.yaml says
@@ -147,25 +149,37 @@ export function plainText(markdown: string): string {
 }
 
 /**
- * Numbers in a line of text, such as 82, 3.9.6, 08:17 and 15,450. Digits inside a word, such as the
- * 16 in a commit hash like 16f37ab, don't count.
+ * Numbers in a line of text, such as 82, 3.9.6, 08:17, 15,450 and nine. Digits inside a word, such
+ * as the 16 in a commit hash like 16f37ab, don't count.
  */
 export function numbersIn(text: string): string[] {
-  return [...text.matchAll(/(?<![\w.,])\d+(?:[.,:]\d+)*(?![\w])/g)].map((match) => match[0]);
+  return [...text.matchAll(NUMBER)].map((match) => match[0]);
+}
+
+/**
+ * Whole numbers in digits, and the words zero to twelve that the site writes small numbers as. A
+ * word after a hyphen is the end of a larger number, such as eighty-two, and doesn't count.
+ */
+const NUMBER = new RegExp(String.raw`(?<![\w.,])\d+(?:[.,:]\d+)*(?![\w])|(?<![\w-])(?:${NUMBER_WORDS.join('|')})\b`, 'gi');
+
+/** What a number found by numbersIn stands for: digits as written, a word as its digits. */
+function valueOf(number: string): string {
+  const word = NUMBER_WORDS.indexOf(number.toLowerCase());
+  return word === -1 ? number : String(word);
 }
 
 /**
  * Problems with a line the site writes about a recording. The line passes if the source says it
- * word for word; otherwise every number in it must appear in the source, so a summary can't
- * invent or change a figure.
+ * word for word; otherwise every number in it, in digits or words, must appear in the source in
+ * either form, so a summary can't invent or change a figure.
  */
 export function checkAgainst(line: string, source: string, where: string): string[] {
   const text = plainText(source);
   if (text.includes(plainText(line))) return [];
   // Whole numbers only: 69 is not in a source that says 696.
-  const known = new Set(numbersIn(text));
+  const known = new Set(numbersIn(text).map(valueOf));
   return numbersIn(line)
-    .filter((number) => !known.has(number))
+    .filter((number) => !known.has(valueOf(number)))
     .map((number) => `${where}: "${line.slice(0, 80)}" says ${number}, which the recording doesn't.`);
 }
 
@@ -206,6 +220,10 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
       problems.push(...checkAgainst(choice.found, said, `${where} step ${choice.n}`));
       return [{ name: choice.name, found: choice.found, step: recorded }];
     });
+    // A run of a skill starts with the skill's name after the agent's prefix, such as /ci or $ci.
+    if (!new RegExp(`^[/$]${entry.skill}(?:\\s|$)`).test(entry.prompt)) {
+      problems.push(`${where}: the prompt should start with /${entry.skill} or $${entry.skill}, the skill this run is of`);
+    }
     // The whole prompt, as a code span, so a prompt cut short still fails.
     if (!readme.includes(normalize(`\`${entry.prompt}\``))) {
       problems.push(`${where}: the prompt is not in src/data/demos/README.md as written there`);
@@ -253,13 +271,17 @@ export function demoById(demos: Demos, id: string): Demo {
   return demo;
 }
 
-let cached: Demos | undefined;
+let cached: { demos: Demos; version: number } | undefined;
 
-/** The recorded runs, loaded once per build. Like the skill catalog, any problem stops the build. */
+/**
+ * The recorded runs, loaded once per build, and again in the dev server after a file the site
+ * reads changes (repo/version.ts). Like the skill catalog, any problem stops the build.
+ */
 export function getDemos(): Demos {
-  if (cached !== undefined && !devServer()) return cached;
+  const version = repositoryVersion();
+  if (cached !== undefined && cached.version === version) return cached.demos;
   const demos = loadDemos();
   reportProblems('The recorded demos disagree with demos.yaml', demos.problems);
-  cached = demos;
+  cached = { demos, version };
   return demos;
 }

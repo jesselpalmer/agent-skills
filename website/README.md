@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:4321. The dev server reloads when anything in `skills/`, `README.md`, `install.py` or `tests/` changes, and it only warns when the site and the repository disagree (see below).
+Open http://localhost:4321. The dev server reloads when anything in `skills/`, `README.md`, `install.py`, `tests/` or the site's own `src/data/` changes, and it only warns when the site and the repository disagree (see below).
 
 | Command | What it does |
 | --- | --- |
@@ -49,7 +49,7 @@ The site keeps no copy of anything the repository already says.
 | What the installer prints (Fig. 2, Get started) | `src/data/installer/`, saved by `npm run capture:installer`. The unit tests fail when `install.py` prints something else. |
 | The logo, colors, favicons and link-preview image | `brand/`: `brand/tokens.css` for the colors, `brand/logo/` and `brand/favicon/` used as they are, and copies in `public/` that the unit tests compare with `brand/`. |
 
-`src/data/skills.yaml` holds the facts the skill files don't state in one place. Every quote, example prompt, phrase to type, report section and report label in it names its source file, and each build and test run checks that the file still contains it. The reason given for each related skill is checked too, against `install.py`, the instructions or the README. The plain-language text around them (summaries, "what" and "when") is written for the site, so each entry also records, as `reviewed`, the fingerprint of the skill's folder when the entry was last checked against it. Any change to a skill, even one no quote covers, stops the build until someone rereads the entry, fixes what no longer holds, and runs `npm run review:skills -- <name>`. `src/data/demos.yaml` works the same way as the quotes: its prompts and caveats must appear in the recording's own `README.md`.
+`src/data/skills.yaml` holds the facts the skill files don't state in one place. Every quote, example prompt, phrase to type, report section and report label in it names its source file, and each build and test run checks that the file still contains it. The reason given for each related skill is checked too, against `install.py`, the instructions or the README. The plain-language text around them (summaries, "what" and "when") is written for the site, so each entry also records, as `reviewed`, the fingerprint of the skill's folder when the entry was last checked against it. Any change to a skill, even one no quote covers, stops the build until someone rereads the entry, fixes what no longer holds, and runs `npm run review:skills -- <name>`. `src/data/demos.yaml` works the same way as the quotes: its prompts and caveats must appear in the recording's own `README.md`, each prompt must start with the skill it runs, and every number in its summaries, in digits or as a word from zero to twelve, must appear in the step or report it sums up.
 
 When something no longer matches, the build stops and names the entry to update. Set `CODEPAIL_ALLOW_STALE=1` to build anyway while you fix it. That doesn't get past a YAML file that breaks its schema, or a README heading or paragraph the site quotes that is gone: those always stop the build.
 
@@ -75,5 +75,6 @@ Vercel builds the site from the `website` folder.
 - `vercel.json` sets the build, clean URLs, security headers, long caching for hashed assets, and permanent redirects from `www.codepail.dev`, `codepail.com` and `www.codepail.com` to `https://codepail.dev`. The redirects take effect only once those domains are added to the project.
 - The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which Fig. 1 and the stopping-point selector use for layout values worked out at build time.
 - `ignoreCommand` skips a deployment when nothing the site is built from has changed since the branch's last successful deployment. When it can't tell, such as on a branch's first deployment, it builds.
+- A production build (`VERCEL_ENV=production`) stops while any page still shows a placeholder only the maintainer can fill, such as the link to his personal site. Those are marked with `class="placeholder"` and stand out on previews.
 
 The site has no server code, database, analytics or cookies.

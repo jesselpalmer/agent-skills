@@ -2,9 +2,9 @@
 /**
  * Commands to copy: shell lines with a "$" prompt, or a prompt to type in an agent. The text stays
  * plain and selectable without JavaScript. The Copy button copies exactly the text shown, without
- * prompts (the "$" is drawn by CSS, so it can't be selected or copied). It is in place from the
- * first paint, so nothing moves when the copy script arrives, and CSS hides it when scripting is
- * off (global.css, "scripting: none").
+ * prompts (the "$" is drawn by CSS, so it can't be selected or copied). It keeps its place from
+ * the first paint, so nothing moves when the copy script arrives, and shows once the script has
+ * wired it up (see copy.ts).
  *
  * An agent prompt names its skill, so the parts list's syntax switch can show it as /name or $name.
  */
@@ -13,8 +13,9 @@ import { codeBreaksHtml } from '../lib/code-breaks.ts';
 
 /**
  * Long lines wrap between words, under a hanging indent, so the whole command shows on any screen:
- * a reader should see all of a command, such as one that deletes, before running it. Breaks never
- * fall inside a word or a flag (see lib/code-breaks.ts). wrap={false} scrolls long lines instead.
+ * a reader should see all of a command, such as one that deletes, before running it. A line never
+ * breaks inside a flag or an option's value; a path breaks after its slashes and a long name after
+ * an underscore or a dot (see lib/code-breaks.ts). wrap={false} scrolls long lines instead.
  */
 type Props =
   | { kind?: 'shell'; lines: readonly string[]; label: string; wrap?: boolean }
@@ -24,6 +25,9 @@ const props = Astro.props;
 const isAgent = props.kind === 'agent';
 const agentText = isAgent ? (props.args ? `${props.skill} ${props.args}` : props.skill) : '';
 const lines = isAgent ? [`/${agentText}`] : props.lines;
+if (lines.length === 0 || lines.some((line) => line.trim() === '') || (isAgent && props.skill.trim() === '')) {
+  throw new Error(`The command block for ${props.label} has an empty line or no lines, so its Copy button would copy nothing useful.`);
+}
 const copy = lines.join('\n');
 const wrap = props.wrap ?? true;
 ---

@@ -9,7 +9,7 @@ export const site = {
   name: 'Codepail',
   /** The canonical origin. Pages, the sitemap and social cards all use it. */
   url: 'https://codepail.dev',
-  /** The maintainer's line, used as the descriptor under the name. */
+  /** The maintainer's one-line description, used after the name in the home page title and the social card's alt text. */
   tagline: 'A toolbox of agent skills for software engineers.',
   description:
     'Codepail is an open-source toolbox of agent skills for software engineers. Plan work, review code, diagnose CI, find test coverage gaps and ship changes with Claude Code, Codex, Gemini CLI and other coding agents.',

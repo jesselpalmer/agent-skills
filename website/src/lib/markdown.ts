@@ -9,8 +9,8 @@ import { codeWords, needsBreaks, pieceClass } from './code-breaks.ts';
 
 /**
  * Renders Markdown from the repository (skill instructions, README cells, test scenarios) the way
- * the rest of the site shows code: plain, with long inline code breaking only between words and
- * after slashes. Links between skills point at the skill pages on this site, and links to other
+ * the rest of the site shows code: plain, with long inline code breaking only where
+ * lib/code-breaks.ts allows, never inside a flag. Links between skills point at the skill pages on this site, and links to other
  * repository files point at GitHub, so nothing breaks when a file is shown outside the repository.
  */
 export interface RenderedMarkdown {
@@ -23,7 +23,7 @@ export interface RenderOptions {
   headingOffset?: number;
   /**
    * In-page links of the rendered file that have a home on this site, by fragment. A README
-   * section shown on /install links to #compatibility, which the site maps to /install#compatibility.
+   * section shown on /start links to #compatibility, which the site maps to /start#compatibility.
    */
   anchors?: Readonly<Record<string, string>>;
   /** Give shell code blocks a copy button. For README steps, not for a skill's instructions. */
@@ -119,8 +119,9 @@ function languageOf(pre: Element): string | undefined {
 
 /**
  * Wrap a shell block the way the Command component does: one span per line, so CSS can draw the
- * "$" prompt that copying and selecting leave out, and a button the copy script shows. The block's
- * code element is what the script selects when the clipboard is unavailable.
+ * "$" prompt that copying and selecting leave out, and a Copy button that CopyScript.astro wires up
+ * (a page that shows such blocks must include it). The block's code element is what the script
+ * selects when the clipboard is unavailable.
  */
 function copyable(pre: Element): Element {
   const command = textOf(pre).replace(/\n+$/, '');
@@ -317,6 +318,21 @@ export async function renderMarkdown(
 }
 
 /** Render one table cell or other short fragment, without the wrapping paragraph. */
+/** Where the recorded runs live. Their text is shown as written, never as HTML. */
+export const RECORDING_FOLDER = 'website/src/data/demos/';
+
+/**
+ * A recorded step's summary as Markdown to render. The recording flattens a command between
+ * ~~~~sh fences onto the summary's one line; each becomes a code span, fenced with more backticks
+ * than the command holds, so underscores and asterisks in it stay as typed.
+ */
+export function recordedSummary(text: string): string {
+  return text.replace(/~~~~sh (.+?) ~~~~/g, (_, command: string) => {
+    const fence = '`'.repeat(Math.max(0, ...[...command.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
+    return `${fence} ${command} ${fence}`;
+  });
+}
+
 export async function renderInline(
   markdown: string,
   file: string,

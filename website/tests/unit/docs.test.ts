@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
-import { installCommandFor, readmeCommand } from '../../src/lib/readme-content.ts';
+import { installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
 import { invocationsFor } from '../../src/lib/invocation.ts';
 import { cloneUrl, site } from '../../src/site.ts';
 
@@ -10,13 +11,23 @@ const repo = getRepository();
 const readme = readText(repo.root, 'README.md');
 
 describe('commands the site offers match the README', () => {
-  test('the one-line install on the home page is the README install block', () => {
-    expect(readmeCommand('Install')).toBe(`git clone ${cloneUrl} && cd ${site.repo.name} && python3 install.py`);
+  test('the install commands on the home page are the README install block', () => {
+    expect(readmeCommandLines('Install')).toEqual([`git clone ${cloneUrl}`, `cd ${site.repo.name}`, 'python3 install.py']);
   });
 
-  test('skill pages install one skill the way the README documents', () => {
+  test('pages add skill names and options to the installer the way the README documents', () => {
     expect(readme).toContain('To select a subset, add skill names to the command.');
-    expect(installCommandFor('ci')).toBe(`git clone ${cloneUrl} && cd ${site.repo.name} && python3 install.py ci`);
+    expect(readme).toContain('preview with `python3 install.py --dry-run coordinate`');
+    expect(installerCommand('ci')).toBe('python3 install.py ci');
+    expect(installerCommand('--dry-run')).toBe('python3 install.py --dry-run');
+  });
+
+  test('no page or component writes the installer command by hand', () => {
+    // They get it from installerCommand, so a change to the README's install block reaches every page.
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((file) => /\.(?:astro|ts)$/.test(file));
+    const code = (file: string) => readFileSync(path.join('src', file), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|\/\/[^\n]*/g, '');
+    const byHand = files.filter((file) => file !== path.join('lib', 'readme-content.ts') && /python3? install\.py/.test(code(file)));
+    expect(byHand).toEqual([]);
   });
 
   test("each skill's run command follows the README's table for that agent", () => {

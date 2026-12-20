@@ -5,13 +5,12 @@
  * "supported" without the check behind it.
  */
 import { getRepository } from '../lib/repo/index.ts';
+import type { CheckStatus } from '../lib/repo/readme.ts';
 
 const rows = getRepository().readme.compatibility;
-const groups = [
-  { status: 'verified', label: 'Verified' },
-  { status: 'partial', label: 'Partly checked' },
-  { status: 'unchecked', label: 'Not yet checked' },
-] as const;
+// One heading per status, in this order; a new status has to be given one here.
+const labels = { verified: 'Verified', partial: 'Partly checked', unchecked: 'Not yet checked' } as const satisfies Record<CheckStatus, string>;
+const groups = (Object.keys(labels) as CheckStatus[]).map((status) => ({ status, label: labels[status] }));
 const dates = [...new Set(rows.flatMap((row) => (row.checked ? [row.checked] : [])))];
 ---
 

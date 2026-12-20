@@ -34,16 +34,31 @@ export function listFolders(root: string, relative: string): string[] {
     .sort();
 }
 
-/** Every file below a folder, as paths relative to that folder, sorted. */
+/**
+ * Names a checkout, an editor or a run can leave in a folder without changing what it holds:
+ * dotfiles such as .DS_Store and swap files, Python's bytecode caches, editor backups, merge
+ * leftovers and Windows thumbnails. Skill pages and skill fingerprints both leave them out.
+ */
+export function isLeftover(name: string): boolean {
+  return name.startsWith('.') || name === '__pycache__' || name === 'Thumbs.db' || /(?:\.pyc|\.orig|\.rej|~)$/.test(name);
+}
+
+/**
+ * Every file below a folder, as forward-slash paths relative to it, sorted, leftovers aside. A
+ * link to a file counts as that file. A link to a folder stops with an error: the installer links
+ * the whole skill folder, so what such a link holds depends on the machine.
+ */
 export function listFiles(root: string, relative: string): string[] {
   const base = path.join(root, relative);
   const found: string[] = [];
   const walk = (folder: string) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      if (entry.name === '__pycache__' || entry.name === '.DS_Store') continue;
+      if (isLeftover(entry.name)) continue;
       const full = path.join(folder, entry.name);
+      const where = path.relative(base, full).split(path.sep).join('/');
       if (entry.isDirectory()) walk(full);
-      else if (statSync(full).isFile()) found.push(path.relative(base, full).split(path.sep).join('/'));
+      else if (statSync(full).isFile()) found.push(where);
+      else if (statSync(full).isDirectory()) throw new Error(`${relative}/${where} links to a folder. Copy its files in instead.`);
     }
   };
   walk(base);

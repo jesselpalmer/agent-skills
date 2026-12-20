@@ -12,7 +12,7 @@ import Base from '../../layouts/Base.astro';
 import { getDemos } from '../../lib/demos.ts';
 import { invocationsFor } from '../../lib/invocation.ts';
 import { renderInline, renderMarkdown, SKILL_HEADING_PREFIX } from '../../lib/markdown.ts';
-import { deliveryWarningHtml, readmeCommandLines } from '../../lib/readme-content.ts';
+import { deliveryWarningHtml, installerCommand, readmeCommandLines } from '../../lib/readme-content.ts';
 import { getRepository, skillByName, type RelationKind } from '../../lib/repo/index.ts';
 import { listJoin, plural } from '../../lib/text.ts';
 import { linesUrl, site, sourceUrl } from '../../site.ts';
@@ -357,7 +357,7 @@ const sections = [
         <section aria-labelledby="install">
           <h2 id="install">Install just this one</h2>
           <p>In a {site.name} checkout:</p>
-          <Command lines={[`python3 install.py ${skill.name}`]} label={`the command that installs ${skill.name}`} />
+          <Command lines={[installerCommand(skill.name)]} label={`the command that installs ${skill.name}`} />
           <p>
             {
               skill.installs.length > 0 ? (
@@ -370,7 +370,7 @@ const sections = [
             }{' '}
             Add <code>--dry-run</code> to see every link first. Without a checkout yet:
           </p>
-          <Command lines={[...cloneLines.slice(0, -1), `${cloneLines.at(-1)} ${skill.name}`]} label={`the commands that clone ${site.name} and install ${skill.name}`} />
+          <Command lines={[...cloneLines.slice(0, -1), installerCommand(skill.name)]} label={`the commands that clone ${site.name} and install ${skill.name}`} />
           <p><a href="/start">Other ways to install, and how to update and remove</a></p>
         </section>
 
@@ -429,7 +429,7 @@ const sections = [
                 <li>
                   <a href={sourceUrl(file.path)}><Code text={file.name} /></a>{' '}
                   <span class="muted">
-                    {file.name === 'SKILL.md' ? `${plural(skill.words, 'word')}, ${plural(file.lines, 'line')}` : plural(file.lines, 'line')}
+                    {file.words === null ? plural(file.lines, 'line') : `${plural(file.words, 'word')}, ${plural(file.lines, 'line')}`}
                   </span>
                 </li>
               ))

@@ -1,8 +1,9 @@
 ---
 /**
  * Inline code that may be too long for one line, such as a prompt, a path or a command with
- * flags. It breaks only between words and after slashes (see lib/code-breaks.ts); other inline
- * code on the site never breaks.
+ * flags. It breaks between words, after a path's slashes, and after an underscore or a dot inside
+ * a long name; a piece longer than any line, such as a commit hash, may break anywhere (see
+ * lib/code-breaks.ts). Short inline code never breaks.
  */
 import { codeBreaksHtml, needsBreaks } from '../lib/code-breaks.ts';
 

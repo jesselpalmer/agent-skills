@@ -1,10 +1,11 @@
 /** Small helpers for writing numbers and lists in running text. */
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** The numbers written as words in prose, zero to twelve, each at its own index. */
+export const NUMBER_WORDS: readonly string[] = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
 /** "five" for 5, as a style guide would write small numbers in prose; digits from 13 up. */
 export function numberWord(n: number): string {
-  return WORDS[n] ?? String(n);
+  return NUMBER_WORDS[n] ?? String(n);
 }
 
 export function capitalize(text: string): string {
