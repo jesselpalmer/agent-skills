@@ -1,6 +1,8 @@
-# Agent skills for coding agents
+# Codepail
 
-Skills for planning, delivering, reviewing, and cleaning up software work. They use the open [Agent Skills](https://agentskills.io/specification) format, so any coding agent that reads `SKILL.md` skills can use them, including Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot, and Grok Build (formerly Cursor). See [Compatibility](#compatibility) for which agents have been checked.
+A toolbox of agent skills for software engineers. Codepail's skills help you plan, deliver, review, test, and clean up software work. Use one skill on its own or combine several into a full development workflow. Codepail is created and maintained by [Jesse Palmer](https://github.com/jesselpalmer).
+
+The skills use the open [Agent Skills](https://agentskills.io/specification) format, so any coding agent that reads `SKILL.md` skills can use them, including Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot, and Grok Build (formerly Cursor). See [Compatibility](#compatibility) for which agents have been checked.
 
 Choose the skill that matches your goal. Each one works directly in a chat with your agent. The installer includes the other skills it needs.
 
@@ -41,8 +43,8 @@ Every agent can also choose a skill on its own when your request matches the ski
 On macOS or Linux, use Python 3.9 or later. The installer uses only the standard library and links each skill folder into the folders your agents read. Clone into a location you plan to keep.
 
 ```sh
-git clone https://github.com/jesselpalmer/agent-skills.git
-cd agent-skills
+git clone https://github.com/jesselpalmer/codepail.git
+cd codepail
 python3 install.py
 ```
 
@@ -67,13 +69,27 @@ Restart your agent, or reload its skills with `/skills reload` in Gemini CLI, Co
 
 Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review. Implementation needs Git worktrees, and publishing requires suitable repository access.
 
+### Install with the skills CLI
+
+If you have Node.js and use the [skills CLI](https://github.com/vercel-labs/skills), you can install without cloning:
+
+```sh
+npx skills add jesselpalmer/codepail -g --skill '*'
+```
+
+It copies each skill into `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. Leave out `-g` to install into the current project instead. Update the copies with `npx skills update -g`, because they don't change when this repository does.
+
+The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
+
+Use one install method per skills folder. The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer never replaces an entry the skills CLI made and lists each one instead. To switch from the skills CLI to the installer, remove the skills with `npx skills remove -g` first. The skills CLI sends anonymous usage data unless you set `DISABLE_TELEMETRY=1`.
+
 ### Claude apps and cloud sessions
 
 Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load the skills on your claude.ai account, not the folders on your computer. To use these skills there, upload each one with the skills it needs, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
 
-1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/agent-skills/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. Whenever `skills/` changes on `main`, a workflow rebuilds every ZIP from that one commit. The release notes name the commit.
+1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/codepail/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. Whenever `skills/` changes on `main`, a workflow rebuilds every ZIP from that one commit. The release notes name the commit.
 
-   To zip a checkout yourself instead, run the loop below from the `agent-skills` checkout, replacing `deliver panel prune` with the skills you chose. The folder name must match the skill's name. Some Linux systems need the `zip` package installed first.
+   To zip a checkout yourself instead, run the loop below from your Codepail checkout, replacing `deliver panel prune` with the skills you chose. The folder name must match the skill's name. Some Linux systems need the `zip` package installed first.
 
    ```sh
    cd skills
@@ -96,6 +112,7 @@ These skills expect a coding agent with a shell, Git and subagents, so they are 
 
 ### Updating an earlier installation
 
+- **`agent-skills` is now Codepail.** The repository moved from `jesselpalmer/agent-skills` to `jesselpalmer/codepail`, and the skill names didn't change. GitHub redirects the old address, so existing clones keep working, but you can point yours at the new one with `git remote set-url origin https://github.com/jesselpalmer/codepail.git`. You don't need to rename your checkout folder. If you rename or move it anyway, the installer's links point nowhere. Remove each one from every skills folder you installed into, for example with `rm ~/.agents/skills/deliver` without `-r` or a trailing slash, and rerun the installer from the new location.
 - **`ship` is now `deliver`.** Claude Code's built-in `/ship` command hid a skill with that name, so it was renamed. Use `/deliver`, `$deliver`, or ask for the deliver skill by name wherever you used `ship` before. Use `deliver` when you rerun the installer with skill names, because `python3 install.py ship` now stops with `Unknown skill 'ship'`. The installer does not remove the old entry. Once you pull this change, a linked `ship` entry points nowhere and is safe to remove. Remove it from each skills folder you installed into, such as `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/config/skills`, and any folder you passed with `--into`. For example, run `rm ~/.agents/skills/ship` without `-r` or a trailing slash. Skip this for a skills folder that is itself a link to this checkout's `skills` folder. For a copied install, older copies of the other skills also refer to `ship`, so replace the old `ship` folder along with every copied skill, as described under **Copied, customized, or linked elsewhere**.
 - **Linked to this checkout.** From the checkout, run `git pull --ff-only` and rerun the installer with the same skill names and any `--agent`, `--into`, or `--no-detect` options you used before. Existing links pick up edits immediately. Rerunning adds any newly required links, including in every agent folder it detects now. The first rerun after updating from an installer without agent folders may therefore add links in `~/.claude/skills` or `~/.gemini/config/skills`. A conflicting entry in any of those folders stops the whole run. Use `--no-detect` to leave detected folders alone.
 - **Copied, customized, or linked elsewhere.** Compare existing files first. Preserve customizations and move conflicting entries outside skill discovery directories before installing. If an agent's skills folder is itself a link into another clone, remove only that link, for example with `rm ~/.claude/skills`, without `-r` or a trailing slash. Then rerun the installer. Don't move entries out of the clone. For manual installation, copy the selected folders and all prerequisites from one revision into the same skills folder. Refresh them together. This set uses workflow version 3 for delivery cleanup. Replace older copies together, including Prune’s deletion helper. Check for project-local copies with the same names.
@@ -119,7 +136,7 @@ Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/
 
 Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, can stop for approval at the Git commands a skill runs, even in read-only skills like `prune`. Claude Code runs plain read-only Git commands in your working folders without asking, but asks about other forms, such as a `cd` into another folder before Git. To skip the prompts, allow each read-only form you see in that agent's permission settings, such as `git --no-optional-locks status`. Avoid a rule that allows all of `git`, which would also allow deleting branches. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
 
-To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/agent-skills/issues).
+To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/codepail/issues).
 
 ## How the skills work together
 
@@ -231,9 +248,11 @@ uv run ruff format .
 
 CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15. Commit `uv.lock` whenever you change `pyproject.toml`. To have `git blame` skip formatting-only commits, run `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
+`.claude-plugin/` holds the plugin and marketplace manifests that Claude Code and Codex read to install every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. `tests/test_plugin.py` checks the names and paths the other files rely on.
+
 Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, skills and test cases resolve. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 
-For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/agent-skills/issues).
+For a bug report, include the prompt, expected behavior, observed result, and relevant constraints. Remove credentials and private project details before [opening an issue](https://github.com/jesselpalmer/codepail/issues).
 
 ## License
 

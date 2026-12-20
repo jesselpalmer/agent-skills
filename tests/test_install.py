@@ -527,7 +527,7 @@ class InstallerTests(unittest.TestCase):
         cases = {
             "": "--into needs a folder path",
             "  ": "--into needs a folder path",
-            "~no-such-user-for-agent-skills/skills": "Cannot find the home folder named in --into",
+            "~no-such-user-for-codepail/skills": "Cannot find the home folder named in --into",
             str(self.repo / "skills/panel/extra"): "is inside this checkout's skills folder",
             str(self.repo / "skills/new"): "is inside this checkout's skills folder",
             str(self.home / "checkout link/skills/new"): "is inside this checkout's skills folder",
