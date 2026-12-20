@@ -1,11 +1,18 @@
-# Codepail
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-stacked-dark.svg"><img src="brand/logo/codepail-logo-stacked.svg" alt="Codepail" width="191"></picture></h1>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-dark.svg">
-  <img src="brand/logo/codepail-logo.svg" alt="Codepail" height="64">
-</picture>
+<p align="center">
+  <em>A toolbox of agent skills for software engineers.</em>
+</p>
 
-A toolbox of agent skills for software engineers. Codepail's skills help you plan, deliver, review, test, and clean up software work. Use one skill on its own or combine several into a full development workflow. Codepail is created and maintained by [Jesse Palmer](https://github.com/jesselpalmer).
+<p align="center">
+  <a href="#install">Install</a>
+  ·
+  <a href="#compatibility">Compatibility</a>
+  ·
+  <a href="https://github.com/jesselpalmer/codepail/issues">Report an issue</a>
+</p>
+
+Codepail's skills help you plan, deliver, review, test, and clean up software work. Use one skill on its own or combine several into a full development workflow. Codepail is created and maintained by [Jesse Palmer](https://github.com/jesselpalmer).
 
 The skills use the open [Agent Skills](https://agentskills.io/specification) format, so any coding agent that reads `SKILL.md` skills can use them, including Claude Code, Codex, Gemini CLI, Antigravity, GitHub Copilot, and Grok Build (formerly Cursor). See [Compatibility](#compatibility) for which agents have been checked.
 

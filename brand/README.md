@@ -10,9 +10,9 @@ Write the name as Codepail, one word with a capital C. The logo sets it in lower
 
 | Where | File |
 | --- | --- |
-| Light backgrounds: site header, README, docs | `logo/codepail-logo.svg` |
+| Light backgrounds: site header, docs | `logo/codepail-logo.svg` |
 | Dark backgrounds | `logo/codepail-logo-dark.svg` |
-| Square or narrow spaces | `logo/codepail-logo-stacked.svg`, `logo/codepail-logo-stacked-dark.svg` |
+| Square or narrow spaces, and the centered header of the repository README | `logo/codepail-logo-stacked.svg`, `logo/codepail-logo-stacked-dark.svg` |
 | Avatars, app icons, anywhere you don't control the background | `logo/codepail-icon.svg` (rounded), or `logo/codepail-icon-square.svg` for hosts that crop or round it themselves |
 | The pail on its own, on a light background | `logo/codepail-mark.svg` |
 | The name on its own | `logo/codepail-wordmark.svg`, `logo/codepail-wordmark-dark.svg` |
@@ -23,14 +23,13 @@ Write the name as Codepail, one word with a capital C. The logo sets it in lower
 
 The SVG files are the sources. Every shape is a plain path with an `id`, and the name is drawn as outlines, so the files open in any vector editor and need no fonts installed. The PNG files are exports of them.
 
-In a GitHub README, this shows the right logo in the light and dark themes:
+The repository README opens with the stacked logo, centered as its heading, and GitHub shows the right one in the light and dark themes. A width of 191 draws the pail at 96 px, one of the sharpest sizes:
 
 ```html
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-dark.svg">
-  <img src="brand/logo/codepail-logo.svg" alt="Codepail" height="64">
-</picture>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo/codepail-logo-stacked-dark.svg"><img src="brand/logo/codepail-logo-stacked.svg" alt="Codepail" width="191"></picture></h1>
 ```
+
+For a horizontal logo elsewhere on GitHub, use `logo/codepail-logo.svg` and `logo/codepail-logo-dark.svg` the same way, with `height="64"`.
 
 GitHub's social preview is not read from the repository. Upload `social/github-social-preview.png` in the repository's settings, under Social preview.
 
