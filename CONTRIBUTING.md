@@ -1,0 +1,110 @@
+# Contributing to Codepail
+
+Thanks for helping improve Codepail. This guide covers how to set up the repository, run the checks, and write commits and pull requests. Most changes here are written with a coding agent, so these rules apply to agents as much as to people. [AGENTS.md](AGENTS.md) points agents to this file.
+
+## Report a bug or ask for a change
+
+[Open an issue](https://github.com/jesselpalmer/codepail/issues). For a bug in a skill, include the prompt, the agent you used, the expected behavior, the observed result, and relevant constraints. Remove credentials and private project details first.
+
+## Set up
+
+You need Python 3.9 or later, available as `python3`, and git. [uv](https://docs.astral.sh/uv/) is needed only for linting, formatting and the optional PyYAML test.
+
+```sh
+git clone https://github.com/jesselpalmer/codepail.git
+cd codepail
+git config core.hooksPath .githooks              # check commit messages as you commit
+git config blame.ignoreRevsFile .git-blame-ignore-revs   # skip formatting-only commits in blame
+```
+
+## Run the checks
+
+Run the tests from the repository root. The installer needs only the standard library, and so do the tests apart from one optional check. That check compares each skill's frontmatter with PyYAML and is skipped when PyYAML is missing.
+
+```sh
+python3 -m unittest discover -s tests -v                       # without PyYAML
+uv run --group test python -m unittest discover -s tests -v    # with the PyYAML check
+```
+
+Lint and format Python files with [Ruff](https://docs.astral.sh/ruff/), managed by uv. `pyproject.toml` pins the Ruff version and holds its settings, and `uv run` installs it into a local `.venv` on first use:
+
+```sh
+uv run ruff check --fix .
+uv run ruff format .
+```
+
+CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15. The commit message check is described under [Commit messages](#commit-messages). Commit `uv.lock` whenever you change `pyproject.toml`.
+
+## Commit messages
+
+Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+type(scope): description
+
+Optional body explaining why the change was made.
+
+Optional footers, such as BREAKING CHANGE: or Refs: #42
+```
+
+- **type** is one of the types in the table below.
+- **scope** is optional. Use the skill's folder name (`deliver`, `panel`), or `installer`, `plugin`, `website` (the codepail.dev site), `brand`, `readme` or `tests`. Scopes are lowercase letters, digits and hyphens.
+- **description** says what the commit does in the imperative mood ("add", not "added" or "adds"). Start it in lowercase unless it begins with a name, and leave off the final period.
+- Keep the header line to 72 characters. Leave a blank line before the body.
+- Mark a breaking change with `!` before the colon, a `BREAKING CHANGE:` footer, or both. For skills, a change is breaking when it renames or removes a skill, changes how a skill is invoked, or changes the handoff between skills.
+
+| Type | Use it for |
+| --- | --- |
+| `feat` | A new skill, or new behavior in a skill, the installer or the plugin |
+| `fix` | A bug fix, including a skill instruction that led agents to the wrong result |
+| `docs` | The README, this guide and other documentation |
+| `style` | Formatting only, with no change in behavior |
+| `refactor` | Restructuring with no change in behavior |
+| `perf` | Faster or cheaper behavior |
+| `test` | Tests and test scenarios |
+| `build` | `pyproject.toml`, `uv.lock` and packaging |
+| `ci` | GitHub Actions workflows |
+| `chore` | Maintenance that fits nowhere else |
+| `revert` | Reverting an earlier commit. Write `revert: <header of the reverted commit>` and name its hash in the body. `git revert` writes `Revert "..."` by default, which the check rejects, so edit the message |
+
+Examples:
+
+```text
+feat(retro): ask which sessions to include
+fix(installer): keep existing links when the target matches
+docs: explain how to uninstall the plugin
+ci: check commit messages on pull requests
+feat(deliver)!: rename the ship skill to deliver
+```
+
+`scripts/check_commits.py` checks the format: the type, the scope's characters, the header length, the final period and the blank line before the body. The mood, the choice of scope and the footers are up to you and your reviewer.
+
+On every pull request, CI checks each commit on the branch except merge commits, and the pull request title. It runs again when you edit the title. The commit-msg hook in `.githooks/` runs the same check on each commit once you set `core.hooksPath` as shown above. It lets `fixup!`, `squash!` and `amend!` commits, and git's own message while a merge is in progress, through locally, but CI rejects the first three, so squash them with `git rebase --autosquash` before you merge. The hook needs `python3` on your `PATH`, which on Windows means Git Bash with Python installed. To check a branch before pushing:
+
+```sh
+python3 scripts/check_commits.py --range origin/main..HEAD
+```
+
+On 2026-12-20 the older commits on `main` were reworded to follow the convention, which changed every commit hash. If you have a clone or branch from before then, fetch and rebase onto the new `main` with `git rebase --onto origin/main 9c39b0a`, or clone again.
+
+## Pull requests
+
+- Branch from `main` and keep each pull request to one change.
+- Give the pull request a title in the same format as a commit header. CI checks it.
+- Merge pull requests with a merge commit, not a squash or rebase, so every commit on the branch lands on `main`. Make each one a clean conventional commit, and keep formatting-only commits separate so they can go in `.git-blame-ignore-revs`. GitHub writes the merge commit's message, and the check skips it.
+- Update the README and the tests when behavior changes.
+
+## Repository layout
+
+- `skills/` holds one folder per skill, each with a `SKILL.md`. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+- `install.py` is the standalone installer. It uses only the standard library.
+- `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
+- `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md).
+- `scripts/` holds repository tooling, such as the commit message check.
+- `tests/` holds the unit tests and the agent test cases.
+
+Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, this guide, `AGENTS.md`, `brand/README.md`, the skills and the test cases resolve. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. Use the [workflow scenarios](tests/workflows.md) and the individual skill cases linked there to check agent decisions.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
