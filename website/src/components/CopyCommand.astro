@@ -1,0 +1,24 @@
+---
+/**
+ * A shell command with a copy button. The command is plain text in the page, so it stays
+ * selectable and readable without JavaScript; the button appears once the script runs.
+ */
+import CopyScript from './CopyScript.astro';
+
+interface Props {
+  command: string;
+  /** What the command does, for the button's accessible name. */
+  label?: string;
+  prompt?: boolean;
+}
+const { command, label = 'command', prompt = true } = Astro.props;
+---
+
+<div class="command" data-command>
+  <pre tabindex="0"><code>{prompt && <span class="prompt" aria-hidden="true">$ </span>}{command}</code></pre>
+  <button type="button" class="copy-button" data-copy={command} aria-label={`Copy ${label}`} hidden>
+    Copy
+  </button>
+</div>
+
+<CopyScript />

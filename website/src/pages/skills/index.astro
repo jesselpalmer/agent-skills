@@ -1,0 +1,46 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getRepository } from '../../lib/repo/index.ts';
+
+const repo = getRepository();
+const reachLabel = new Map(repo.reach.map((level) => [level.id, level.label]));
+---
+
+<Base
+  title="Skills"
+  description={`All ${repo.skills.length} Codepail skills, grouped by the job they do: decide what's next, build the change, check the work, keep it shippable, and clean up.`}
+>
+  <header class="page-header">
+    <h1>Skills</h1>
+    <p class="lead">
+      {repo.skills.length} skills, grouped by the job they do. Each one works on its own, and the installer adds any other
+      skills it needs.
+    </p>
+  </header>
+
+  <nav aria-label="Jobs" class="job-nav">
+    <ul>{repo.jobs.map((job) => <li><a href={`#${job.id}`}>{job.label}</a></li>)}</ul>
+  </nav>
+
+  {
+    repo.jobs.map((job) => (
+      <section aria-labelledby={job.id} class="job">
+        <h2 id={job.id}>{job.label}</h2>
+        <p class="job-question">{job.question}</p>
+        <ul class="skill-list">
+          {job.skills.map((skill) => (
+            <li data-skill={skill.name} data-reach={skill.catalog.reach}>
+              <h3>
+                <a href={`/skills/${skill.name}`}>
+                  <code>{skill.name}</code>
+                </a>
+              </h3>
+              <p>{skill.tagline}.</p>
+              <p class="reach-badge">{reachLabel.get(skill.catalog.reach)}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</Base>

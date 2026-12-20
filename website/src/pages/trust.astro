@@ -1,0 +1,211 @@
+---
+import TableScroll from '../components/TableScroll.astro';
+import Base from '../layouts/Base.astro';
+import Md from '../components/Md.astro';
+import Quote from '../components/Quote.astro';
+import SkillLinks from '../components/SkillLinks.astro';
+import { getRepository } from '../lib/repo/index.ts';
+import { readText } from '../lib/repo/files.ts';
+import {
+  deliveryWarningHtml,
+  readmeHtml,
+  readmeParagraphHtml,
+} from '../lib/readme-content.ts';
+import { issuesUrl, repoUrl, sourceUrl } from '../site.ts';
+
+const repo = getRepository();
+const byReach = repo.reach.map((level) => ({
+  ...level,
+  skills: repo.skills.filter((skill) => skill.catalog.reach === level.id),
+}));
+const readOnly = repo.skills.filter((skill) => skill.catalog.canModify.length === 0);
+const changing = repo.skills.filter((skill) => skill.catalog.canModify.length > 0);
+const howTheyWork = await readmeHtml('How the skills work together', { subsections: false });
+const permissionPrompts = await readmeParagraphHtml('Agents that ask before running commands');
+const warning = await deliveryWarningHtml();
+const evidenceRule = await readmeParagraphHtml('Implementation runs require');
+const sameChecks = await readmeParagraphHtml('Both use the same per-item checks.');
+const reviews = await readmeHtml('Independent reviews');
+const bugReports = await readmeParagraphHtml('For a bug report');
+
+// Files other than the instructions and Codex's picker entry, with the first line of a script's
+// docstring when it has one.
+const extraFiles = repo.skills.flatMap((skill) =>
+  skill.files
+    .filter((file) => file !== 'SKILL.md' && file !== 'agents/openai.yaml')
+    .map((file) => {
+      const path = `skills/${skill.name}/${file}`;
+      const docstring = /^"""(.+?)(?:"""|\n)/.exec(readText(repo.root, path))?.[1]?.trim() ?? null;
+      return { skill: skill.name, path, docstring };
+    }),
+);
+const skillLink = (name: string, section = '') => `/skills/${name}${section}`;
+---
+
+<Base
+  title="Trust"
+  description="What each Codepail skill can change, how you choose where a run stops, how reviews work, and how to read the source or remove the skills."
+>
+  <header class="page-header">
+    <h1>Trust</h1>
+    <p class="lead">
+      Every Codepail skill is plain text you can read before you run it. This page shows what each skill can change,
+      how you choose where a run stops, and how to remove the skills again.
+    </p>
+  </header>
+
+  <section aria-labelledby="how-a-skill-runs">
+    <h2 id="how-a-skill-runs">How a skill runs</h2>
+    <p>
+      A skill is a <code>SKILL.md</code> file of instructions, plus a short <code>agents/openai.yaml</code> that names it
+      in Codex's skill picker. Your agent reads the instructions when you run the skill, or when your request matches
+      the skill's description, and carries them out with the tools and permissions it already has. A skill adds no
+      tools, servers or background processes, so your agent's own approval prompts still apply.
+    </p>
+    <div class="markdown" set:html={permissionPrompts} />
+    <h3 id="skills-call-skills">When one skill uses another</h3>
+    <div class="markdown" set:html={howTheyWork} />
+  </section>
+
+  <section aria-labelledby="reach">
+    <h2 id="reach">What each skill can reach</h2>
+    <p>Each skill falls into one of four levels, based on what a run can do without further instructions from you.</p>
+    {
+      byReach.map((level) => (
+        <section aria-labelledby={`reach-${level.id}`} data-reach={level.id}>
+          <h3 id={`reach-${level.id}`}>{level.label}</h3>
+          <p>
+            <Md text={level.text} />
+          </p>
+          <ul class="skill-names">
+            {level.skills.map((skill) => (
+              <li>
+                <a href={skillLink(skill.name, '#skill-changes')}><code>{skill.name}</code></a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </section>
+
+  <section aria-labelledby="changes">
+    <h2 id="changes">Every change a skill can make</h2>
+    <p>
+      <SkillLinks names={readOnly.map((skill) => skill.name)} /> change nothing. They report in the chat. The other skills can make these changes, and only in these cases. Each
+      row quotes the skill's own instructions.
+    </p>
+    <TableScroll label="every change a skill can make">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Skill</th>
+            <th scope="col">Change</th>
+            <th scope="col">When</th>
+            <th scope="col">In the skill's words</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            changing.map((skill) =>
+              skill.catalog.canModify.map((change, i) => (
+                <tr>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowspan={skill.catalog.canModify.length}>
+                      <a href={skillLink(skill.name, '#skill-changes')}><code>{skill.name}</code></a>
+                    </th>
+                  )}
+                  <td>
+                    <Md text={change.what} />
+                  </td>
+                  <td>
+                    <Md text={change.when} />
+                  </td>
+                  <td>
+                    <Quote evidence={change.evidence} />
+                  </td>
+                </tr>
+              )),
+            )
+          }
+        </tbody>
+      </table>
+    </TableScroll>
+  </section>
+
+  <section aria-labelledby="stopping-points">
+    <h2 id="stopping-points">Where a run stops</h2>
+    <blockquote class="warning" set:html={warning} />
+    <p>Add one of these to a request to stop a delivery run earlier:</p>
+    <dl class="stopping-points">
+      {
+        repo.stoppingPoints.map((point) => (
+          <>
+            <dt>
+              {point.say ? <code>{point.say}</code> : 'Full delivery, the default'}
+              {point.alsoSaidAs && point.alsoSaidAs.length > 0 && (
+                <span class="also">
+                  (or {point.alsoSaidAs.map((phrase, i) => <>{i > 0 && ', '}<code>{phrase}</code></>)})
+                </span>
+              )}
+            </dt>
+            <dd>
+              <Md text={point.summary} /> <Quote evidence={point.evidence} />
+            </dd>
+          </>
+        ))
+      }
+    </dl>
+    <p>
+      Each skill page lists its own ways to narrow a run, such as
+      <a href={skillLink('deps', '#skill-limits')}><code>deps audit only</code></a>.
+    </p>
+    <div class="markdown" set:html={evidenceRule} />
+    <div class="markdown" set:html={sameChecks} />
+  </section>
+
+  <section aria-labelledby="reviews" class="markdown">
+    <h2 id="reviews">Independent reviews</h2>
+    <Fragment set:html={reviews} />
+  </section>
+
+  <section aria-labelledby="source">
+    <h2 id="source">Read the source</h2>
+    <p>
+      Each skill's page ends with the complete instructions your agent reads, linked to the file on GitHub. The whole
+      project is in one <a href={repoUrl}>public repository</a> under the MIT license.
+    </p>
+    {
+      extraFiles.length > 0 && (
+        <>
+          <p>Besides instructions, the skills include this code:</p>
+          <ul>
+            {extraFiles.map((file) => (
+              <li>
+                <a href={sourceUrl(file.path)}><code>{file.path}</code></a>{file.docstring && <>: {file.docstring}</>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )
+    }
+  </section>
+
+  <section aria-labelledby="remove">
+    <h2 id="remove">Remove the skills</h2>
+    <p>
+      The installer only adds links, so removing them uninstalls the skills. <a href="/install#uninstall">Uninstall</a>
+      shows the command, and how to remove skills installed with the skills CLI.
+    </p>
+  </section>
+
+  <section aria-labelledby="report">
+    <h2 id="report">Report a problem</h2>
+    <div class="markdown" set:html={bugReports} />
+    <p>
+      Open an issue on <a href={issuesUrl}>GitHub</a>. To work on the skills themselves, start with
+      <a href={`${sourceUrl('README.md')}#development-and-feedback`}>Development and feedback</a> in the README, which
+      covers the tests and lint checks.
+    </p>
+  </section>
+</Base>

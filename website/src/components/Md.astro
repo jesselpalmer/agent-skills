@@ -1,0 +1,28 @@
+---
+/**
+ * Short Markdown text from the repository or the catalog, such as a quote with **bold** or a
+ * `code span`, rendered inline. Plain text skips the Markdown processor.
+ */
+import { getRepository } from '../lib/repo/index.ts';
+import { renderInline } from '../lib/markdown.ts';
+import { readmeAnchors } from '../lib/readme-content.ts';
+
+interface Props {
+  text: string;
+  /** Repository path the text comes from, so relative links resolve. */
+  file?: string;
+}
+
+const { text, file = 'website/src/data/skills.yaml' } = Astro.props;
+const plain = !/[`*_[\]<>&\\]/.test(text);
+const html = plain
+  ? null
+  : await renderInline(
+      text,
+      file,
+      new Set(getRepository().skills.map((skill) => skill.name)),
+      file === 'README.md' ? { anchors: readmeAnchors } : {},
+    );
+---
+
+{html === null ? text : <Fragment set:html={html} />}

@@ -1,0 +1,52 @@
+---
+import Base from '../layouts/Base.astro';
+import { readmeParagraphHtml } from '../lib/readme-content.ts';
+import { repoUrl, site, sourceUrl } from '../site.ts';
+
+const intro = await readmeParagraphHtml('A toolbox of agent skills');
+---
+
+<Base
+  title="About"
+  description="Codepail is an independent, open-source toolbox of agent skills for software engineers, created and maintained by Jesse Palmer."
+  jsonLd={[
+    {
+      '@context': 'https://schema.org',
+      '@type': 'AboutPage',
+      name: 'About Codepail',
+      url: `${site.url}/about`,
+      mainEntity: {
+        '@type': 'Person',
+        name: site.author.name,
+        url: site.author.website,
+        sameAs: [site.author.github],
+      },
+    },
+  ]}
+>
+  <header class="page-header">
+    <h1>About</h1>
+    <div class="lead markdown" set:html={intro} />
+  </header>
+
+  <section aria-labelledby="creator" class="creator">
+    <h2 id="creator">Created by {site.author.name}</h2>
+    <p>
+      {site.author.name} created Codepail and maintains it. It is an independent, open-source project under the MIT
+      license.
+    </p>
+    <ul class="links">
+      <li><a href={site.author.github} rel="me">GitHub</a></li>
+      <li><a href={site.author.website} rel="me">Personal website</a></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="this-site">
+    <h2 id="this-site">About this site</h2>
+    <p>
+      This site is built from the <a href={repoUrl}>Codepail repository</a>. Each skill page is generated from that
+      skill's own files, and the install steps and compatibility notes come from the README, so the site and the
+      skills change together. The site's own code is in the <a href={sourceUrl('website', 'tree')}>website</a> folder.
+    </p>
+  </section>
+</Base>
