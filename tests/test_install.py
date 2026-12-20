@@ -63,11 +63,18 @@ class InstallerTests(unittest.TestCase):
         shutil.copytree(ROOT / "skills", self.repo / "skills")
         shutil.copy2(ROOT / "install.py", self.repo)
 
+    def installer_env(self, **extra):
+        """Return the environment for an installer run under the temporary home.
+
+        Apple's Python, the default python3 on macOS, caches bytecode under ~/Library/Caches,
+        so bytecode writing is turned off to keep the home's contents down to the installer's."""
+        return dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1", **extra)
+
     def cli(self, *args, ok=True, cwd=None, repo=None):
         """Run a checkout's installer under the temporary home and return its combined output."""
         result = subprocess.run(
             [sys.executable, str((repo or self.repo) / "install.py"), *args],
-            env=dict(os.environ, HOME=str(self.home)),
+            env=self.installer_env(),
             cwd=cwd or self.home,
             capture_output=True,
             text=True,
@@ -124,7 +131,7 @@ class InstallerTests(unittest.TestCase):
         """Run the copied checkout's installer under the temporary home with the given output
         streams. Its output is buffered unless unbuffered is true, whatever PYTHONUNBUFFERED is
         set to here."""
-        env = dict(os.environ, HOME=str(self.home))
+        env = self.installer_env()
         env.pop("PYTHONUNBUFFERED", None)
         if unbuffered:
             env["PYTHONUNBUFFERED"] = "1"
@@ -867,7 +874,7 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(self.repo / "install.py"), "--dry-run", "--into", into, "panel"],
             capture_output=True,
-            env=dict(os.environ, HOME=str(self.home), PYTHONIOENCODING="utf-8:strict"),
+            env=self.installer_env(PYTHONIOENCODING="utf-8:strict"),
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
