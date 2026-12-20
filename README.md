@@ -46,7 +46,9 @@ cd agent-skills
 python3 install.py
 ```
 
-The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder (as of December 2026), when it finds that agent's settings folder.
+The installer links skills into folders on the computer where you run it. Only agents running on that computer see them. Claude on claude.ai, the Claude desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web don't read these folders. See [Claude apps and cloud sessions](#claude-apps-and-cloud-sessions) to use the skills there.
+
+The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder (as of December 2026), when it finds that agent's settings folder. Claude Code is one of these: it reads only `~/.claude/skills`, not `~/.agents/skills`.
 
 | Agent | Skills folder | When the installer links there |
 | --- | --- | --- |
@@ -55,7 +57,7 @@ The installer always links into the shared `~/.agents/skills` folder. It also li
 | Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
 | Any other agent that reads none of the folders above | That agent's skills folder | With `--into <folder>` |
 
-The installer lists each folder it will use and marks the detected ones. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
+The installer lists each folder it will use and marks the detected ones. If you installed Claude Code after running the installer, or the list doesn't include `~/.claude/skills`, rerun it with `python3 install.py --agent claude`. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
 
 Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
@@ -64,6 +66,18 @@ Before adding any link, it checks that the selected skills' files are present in
 Restart your agent, or reload its skills with `/skills reload` in Gemini CLI, Copilot CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
 
 Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review. Implementation needs Git worktrees, and publishing requires suitable repository access.
+
+### Claude apps and cloud sessions
+
+The skills menu in Claude on claude.ai, the Claude desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web lists only the skills on your claude.ai account. Upload each skill you want to your account:
+
+1. Zip the skill's folder, for example `cd skills && zip -r ~/deliver.zip deliver`. The folder name must match the skill's name.
+2. On claude.ai, click **Plugins** in the sidebar, then **Add** > **Upload plugin**, and upload the ZIP. If your sidebar still shows **Customize**, go to **Customize** > **Skills**, click **+**, then **Create skill** > **Upload a skill**.
+3. Upload the skills it needs too, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
+
+Uploading needs **Code execution and file creation** turned on under **Settings** > **Capabilities**. Claude Code in your terminal also loads the skills on your account when you sign in with that account, and lists them under **claude.ai sync** in `/skills`. Uploaded copies don't update when you pull this repository, so upload them again after an update. See [Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude) and [Skills in Cowork and cloud sessions](https://code.claude.com/docs/en/skills#use-skills-in-cowork-and-cloud-sessions).
+
+These skills expect a coding agent with a shell, Git and subagents, so they are most useful in Claude Code, locally or in the cloud. A chat on claude.ai without your repository can show them but can't do most of their work.
 
 ### Updating an earlier installation
 
