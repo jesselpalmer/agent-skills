@@ -1,5 +1,5 @@
 # Formatting-only commits. GitHub skips these in blame views. Locally, run:
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 
-# Format Python files with Ruff
-71f125a19a4d00c7aa8cf9037d9bcdb26768a12a
+# style: format Python files with Ruff
+0bbec88fffe654e8350844cda7cb2da4474cc403

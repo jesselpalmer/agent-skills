@@ -1,0 +1,30 @@
+name: Commits
+
+# Checks commit messages and the pull request title against Conventional Commits.
+# A separate workflow so that editing the title re-runs only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    # Pull requests merge with a merge commit, so every commit on the branch lands on main.
+    # Check each one, and the title in case a pull request is squash merged.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check commit messages
+        run: python3 scripts/check_commits.py --range "origin/$BASE_REF..$HEAD_SHA"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Check the pull request title
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_commits.py --title "$PR_TITLE"
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
