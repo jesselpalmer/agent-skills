@@ -164,11 +164,12 @@ class TriggerQueries(unittest.TestCase):
         self.assertGreaterEqual(sum(item["skill"] is None for item in self.queries), MIN_NO_SKILL)
 
     def test_also_skills_are_left_out_of_their_sets(self):
-        query = next(item for item in self.queries if item.get("also"))
-        sets = run_triggers.per_skill_sets(self.queries)
-        for name in query["also"]:
-            self.assertNotIn(query["query"], [item["query"] for item in sets[name]])
-        self.assertIn({"query": query["query"], "should_trigger": True}, sets[query["skill"]])
+        # Built here, so the check does not depend on triggers.json using `also`.
+        queries = [{"query": "q", "skill": "deliver", "also": ["start-task"]}, {"query": "r", "skill": None}]
+        sets = run_triggers.per_skill_sets(queries)
+        self.assertEqual(sets["start-task"], [{"query": "r", "should_trigger": False}])
+        self.assertIn({"query": "q", "should_trigger": True}, sets["deliver"])
+        self.assertIn({"query": "q", "should_trigger": False}, sets["prune"])
 
     def test_summarize_scores_finished_runs(self):
         queries = [
