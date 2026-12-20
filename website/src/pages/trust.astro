@@ -21,7 +21,7 @@ import { demoById, getDemos } from '../lib/demos.ts';
 import { coverageGaps, panelFindings, refText, type CodeRef } from '../lib/findings.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { quoteLink } from '../lib/quotes.ts';
-import { deliveryWarningHtml, readmeSentences, readmeSentencesHtml } from '../lib/readme-content.ts';
+import { deliveryWarningHtml, guideCommands, guideSentences, guideSentencesHtml, readmeSentencesHtml } from '../lib/readme-content.ts';
 import { getRepository, type Skill } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
 import { about, capitalize, numberWord, plural } from '../lib/text.ts';
@@ -104,19 +104,24 @@ const fileCounts = kinds.map(([kind, name]) => ({ name, count: skillFiles.filter
 const words = repo.skills.map((skill) => skill.words);
 const tests = testCount(repo);
 const testsCommand = 'python3 -m unittest discover -s tests -v';
-readmeSentences(`Run \`${testsCommand}\` from the repository root`);
-const testsKinds = readmeSentences('Installer tests use temporary homes', 2);
-if (!testsKinds.includes('Skill tests check each `SKILL.md` against the Agent Skills specification')) {
-  throw new Error('README.md no longer says that skill tests check each SKILL.md against the Agent Skills specification.');
+guideSentences('Run the tests from the repository root.');
+if (!guideCommands('Run the checks').includes(testsCommand)) {
+  throw new Error(`CONTRIBUTING.md no longer runs the tests with "${testsCommand}" under "Run the checks", which the Trust page shows.`);
 }
-const ciSays = await readmeSentencesHtml('CI runs both Ruff commands in check mode', 2);
+const testsKinds = guideSentences('Installer tests use temporary homes', 2);
+if (!testsKinds.includes('Skill tests check each `SKILL.md` against the Agent Skills specification')) {
+  throw new Error('CONTRIBUTING.md no longer says that skill tests check each SKILL.md against the Agent Skills specification.');
+}
+const ciSays = await guideSentencesHtml('CI runs both Ruff commands in check mode', 3);
 
 // Reporting a problem.
-const bugReport = readmeSentences('For a bug report, include');
-const asks = /^For a bug report, include (.+)\.$/.exec(bugReport)?.[1]?.split(/, (?:and )?/);
-if (asks === undefined || asks.length < 2) throw new Error(`README.md: the Trust page lists what a bug report needs from "${bugReport}", and can't read it.`);
-readmeSentences('Remove credentials and private project details before');
-if (!readText(repo.root, '.github/workflows/ci.yml').includes('pull_request:')) throw new Error('The Trust page says CI runs on each pull request, and ci.yml no longer does.');
+const bugReport = guideSentences('For a bug in a skill, include');
+const asks = /^For a bug in a skill, include (.+)\.$/.exec(bugReport)?.[1]?.split(/, (?:and )?/);
+if (asks === undefined || asks.length < 2) throw new Error(`CONTRIBUTING.md: the Trust page lists what a bug report needs from "${bugReport}", and can't read it.`);
+guideSentences('Remove credentials and private project details');
+for (const workflow of ['ci.yml', 'commits.yml']) {
+  if (!readText(repo.root, `.github/workflows/${workflow}`).includes('pull_request:')) throw new Error(`The Trust page says ${workflow} runs on each pull request, and it no longer does.`);
+}
 
 // What the recorded runs found.
 const runs = getDemos();
@@ -274,7 +279,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
         <div><dt>Helper script</dt><dd><p><Ext href={sourceUrl(helper.path)}><Code text={helper.path} /></Ext>, {plural(helper.lines, 'line')}, is the only code a skill carries. Its first line: “{helper.docstring}” Every command it starts is <code>git</code>, and the deletion itself is <code>git branch -d</code>.</p></dd></div>
         <div><dt>Installer</dt><dd><p><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext>, {plural(installer.lines, 'line')}.</p></dd></div>
         <div><dt>Tests</dt><dd><p><Ext href={sourceUrl('tests', 'tree')}><code>tests/</code></Ext> holds {tests} tests. Installer tests use temporary homes, and skill tests check each <code>SKILL.md</code> against the Agent Skills specification. Run them from the repository root:</p><CommandBlock lines={testsCommand} what="the command that runs the tests" /></dd></div>
-        <div><dt>CI</dt><dd><p><Ext href={sourceUrl('.github/workflows/ci.yml')}><code>ci.yml</code></Ext>. The README: “<Fragment set:html={ciSays} />”</p></dd></div>
+        <div><dt>CI</dt><dd><p><Ext href={sourceUrl('.github/workflows/ci.yml')}><code>ci.yml</code></Ext> and <Ext href={sourceUrl('.github/workflows/commits.yml')}><code>commits.yml</code></Ext>. The contributing guide: “<Fragment set:html={ciSays} />”</p></dd></div>
       </dl>
     </div>
   </Section>
@@ -290,18 +295,18 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
 
   <Section id="report" label="Problems" heading="Reporting a problem">
     <div class="flow">
-      <p>Problems go to the repository’s <Ext href={issuesUrl}>issues</Ext>. For a bug report, the README asks for {numberWord(asks.length)} things:</p>
+      <p>Problems go to the repository’s <Ext href={issuesUrl}>issues</Ext>. For a bug in a skill, the contributing guide asks for {numberWord(asks.length)} things:</p>
       <ul class="marks">{asks.map((item) => <li>{item}</li>)}</ul>
       <p>It also helps to say:</p>
       <ul class="marks">
-        <li>your agent and its version</li>
+        <li>your agent’s version</li>
         <li>your operating system</li>
         <li>the {site.name} commit you have, which <code>git rev-parse --short HEAD</code> prints in your clone</li>
         <li>the part of the transcript where it went wrong</li>
       </ul>
       <p><b>Remove credentials and private project details</b> before <Ext href={newIssueUrl}>opening an issue</Ext>. An issue can be read by anyone who can see the repository.</p>
       <p>For a security problem that should not be public, the private channel is <span class="todo">[maintainer to confirm]</span></p>
-      <p>To propose a change, open a pull request. CI runs the lint checks and the tests on each one. <Ext href={`${sourceUrl('README.md')}#development-and-feedback`}>The commands for tests and linting, in the README</Ext></p>
+      <p>To propose a change, open a pull request. CI runs the lint checks and the tests on each one, and checks its commit messages. <Ext href={`${sourceUrl('CONTRIBUTING.md')}#run-the-checks`}>How to run the checks, in the contributing guide</Ext></p>
     </div>
   </Section>
 

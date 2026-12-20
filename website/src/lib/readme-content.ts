@@ -6,7 +6,8 @@ import { renderInline, renderMarkdown } from './markdown.ts';
 
 /**
  * README text the site shows word for word. Rendering it from the README, rather than restating
- * it, keeps install, uninstall and compatibility notes from drifting apart.
+ * it, keeps install, uninstall and compatibility notes from drifting apart. The tests, CI and bug
+ * reports are quoted the same way from CONTRIBUTING.md, where the README sends contributors.
  */
 
 /**
@@ -22,10 +23,13 @@ export const readmeAnchors: Readonly<Record<string, string>> = {
   compatibility: '/start#compatibility',
 };
 
+const GUIDE = 'CONTRIBUTING.md';
+
 function source() {
   const repo = getRepository();
   return {
     readme: readText(repo.root, 'README.md'),
+    guide: readText(repo.root, GUIDE),
     names: new Set(repo.skills.map((skill) => skill.name)),
   };
 }
@@ -120,26 +124,56 @@ export function requirementsLine(): string {
 }
 
 /**
- * Sentences of the README, word for word, from the one that starts with `start`: one by default,
- * or `count` of them. The page can quote a sentence from the middle of a paragraph and the build
- * stops if the README no longer says it.
+ * Sentences of a Markdown file, word for word, from the one that starts with `start`: one by
+ * default, or `count` of them. A page can quote a sentence from the middle of a paragraph, and the
+ * build stops if the file no longer says it.
  */
-export function readmeSentences(start: string, count = 1, readme = source().readme): string {
-  const paragraphs = readme.replace(/\r\n/g, '\n').replace(/^```[\s\S]*?^```/gm, '').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim());
+function sentences(file: string, markdown: string, start: string, count: number): string {
+  const paragraphs = markdown.replace(/\r\n/g, '\n').replace(/^```[\s\S]*?^```/gm, '').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim());
   const found = paragraphs.flatMap((p) => {
     const at = p.indexOf(start);
     return at === 0 || (at > 0 && /[.!?:]\s$/.test(p.slice(0, at))) ? [p.slice(at)] : [];
   });
   if (found.length !== 1) {
-    throw new Error(`README.md should have one sentence that starts "${start}", which the website quotes. It has ${found.length}.`);
+    throw new Error(`${file} should have one sentence that starts "${start}", which the website quotes. It has ${found.length}.`);
   }
-  const sentences = (found[0] ?? '').split(/(?<=[.!?])\s+(?=[A-Z`*[(])/);
-  if (sentences.length < count) throw new Error(`README.md: the website quotes ${count} sentences from "${start}", but the paragraph ends sooner.`);
-  return sentences.slice(0, count).join(' ');
+  const all = (found[0] ?? '').split(/(?<=[.!?])\s+(?=[A-Z`*[(])/);
+  if (all.length < count) throw new Error(`${file}: the website quotes ${count} sentences from "${start}", but the paragraph ends sooner.`);
+  return all.slice(0, count).join(' ');
+}
+
+/** Sentences of the README, word for word (see sentences). */
+export function readmeSentences(start: string, count = 1): string {
+  return sentences('README.md', source().readme, start, count);
 }
 
 /** README sentences (see readmeSentences) as inline HTML. */
 export function readmeSentencesHtml(start: string, count = 1): Promise<string> {
   const { names } = source();
   return renderInline(readmeSentences(start, count), 'README.md', names, { anchors: readmeAnchors });
+}
+
+/** Sentences of the contributing guide, word for word (see sentences). */
+export function guideSentences(start: string, count = 1): string {
+  return sentences(GUIDE, source().guide, start, count);
+}
+
+/** Contributing guide sentences as inline HTML. Its in-page links go to the guide on GitHub. */
+export function guideSentencesHtml(start: string, count = 1): Promise<string> {
+  const { names } = source();
+  return renderInline(guideSentences(start, count), GUIDE, names);
+}
+
+/**
+ * The commands in the contributing guide's first shell block under a heading, one per line,
+ * without the comments after them: `python3 -m unittest discover -s tests -v`, not
+ * `python3 -m unittest discover -s tests -v   # without PyYAML`.
+ */
+export function guideCommands(heading: string): string[] {
+  const block = codeBlocks(readmeSection(source().guide, heading, { subsections: false, file: GUIDE })).find((b) => b.lang === 'sh');
+  if (block === undefined) throw new Error(`${GUIDE} has no sh block under "${heading}" for the website to check.`);
+  return block.code
+    .split('\n')
+    .map((line) => line.replace(/\s+#.*$/, '').trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
 }
