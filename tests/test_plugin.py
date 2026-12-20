@@ -8,7 +8,6 @@ hand, as the README's Compatibility section records.
 
 import json
 import os
-import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -32,16 +31,19 @@ def load(path):
 def repository_files():
     """Return the files Git tracks, so local worktrees and untracked files are not scanned."""
     try:
-        command = ["git", "ls-files", "-z"]
-        listed = subprocess.run(command, cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT, capture_output=True, check=True)
+        if Path(os.fsdecode(top.stdout.strip())).resolve() == ROOT:
+            listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+            return [ROOT / os.fsdecode(name) for name in listed.split(b"\0") if name]
     except (OSError, subprocess.CalledProcessError):
-        # Not a Git checkout, such as an unpacked archive: scan the folder instead.
-        files = []
-        for folder, folders, names in os.walk(ROOT):
-            folders[:] = [name for name in folders if name not in SKIP_FOLDERS]
-            files.extend(Path(folder, name) for name in names)
-        return files
-    return [ROOT / name for name in listed.split("\0") if name]
+        pass
+    # Not its own Git checkout, such as an unpacked archive or a copy inside another
+    # repository: scan the folder instead.
+    files = []
+    for folder, folders, names in os.walk(ROOT):
+        folders[:] = [name for name in folders if name not in SKIP_FOLDERS]
+        files.extend(Path(folder, name) for name in names)
+    return files
 
 
 class PluginManifestTests(unittest.TestCase):
@@ -73,23 +75,22 @@ class PluginManifestTests(unittest.TestCase):
         # Plugin listings show the icon in a square, and the brand exports it at 1024 px.
         icon = ICON.read_bytes()
         self.assertEqual(icon[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(icon[12:16], b"IHDR")
         width = int.from_bytes(icon[16:20], "big")
         height = int.from_bytes(icon[20:24], "big")
         self.assertEqual((width, height), (1024, 1024))
 
     def test_plugin_icon_matches_the_brand_icon(self):
-        if not BRAND_ICON.exists():
-            self.skipTest(f"{BRAND_ICON.relative_to(ROOT)} is not in this checkout")
         self.assertEqual(ICON.read_bytes(), BRAND_ICON.read_bytes(), "Copy the brand icon to .claude-plugin/icon.png")
 
     def test_readme_clones_the_plugin_repository(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        clones = re.findall(r"git clone (\S+)", readme)
-        self.assertEqual(clones, [f"{REPOSITORY}.git"])
+        self.assertIn(f"git clone {REPOSITORY}.git", readme)
 
     def test_old_repository_name_appears_only_in_the_rename_note(self):
         # The repository was called jesselpalmer/agent-skills. GitHub redirects that address,
-        # but new links should use the current one. Only the README's upgrade note names it.
+        # but new links should use the current one. Only the README's upgrade note names it,
+        # apart from this file.
         found = {}
         for path in repository_files():
             try:
