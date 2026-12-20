@@ -17,21 +17,22 @@ Open http://localhost:4321. The dev server reloads when anything in `skills/`, `
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Builds the site into `dist/`. Fails if the site disagrees with the repository (see below). |
+| `npm run build:analytics` | Builds the site into `dist-analytics/` with made-up Statcounter and PostHog IDs, as production builds it with real ones (see [Visit counters](#visit-counters)). The browser tests and Lighthouse use it. |
 | `npm run serve` | Serves `dist/` the way Vercel will: clean URLs, redirects, headers and the production Content-Security-Policy. |
 | `npm run check` | Type-checks the site. |
 | `npm test` | Unit and consistency tests (Vitest), including a copy of the repository edited to show that each consistency check fails when its source changes, and the link checker run on a small site with one problem at a time. |
 | `npm run check:links` | Checks every internal link, fragment, repository file link, canonical URL and sitemap entry in `dist/`, offline. |
-| `npm run test:e2e` | Browser tests (Playwright) against `dist/`, served by `scripts/serve.mjs` on port 4323: axe on every page in the sitemap, console and CSP errors, headers and redirects, copy buttons, the recorded runs, keyboard use, pages without JavaScript and 320px screens. |
+| `npm run test:e2e` | Browser tests (Playwright) against `dist/`, served by `scripts/serve.mjs` on port 4323: axe on every page in the sitemap, console and CSP errors, headers and redirects, copy buttons, the recorded runs, keyboard use, pages without JavaScript and 320px screens. Then the visit counters against `dist-analytics/` on port 4324, with every request to another site answered by the test. |
 | `npm run screenshots` | Saves full-page screenshots at desktop, tablet and mobile widths to `screenshots/`. |
-| `npm run lighthouse` | Lighthouse, three runs of each main page; fails when a page's median score is below 95 in any category. Reports go to `.lighthouseci/`. |
+| `npm run lighthouse` | Lighthouse, three runs of each main page of `dist-analytics/`, with the counters' services blocked; fails when a page's median score is below 95 in any category. Reports go to `.lighthouseci/`. |
 | `npm run lighthouse:summary` | Prints the last Lighthouse scores and timings as a table. CI adds it to the job summary. |
 | `npm run check:external` | Checks links to other websites. Needs the network. |
 | `npm run review:skills -- <name>` | Records that a skill's entry in `src/data/skills.yaml` was checked against the skill as it is now (see below). `--all` records every skill. |
 | `npm run capture:installer` | Runs `install.py` in a throwaway home folder and saves what it prints to `src/data/installer/`, for Fig. 2 and Get started. Needs Python 3.9 or later. |
 | `npm run sync:brand` | Copies the favicons, app icons, web manifest and link-preview image from `brand/` into `public/`. |
-| `npm run verify` | Type check, tests, build, link check and browser tests, in that order. |
+| `npm run verify` | Type check, tests, both builds, link check and browser tests, in that order. |
 
-`test:e2e`, `screenshots`, `lighthouse`, `serve`, `check:links` and `check:external` use the built site, so run `npm run build` first (`verify` does). The first time you run the browser tests, install Playwright's Chromium with `npx playwright install chromium`. To use a Chromium you already have, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for the browser tests and `CHROME_PATH` for Lighthouse.
+`test:e2e`, `screenshots`, `lighthouse`, `serve`, `check:links` and `check:external` use the built site, so run `npm run build` first, and `npm run build:analytics` as well for `test:e2e`, `screenshots` and `lighthouse` (`verify` runs both). The first time you run the browser tests, install Playwright's Chromium with `npx playwright install chromium`. To use a Chromium you already have, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for the browser tests and `CHROME_PATH` for Lighthouse.
 
 ## Where the content comes from
 
@@ -73,8 +74,25 @@ Vercel builds the site from the `website` folder.
 
 - Create a Vercel project from this repository with **Root Directory** set to `website`, and keep **Include files outside the root directory in the Build Step** on, because the build reads `../skills`, `../README.md` and the rest of the repository.
 - `vercel.json` sets the build, clean URLs, security headers, long caching for hashed assets, and permanent redirects from `www.codepail.dev`, `codepail.com` and `www.codepail.com` to `https://codepail.dev`. The redirects take effect only once those domains are added to the project.
-- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which Fig. 1 and the stopping-point selector use for layout values worked out at build time.
+- The Content-Security-Policy applies only on `codepail.dev`, so preview deployments keep the Vercel toolbar. `npm run serve` answers as `codepail.dev`, so the browser tests and Lighthouse check the policy. It allows inline `style` attributes only, which Fig. 1 and the stopping-point selector use for layout values worked out at build time, and beyond the site itself only what the visit counters need (below).
 - `ignoreCommand` skips a deployment when nothing the site is built from has changed since the branch's last successful deployment. When it can't tell, such as on a branch's first deployment, it builds.
 - A production build (`VERCEL_ENV=production`) stops while any page still shows a placeholder only the maintainer can fill, such as the link to his personal site. Those are marked with `class="placeholder"` and stand out on previews.
 
-The site has no server code, database, analytics or cookies.
+The site has no server code, database or cookies.
+
+### Visit counters
+
+The production site counts visits with [Statcounter](https://statcounter.com) and [PostHog](https://posthog.com), both without cookies, so it needs no consent banner. Their tags are built only when their IDs are set, so set these in Vercel for the **Production** environment only. Previews and local builds then count nothing.
+
+| Variable | Value |
+| --- | --- |
+| `PUBLIC_POSTHOG_PROJECT_TOKEN` | The project token (`phc_...`) from PostHog's project settings. |
+| `PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` for PostHog's US cloud. |
+| `PUBLIC_STATCOUNTER_PROJECT` | The Statcounter project number. |
+| `PUBLIC_STATCOUNTER_SECURITY` | The project's security code, the `sc_security` value in its tracking code. |
+
+- PostHog runs in cookieless mode: it stores nothing on the visitor's device, records no sessions, and counts visitors by a hash its servers compute each day. Its code is bundled with the site, so the policy allows no PostHog host to serve scripts. **PostHog drops cookieless events until Cookieless tracking is turned on** in the project (Settings, then Web analytics). Its documentation says that setting strips the IP address and user agent from every event in the project, so other sites sharing the project may lose visitor locations.
+- Statcounter's counter loads from `www.statcounter.com` with its client storage disabled, which stops its cookies. It still keeps a few settings in the tab's session storage, and it can't tell first visits from returning ones. Turn cookies off in the Statcounter project's settings as well (Projects, the project's settings icon, then Settings), so its own server sets none.
+- Both start only after the page has loaded and the browser is idle. A build with a counter names it in the footer. With Statcounter, visitors without JavaScript are counted too, by its image.
+- A half-set pair of variables, a malformed ID, or a production Content-Security-Policy that would block a counter stops the build with a message naming the fix. A PostHog host other than the US cloud needs its hosts added to the policy in `vercel.json` first.
+- The browser tests use a stand-in for Statcounter's counter that sends its hits the ways the real one does. After the first production deployment, open codepail.dev with the browser console open and check that it shows no Content-Security-Policy errors.
