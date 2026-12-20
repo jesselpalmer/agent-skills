@@ -17,6 +17,7 @@
     "check:links": "node scripts/check-links.mjs",
     "check:external": "node scripts/check-external-links.mjs",
     "lighthouse": "lhci autorun",
+    "lighthouse:summary": "node scripts/lighthouse-summary.mjs",
     "verify": "npm run check && npm test && npm run build && npm run check:links && npm run test:e2e"
   },
   "dependencies": {

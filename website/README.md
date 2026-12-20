@@ -23,7 +23,8 @@ Open http://localhost:4321. The dev server reloads when anything in `skills/`, `
 | `npm run check:links` | Checks every internal link, fragment, repository file link, canonical URL and sitemap entry in `dist/`, offline. |
 | `npm run test:e2e` | Browser tests (Playwright) against `dist/`, served by `scripts/serve.mjs` on port 4323: axe on every page in the sitemap, console and CSP errors, headers and redirects, copy buttons, the recorded runs, keyboard use, pages without JavaScript and 320px screens. |
 | `npm run screenshots` | Saves full-page screenshots at desktop, tablet and mobile widths to `screenshots/`. |
-| `npm run lighthouse` | Lighthouse on the main pages; fails below 95 in any category. Reports go to `.lighthouseci/`. |
+| `npm run lighthouse` | Lighthouse, three runs of each main page; fails when a page's median score is below 95 in any category. Reports go to `.lighthouseci/`. |
+| `npm run lighthouse:summary` | Prints the last Lighthouse scores and timings as a table. CI adds it to the job summary. |
 | `npm run check:external` | Checks links to other websites. Needs the network. |
 | `npm run verify` | Type check, tests, build, link check and browser tests, in that order. |
 
