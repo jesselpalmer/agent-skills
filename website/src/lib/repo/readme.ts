@@ -1,4 +1,5 @@
 import { codeSpans, fenceTracker, findTable, parseTables, type Table } from './tables.ts';
+import type { Syntax } from '../head-script.ts';
 
 /** The README's own tables are the source of truth for examples, agents and compatibility. */
 export interface ReadmeSkillRow {
@@ -11,7 +12,8 @@ export interface ReadmeSkillRow {
   alsoInstalls: string[];
 }
 
-export type InvocationStyle = 'slash' | 'dollar' | 'name';
+/** How an agent calls a skill, in the README's table: the site's own example forms. */
+export type InvocationStyle = Syntax;
 
 export interface InvocationRow {
   agents: string[];

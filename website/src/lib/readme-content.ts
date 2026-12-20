@@ -29,10 +29,12 @@ function source() {
   const repo = getRepository();
   return {
     readme: readText(repo.root, 'README.md'),
-    guide: readText(repo.root, GUIDE),
     names: new Set(repo.skills.map((skill) => skill.name)),
   };
 }
+
+/** The contributing guide, read only by the functions that quote it. */
+const guide = () => readText(getRepository().root, GUIDE);
 
 async function render(markdown: string, headingOffset = 1): Promise<string> {
   const { names } = source();
@@ -124,9 +126,9 @@ export function requirementsLine(): string {
 }
 
 /**
- * Sentences of a Markdown file, word for word, from the one that starts with `start`: one by
- * default, or `count` of them. A page can quote a sentence from the middle of a paragraph, and the
- * build stops if the file no longer says it.
+ * Sentences of a Markdown file, word for word: `count` of them, from the one that starts with
+ * `start`. A page can quote a sentence from the middle of a paragraph, and the build stops if the
+ * file no longer says it.
  */
 function sentences(file: string, markdown: string, start: string, count: number): string {
   const paragraphs = markdown.replace(/\r\n/g, '\n').replace(/^```[\s\S]*?^```/gm, '').split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, ' ').trim());
@@ -142,7 +144,7 @@ function sentences(file: string, markdown: string, start: string, count: number)
   return all.slice(0, count).join(' ');
 }
 
-/** Sentences of the README, word for word (see sentences). */
+/** Sentences of the README, word for word (see sentences): one, unless `count` says more. */
 export function readmeSentences(start: string, count = 1): string {
   return sentences('README.md', source().readme, start, count);
 }
@@ -153,9 +155,9 @@ export function readmeSentencesHtml(start: string, count = 1): Promise<string> {
   return renderInline(readmeSentences(start, count), 'README.md', names, { anchors: readmeAnchors });
 }
 
-/** Sentences of the contributing guide, word for word (see sentences). */
+/** Sentences of the contributing guide, word for word (see sentences): one, unless `count` says more. */
 export function guideSentences(start: string, count = 1): string {
-  return sentences(GUIDE, source().guide, start, count);
+  return sentences(GUIDE, guide(), start, count);
 }
 
 /** Contributing guide sentences as inline HTML. Its in-page links go to the guide on GitHub. */
@@ -170,7 +172,7 @@ export function guideSentencesHtml(start: string, count = 1): Promise<string> {
  * `python3 -m unittest discover -s tests -v   # without PyYAML`.
  */
 export function guideCommands(heading: string): string[] {
-  const block = codeBlocks(readmeSection(source().guide, heading, { subsections: false, file: GUIDE })).find((b) => b.lang === 'sh');
+  const block = codeBlocks(readmeSection(guide(), heading, { subsections: false, file: GUIDE })).find((b) => b.lang === 'sh');
   if (block === undefined) throw new Error(`${GUIDE} has no sh block under "${heading}" for the website to check.`);
   return block.code
     .split('\n')

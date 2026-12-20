@@ -136,7 +136,7 @@ function commandsName(lines: readonly string[]): string {
 /**
  * Wrap a shell block the way CommandBlock.astro does: one line per command after a "$" that is
  * neither read out nor copied, each shell word unbreakable, and a Copy button that scripts/site.ts
- * wires up. A block of several commands gets a head row labelled Terminal, so its "$" is never
+ * wires up. A block of several commands gets a head row labeled Terminal, so its "$" is never
  * mistaken for Codex's $name. `names` holds the Copy buttons' names so far in this document.
  */
 function copyable(pre: Element, names: Set<string>): Element {
@@ -231,7 +231,7 @@ function namedCells(table: Element): boolean {
 }
 
 /**
- * Wrap a table so it scrolls sideways on small screens, labelled by its column headings. Labels
+ * Wrap a table so it scrolls sideways on small screens, labeled by its column headings. Labels
  * must be unique on a page, so a repeated one gets a number. The count is per rendered document:
  * a page that renders several documents relies on their tables having different headings, which
  * the axe checks in the browser tests confirm.

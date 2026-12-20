@@ -75,6 +75,18 @@ describe('the Markdown copies', () => {
     );
   });
 
+  test('llms-full.txt follows the order of llms.txt, not of the files', () => {
+    const folder = dist({ 'index.html': home, 'start.html': start, 'llms.txt': LLMS.replace(/^(- \[Home\].*)\n(- \[Get started\].*)$/m, '$2\n$1') });
+    writeMarkdownCopies(folder, origin);
+    const sources = readFileSync(path.join(folder, 'llms-full.txt'), 'utf8').split('\n').filter((line) => line.startsWith('Source: '));
+    expect(sources).toEqual(['Source: https://codepail.dev/start', 'Source: https://codepail.dev/']);
+  });
+
+  test('a # line in a code block is never taken for the title', () => {
+    const coded = page('/start', '<pre><code class="language-sh"># not a title\nls</code></pre><h1>Get started</h1>');
+    expect(() => writeMarkdownCopies(dist({ 'index.html': home, 'start.html': coded, 'llms.txt': LLMS }), origin)).toThrow(/start\.md has no # title/);
+  });
+
   test('a page without a title or a description stops the build', () => {
     expect(() => writeMarkdownCopies(dist({ 'start.html': page('/start', '<h1>Get started</h1>', { title: '' }) }), origin)).toThrow(/start\.html announces a Markdown copy but has no <title>/);
     expect(() => writeMarkdownCopies(dist({ 'start.html': page('/start', '<h1>Get started</h1>', { description: '' }) }), origin)).toThrow(/has no description/);

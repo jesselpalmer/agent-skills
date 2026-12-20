@@ -68,8 +68,9 @@ const config = z.strictObject({
       id: z.string().regex(/^[a-z-]+$/),
       folder: z.string(),
       skill: z.string(),
-      /** The reader's question the run answers: its tab, its heading and its page title lead with it. */
+      /** The reader's question the run answers. Its tab and heading show it after the skill's name; its own page leads with it. */
       question: z.string().min(1),
+      /** A short name for the run, for the list of runs in llms.txt. */
       title: z.string(),
       prompt: z.string(),
       /** What the run was pointed at. */
@@ -188,7 +189,11 @@ export function outputExcerpt(
   const lines: string[] = [];
   let last = 0;
   for (const [from, to] of ranges) {
-    if (from > to || from <= last || to > all.length) {
+    if (to > all.length) {
+      problems.push(`${where}: lines ${from} to ${to} run past the end of the output, which has ${all.length} lines.`);
+      continue;
+    }
+    if (from > to || from <= last) {
       problems.push(`${where}: lines ${from} to ${to} are not in order within the output's ${all.length} lines.`);
       continue;
     }
@@ -228,7 +233,9 @@ export function typedPrompt(prompt: string): TypedPrompt | null {
 /**
  * The stretches of a log that the recording's README describes in its note on that folder: entries
  * written from the session record afterwards, and entries that re-check numbers. Found by the
- * README's words, so a note that changes stops showing a label rather than showing a wrong one.
+ * README's words, so a changed note never shows a wrong label: a range it names in words the site
+ * does not read is a problem, and so is a caveat that names a range the log does not mark
+ * (loadDemos).
  */
 export function logSpans(readmeText: string, folder: string, steps: number): { spans: LogSpan[]; problems: string[] } {
   const note = new RegExp(String.raw`^- \*\*${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\.\*\* (.+)$`, 'm').exec(readmeText)?.[1] ?? '';
@@ -242,7 +249,7 @@ export function logSpans(readmeText: string, folder: string, steps: number): { s
     spans.push({ from: Number(rechecks[1]), to: Number(rechecks[2]), label: 'Re-checks', text: 'These entries re-check the numbers against files the run saved.' });
   }
   spans.sort((a, b) => a.from - b.from);
-  // A range the note names in other words would otherwise go unmarked without a word.
+  // A range named in a sentence the site does not read would otherwise go unmarked, with no warning.
   const named = [...note.matchAll(/\bentries (\d+) to (\d+)\b/gi)].map((m) => `${m[1]} to ${m[2]}`);
   const unread = named.filter((range) => !spans.some((span) => `${span.from} to ${span.to}` === range));
   const problems = unread.map((range) => `src/data/demos/README.md: the note on ${folder} names entries ${range} in words the site does not read, so they would not be marked.`);
@@ -482,6 +489,14 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     problems.push(...checkAgainst(entry.where, report, `${where} where`));
     const marked = logSpans(rawReadme, entry.folder, steps.length);
     problems.push(...marked.problems);
+    // A caveat that names entries is marked in the log. If none is, the note was not found.
+    for (const { quote } of entry.caveats) {
+      for (const [, from, to] of quote.matchAll(/\bentries (\d+) to (\d+)\b/gi)) {
+        if (!marked.spans.some((span) => span.from === Number(from) && span.to === Number(to))) {
+          problems.push(`${where}: a caveat names entries ${from} to ${to}, which the log does not mark. Does src/data/demos/README.md still have its note headed **${entry.folder}.**?`);
+        }
+      }
+    }
     const files = RECORD_FILES.filter((file) => existsSync(path.join(dir, file))).map(
       (file) => `website/${DEMO_FOLDER.split(path.sep).join('/')}/${entry.folder}/${file}`,
     );

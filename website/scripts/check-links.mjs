@@ -150,6 +150,10 @@ function anchorsOf(repoPath) {
   return githubAnchors.get(repoPath);
 }
 
+/** git in the repository being checked, with its messages in English so they can be read. */
+const git = (args) =>
+  execFileSync('git', ['--no-optional-locks', '-C', repoRoot, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } });
+
 let expectedCommit;
 /** The commit the build pins links to, found the same way as src/lib/repo/commit.ts finds it. */
 function siteCommit() {
@@ -157,11 +161,7 @@ function siteCommit() {
     const fromEnv = [process.env.CODEPAIL_COMMIT, process.env.VERCEL_GIT_COMMIT_SHA].map((v) => v?.trim()).find(Boolean);
     try {
       expectedCommit =
-        fromEnv ??
-        execFileSync('git', ['--no-optional-locks', '-C', repoRoot, 'rev-parse', 'HEAD'], {
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        }).trim();
+        fromEnv ?? git(['rev-parse', 'HEAD']).trim();
     } catch {
       expectedCommit = null;
     }
@@ -170,26 +170,46 @@ function siteCommit() {
 }
 
 let recordingCommit;
-/** The commit the recorded runs ran on (recording.commit in src/data/demos.yaml), which pages may link to for what the runs found. */
+/**
+ * The commit the recorded runs ran on (recording.commit in website/src/data/demos.yaml of the
+ * repository being checked), which pages may link to for what the runs found.
+ */
 function runsCommit() {
   if (recordingCommit === undefined) {
-    const commit = parseYaml(readFileSync(path.join(website, 'src', 'data', 'demos.yaml'), 'utf8'))?.recording?.commit;
+    const file = path.join(repoRoot, 'website', 'src', 'data', 'demos.yaml');
+    const commit = existsSync(file) ? parseYaml(readFileSync(file, 'utf8'))?.recording?.commit : undefined;
     recordingCommit = typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
-    if (recordingCommit === null) fail('src/data/demos.yaml: recording.commit should be the full hash of the commit the runs ran on');
+    if (recordingCommit === null) fail('website/src/data/demos.yaml: recording.commit should be the full hash of the commit the runs ran on');
   }
   return recordingCommit;
 }
 
-/** What git said when a command failed, for the message. */
-const gitError = (error) => String(error?.stderr ?? '').trim().split('\n')[0] || String(error?.message ?? error);
+/** The first line git wrote to stderr when a command failed, or '' if it wrote nothing. */
+const gitSaid = (error) => String(error?.stderr ?? '').trim().split('\n')[0] ?? '';
+
+const commits = new Map();
+/** Why the repository can't show a commit, such as a shallow clone that lacks it, or null when it has it. */
+function missingCommit(ref) {
+  if (!commits.has(ref)) {
+    try {
+      git(['cat-file', '-e', `${ref}^{commit}`]);
+      commits.set(ref, null);
+    } catch (error) {
+      commits.set(ref, gitSaid(error));
+    }
+  }
+  return commits.get(ref);
+}
 
 /** A link to lines of a file at the recorded runs' commit: the file must exist there and have those lines. */
 function checkRecordingLink(page, url, ref, repoPath, fragment) {
+  const missing = missingCommit(ref);
+  if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, which this clone doesn't have (a shallow clone needs fetch-depth: 0)${missing ? `. git: ${missing}` : ''}`);
   let text;
   try {
-    text = execFileSync('git', ['--no-optional-locks', '-C', repoRoot, 'show', `${ref}:${decodeURIComponent(repoPath)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    text = git(['show', `${ref}:${decodeURIComponent(repoPath)}`]);
   } catch (error) {
-    return fail(`${page}: ${url} points to ${repoPath} at ${ref.slice(0, 7)}, which the history doesn't have there (a shallow clone needs fetch-depth: 0). git: ${gitError(error)}`);
+    return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error) || String(error)}`);
   }
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
@@ -199,9 +219,9 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
 }
 
 function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
-  if (kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
   if (ref !== 'main') {
     const expected = siteCommit();
+    if (ref !== expected && kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
     if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown. Set CODEPAIL_COMMIT.`);
     else if (ref !== expected) fail(`${page}: ${url} is pinned to ${ref.slice(0, 7)}, not ${expected.slice(0, 7)}, the commit the site describes`);
   }
@@ -270,11 +290,11 @@ for (const [page, { markdown }] of pages) {
 /** The page a Markdown copy was made from, by the copy's path: /index.md is /, /skills/ci.md is /skills/ci. */
 const copies = new Map([...pages].filter(([, { markdown }]) => markdown !== null).map(([page, { markdown }]) => [markdown, page]));
 
-/** The links in Markdown text as a CommonMark parser reads them: inline links, autolinks and link definitions, none in code. */
+/** The links in Markdown text as a CommonMark parser reads them: links, autolinks, images and link definitions, none in code. */
 function markdownLinks(text) {
   const urls = [];
   visit(fromMarkdown(text), (node) => {
-    if (node.type === 'link' || node.type === 'definition') urls.push(node.url);
+    if (node.type === 'link' || node.type === 'image' || node.type === 'definition') urls.push(node.url);
   });
   return urls;
 }

@@ -196,6 +196,9 @@ describe('the recorded runs check catches', () => {
     ['a caveat the recording notes never made', (f) => f.edit(yaml, (t) => replaceOnce(t, 'quote: Steps that called the GitHub API have no excerpt.', 'quote: Every step has output.')), /caveat quote not found .*Every step has output/],
     ['a run of a skill that does not exist', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: cii\n')), /there is no skills\/cii\/SKILL\.md/],
     ['two runs with one id', (f) => f.edit(yaml, (t) => replaceOnce(t, '  - id: coverage\n', '  - id: ci\n')), /more than one demo has the id ci/],
+    ['a long output with no lines named', (f) => f.edit(yaml, (t) => replaceOnce(t, '        lines: [[30, 35]]\n', '')), /\(ci\) step 12: the output has \d+ lines, more than the 12/],
+    ['lines named for a step with no output', (f) => f.edit(yaml, (t) => replaceOnce(t, "only test (macos-latest, 3.9) failed.'\n", "only test (macos-latest, 3.9) failed.'\n        lines: [[1, 1]]\n")), /\(ci\) step 9: names lines, but the step has no output/],
+    ['a note on a run the site no longer finds', (f) => f.edit('website/src/data/demos/README.md', (t) => replaceOnce(t, '- **coverage-installer.** ', '- **coverage.** ')), /\(coverage\): a caveat names entries 1 to 66, which the log does not mark/],
     ['a platform the notes do not name', (f) => f.edit(yaml, (t) => replaceOnce(t, '  platform: Linux\n', '  platform: macOS\n')), /doesn't say "\*\*macOS only\.\*\*"/],
   ];
 

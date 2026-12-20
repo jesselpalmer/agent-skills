@@ -8,6 +8,7 @@
  */
 import CopyButton from './CopyButton.astro';
 import { codeBreaksHtml } from '../lib/code-breaks.ts';
+import { capitalize } from '../lib/text.ts';
 
 interface Props {
   lines: string | readonly string[];
@@ -21,9 +22,10 @@ interface Props {
 const { lines: given, label, copy = true, what, class: className } = Astro.props;
 const lines = typeof given === 'string' ? [given] : given;
 const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
-// Above 640 px a long command can scroll sideways: the block is focusable and named in the HTML,
-// and scripts/site.ts takes that off again wherever it fits.
-const name = what.charAt(0).toUpperCase() + what.slice(1);
+// From 640 px a long command in a labeled block can scroll sideways (a block without a label
+// always wraps): the block is focusable and named in the HTML, and scripts/site.ts takes that off
+// again wherever it fits.
+const name = capitalize(what);
 ---
 
 {

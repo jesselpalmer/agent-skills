@@ -5,8 +5,9 @@
    Brand colors come from brand/tokens.css, which Base.astro loads first.
    Below the token block (the first :root rule and the @supports block with
    the dark values) use only the role tokens, --bg to --focus: never a brand
-   color name, a raw color or light-dark(). A rule written with
-   var(--oxide) works in light and is 1.7:1 on the dark page.
+   color name, a raw color or light-dark(). Only forced colors (system
+   colors) and print (black and white) name colors of their own. A rule
+   written with var(--oxide) works in light and is 1.7:1 on the dark page.
    tests/unit/tokens.test.ts fails if one slips in.
 
    Layout is a 12-column grid inside a 1200 px page: columns of 78 px with
@@ -17,7 +18,9 @@
 
 :root {
   /* A browser without light-dark() gets the light theme whatever the
-     system says, so it must not draw dark scrollbars or a dark first frame. */
+     system says, so once this file loads it draws light scrollbars and
+     form controls. (Head.astro's color-scheme meta tag still lets a dark
+     system paint the first frame dark.) */
   color-scheme: light;
   /* Roles: components use these names and never a brand color directly,
      so the dark theme is one block of values. Light values first: a browser
@@ -995,7 +998,7 @@ ul.links > li + li { margin-top: 0; }
 .merge-rules > h4 { font: 600 var(--s-12)/1.35 var(--font-text); font-stretch: 122%; margin-bottom: 8px; }
 .merge-rules > p { max-width: 44em; }
 .merge-brief > p + p { margin-top: 8px; }
-.band .merge-brief .sep { color: inherit; opacity: .7; }
+.merge-brief > p + ul { margin-top: 4px; }
 .mr-cols { display: grid; gap: 16px var(--gap); margin-block: 16px; }
 .mr-head { font-weight: 700; margin-bottom: 8px; }
 .sel-notes { margin-top: 32px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--on-band) 45%, transparent); }
@@ -1085,6 +1088,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   .copy.done, .menu-btn[aria-expanded="true"] { outline: 2px solid Highlight; }
   @media (hover: hover) {
     .copy:hover, .menu-btn:hover { outline: 2px solid Highlight; }
+    .stop:hover input:not(:checked) { box-shadow: 0 0 0 3px Canvas, 0 0 0 5px CanvasText; }
   }
 }
 
@@ -1210,7 +1214,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .md code { overflow-wrap: anywhere; }
 .md-nw { white-space: nowrap; }
 /* A table with more columns than rows of named cells read well with scrolls
-   sideways inside its labelled region (lib/markdown.ts). */
+   sideways inside its labeled region (lib/markdown.ts). */
 .table-scroll { overflow-x: auto; }
 .table-scroll > table { border-collapse: collapse; font-size: var(--s-14); line-height: 1.5; }
 .table-scroll th, .table-scroll td { padding: 8px 16px 8px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
@@ -1425,9 +1429,11 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 
 .nb { white-space: nowrap; }
 
-/* A link that stands alone in its paragraph (class="solo") is a touch
-   target of its own. Its hit area grows into the space around it, so the
-   text does not move. */
+/* The one link in an element marked class="solo" is a touch target of
+   its own: its hit area grows 14 px up and down into the space around it,
+   so the text does not move. That space must hold no other link, so a row
+   of links is a list instead (ul.links, one 44 px row each).
+   tests/e2e/site.spec.ts checks that no two links' areas overlap. */
 @media (pointer: coarse), (max-width: 999px) {
   .solo > a { display: inline-block; max-width: 100%; padding-block: 14px; margin-block: -14px; }
 }

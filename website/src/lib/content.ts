@@ -81,15 +81,16 @@ export function examplePrompts(skill: Skill): string[] {
   return [...new Set([skill.readme.example, ...skill.catalog.examples.map((example) => example.prompt)])];
 }
 
-/**
- * Where a phrase's wording comes from, as the short tag beside it: a file ("SKILL.md" for the
- * skill's own, "README", or a test file's path) with its link, or "described" for a kind of
- * request with no set wording, which has no file.
- */
+/** A phrase's source: a file and its link, or a described kind of request, which has no file. */
 export type PhraseSource =
   | { readonly kind: 'described'; readonly tag: 'described'; readonly url: null }
   | { readonly kind: 'file'; readonly tag: string; readonly url: string };
 
+/**
+ * Where a phrase's wording comes from, as the short tag beside it: a file ("SKILL.md" for the
+ * skill's own, "README", or a test file's path) with its link, or "described" for a kind of
+ * request with no set wording.
+ */
 export function phraseSource(skill: Skill, modifier: Skill['catalog']['modifiers'][number]): PhraseSource {
   if (modifier.sayIsVerbatim === false) return { kind: 'described', tag: 'described', url: null };
   const file = modifier.sayIn ?? modifier.evidence.source;
@@ -140,7 +141,7 @@ export function stopPhrase(point: Repository['stoppingPoints'][number]): string 
   return phrase;
 }
 
-/** The stopping points the site names on its own: the two ways to stop a run before it merges. */
+/** The stopping points the site names in its own sentences: their words are the same for every skill, unlike review-only's. */
 export type NamedStop = 'local-only' | 'leave-open';
 
 /** A stopping point the site names, from skills.yaml. Throws if skills.yaml no longer has it. */

@@ -7,7 +7,7 @@ import { quoteLink } from '../../src/lib/quotes.ts';
 import { pagesWithPlaceholders } from '../../src/lib/release.ts';
 import { loadCatalog, normalize, quoteLines } from '../../src/lib/repo/catalog.ts';
 import { readText, repoRoot } from '../../src/lib/repo/files.ts';
-import { linesUrl, sourceUrl } from '../../src/site.ts';
+import { linesUrl, notACheckout, releaseTags, sourceUrl } from '../../src/site.ts';
 import { about, capitalize, escapeHtml, listJoin, numberWord, plural } from '../../src/lib/text.ts';
 import { parseDataYaml } from '../../src/lib/yaml-data.ts';
 
@@ -30,6 +30,18 @@ describe('text helpers', () => {
     expect(plural(1_204, 'line')).toBe('1,204 lines');
     expect(plural(2, 'Codex', 'Codexes')).toBe('2 Codexes');
     expect(capitalize('five tiers')).toBe('Five tiers');
+  });
+});
+
+describe('release tags', () => {
+  test('are v1, v1.2 or v1.2.3, never a pre-release or another tag', () => {
+    expect(releaseTags('v0.9\nv1\nv1.2\nv1.2.3\nv1.2.3-rc.1\nv2-beta\nskills-latest\n')).toEqual(['v0.9', 'v1', 'v1.2', 'v1.2.3']);
+  });
+
+  test('are none, without an error, when there is no git or no checkout to ask', () => {
+    expect(notACheckout(Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' }))).toBe(true);
+    expect(notACheckout({ stderr: 'fatal: not a git repository (or any of the parent directories): .git\n' })).toBe(true);
+    expect(notACheckout({ status: 128, stderr: 'fatal: unable to access the repository\n' })).toBe(false);
   });
 });
 
