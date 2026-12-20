@@ -1,9 +1,8 @@
 ---
 /**
- * Inline code that may be too long for one line, such as a prompt, a path or a command with
- * flags. It breaks between words, after a path's slashes, and after an underscore or a dot inside
- * a long name; a piece longer than any line, such as a commit hash, may break anywhere (see
- * lib/code-breaks.ts). Short inline code never breaks.
+ * Inline code that never splits a flag or a word. Short code stays on one line; longer code may
+ * break only between words and after a path's slashes (lib/code-breaks.ts). The text is unchanged,
+ * so copying it gives exactly what it shows.
  */
 import { codeBreaksHtml, needsBreaks } from '../lib/code-breaks.ts';
 
@@ -13,7 +12,6 @@ interface Props {
 }
 
 const { text, class: className } = Astro.props;
-const breaks = needsBreaks(text);
 ---
 
-{breaks ? <code class:list={['code-breaks', className]} set:html={codeBreaksHtml(text)} /> : <code class={className}>{text}</code>}
+{needsBreaks(text) ? <code class:list={[className, 'code-breaks']} set:html={codeBreaksHtml(text)} /> : <code class={className}>{text}</code>}

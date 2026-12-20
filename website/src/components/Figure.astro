@@ -1,0 +1,14 @@
+---
+/** A numbered figure with a visible caption, which is also its accessible name. */
+interface Props {
+  number: number;
+  id: string;
+  class?: string | undefined;
+  /** False leaves the figure out of the page's Markdown copy, for a drawing whose text repeats the page. */
+  markdown?: boolean;
+}
+
+const { number, id, class: className, markdown = true } = Astro.props;
+---
+
+<figure class:list={['fig', className]} id={id} aria-labelledby={`${id}-cap`} data-md={markdown ? undefined : 'skip'}><slot /><figcaption id={`${id}-cap`}><span class="label">Fig. {number}</span> <span><slot name="caption" /></span></figcaption></figure>

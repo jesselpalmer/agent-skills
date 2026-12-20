@@ -33,6 +33,8 @@ const skill = z.strictObject({
     .string()
     .regex(new RegExp(`^[0-9a-f]{${DIGEST_LENGTH}}$`), `should be the ${DIGEST_LENGTH}-character fingerprint that npm run review:skills records`),
   job: z.string(),
+  /** What it does, in one line, for the parts list: the site's own words, not a quote. */
+  line: z.string().min(1),
   reach: z.enum(reachIds),
   reachEvidence: evidence,
   bare: z.string().min(1),
@@ -52,7 +54,21 @@ const skill = z.strictObject({
   ).default([]),
   needs: z.array(z.string()).default([]),
   needsEvidence: z.array(evidence).default([]),
-  examples: z.array(z.strictObject({ prompt: z.string().min(1), source: z.string().min(1) })).default([]),
+  examples: z
+    .array(
+      z.strictObject({
+        prompt: z.string().min(1),
+        source: z.string().min(1),
+        /**
+         * For a prompt with none of the stopping words that still stops early, the skill's own words
+         * saying so, such as deliver's "For observation alone, such as “just watch CI and report”,
+         * do only this and return." Without it, a prompt for a skill that can merge is shown with no
+         * Copy button.
+         */
+        stopsEarly: evidence.optional(),
+      }),
+    )
+    .default([]),
   /** What a run gives back, in plain words, backed by outputEvidence. */
   output: z.string().min(1),
   /** The report's own section headings, word for word from SKILL.md. */
@@ -76,6 +92,9 @@ function unique<T>(items: readonly T[], key: (item: T) => string): boolean {
 /** Words to add to a request, checked in their source ignoring case and hyphens. */
 const phrase = z.strictObject({ phrase: z.string().min(1), source: z.string().min(1) });
 
+/** One exception to the merge rule, in plain words, backed by a quote. */
+const mergeCase = z.strictObject({ case: z.string().min(1), text: z.string().min(1), evidence });
+
 const catalog = z.strictObject({
   jobs: z
     .array(z.strictObject({ id: z.string(), short: z.string().min(1), label: z.string(), question: z.string() }))
@@ -98,7 +117,10 @@ const catalog = z.strictObject({
         say: z.array(phrase),
         /** Other wordings with the same effect. */
         alsoSaidAs: z.array(phrase).optional(),
+        /** What happens at this stopping point. */
         summary: z.string().min(1),
+        /** What else to know, such as what is kept. */
+        note: z.string().min(1).optional(),
         evidence: z.array(evidence).min(1),
         example: z.strictObject({ prompt: z.string().min(1), source: z.string().min(1) }),
       }),
@@ -106,12 +128,33 @@ const catalog = z.strictObject({
     .min(2)
     .refine((points) => unique(points, (point) => point.id), 'stopping point ids must be unique'),
   greenCi: phrase.extend({ summary: z.string().min(1), evidence: z.array(evidence).min(1) }),
+  /**
+   * When "the checks permit" a full run to merge: the rule, the exceptions that need no further
+   * consent, the ones that need yours, and the phrase that switches every exception off.
+   */
+  mergeRules: z.strictObject({
+    rule: z.string().min(1),
+    ruleEvidence: evidence,
+    noConsent: z.array(mergeCase).min(1),
+    consent: z.array(mergeCase).min(1),
+    strict: z.strictObject({ effect: z.string().min(1), evidence }),
+    /** The heading of the section that holds the rules, for a link to it. */
+    heading: z.string().min(1),
+    source: z.string().min(1),
+  }),
+  /** What starts a full run, and what a skill the agent picks on its own may do. */
+  authority: z.strictObject({ text: z.string().min(1), evidence: z.array(evidence).min(1) }),
+  /** What enforces a limit, since a skill only instructs. */
+  notASandbox: z.strictObject({ text: z.string().min(1), evidence: z.array(evidence).min(1) }),
+  /** The README's warning about the skills that can push and merge, word for word. */
+  publishWarning: evidence,
   skills: z.record(z.string(), skill),
 });
 
 export type Evidence = z.infer<typeof evidence>;
 export type Phrase = z.infer<typeof phrase>;
 export type StoppingPoint = z.infer<typeof catalog>['stoppingPoints'][number];
+export type MergeRules = z.infer<typeof catalog>['mergeRules'];
 export type ReachId = (typeof reachIds)[number];
 export type RelationKind = (typeof relationKinds)[number];
 export type CatalogSkill = z.infer<typeof skill>;
@@ -256,6 +299,18 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   }
   checkPhrase('greenCi', data.greenCi);
   data.greenCi.evidence.forEach((e, j) => check(`greenCi.evidence[${j}]`, e.quote, e.source));
+  const rules = data.mergeRules;
+  check('mergeRules.ruleEvidence', rules.ruleEvidence.quote, rules.ruleEvidence.source);
+  for (const [key, cases] of [['noConsent', rules.noConsent], ['consent', rules.consent]] as const) {
+    cases.forEach((c, j) => check(`mergeRules.${key}[${j}].evidence`, c.evidence.quote, c.evidence.source));
+  }
+  check('mergeRules.strict.evidence', rules.strict.evidence.quote, rules.strict.evidence.source);
+  if (exists(root, rules.source) && !readText(root, rules.source).split('\n').some((line) => line.replace(/^#+\s*/, '') === rules.heading && line.startsWith('#'))) {
+    problems.push(`mergeRules.heading: "${rules.heading}" is not a heading in ${rules.source}.`);
+  }
+  data.authority.evidence.forEach((e, j) => check(`authority.evidence[${j}]`, e.quote, e.source));
+  data.notASandbox.evidence.forEach((e, j) => check(`notASandbox.evidence[${j}]`, e.quote, e.source));
+  check('publishWarning', data.publishWarning.quote, data.publishWarning.source);
   for (const [name, entry] of Object.entries(data.skills)) {
     const at = `skills.${name}`;
     // Quotes catch a reworded sentence; this catches every other change to what the skill does.
@@ -277,7 +332,10 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
       if (m.sayIsVerbatim !== false) check(`${at}.modifiers[${i}].say`, m.say, m.sayIn ?? m.evidence.source, true);
     });
     entry.needsEvidence.forEach((e, i) => check(`${at}.needsEvidence[${i}]`, e.quote, e.source));
-    entry.examples.forEach((e, i) => checkPrompt(`${at}.examples[${i}]`, e.prompt, e.source, name));
+    entry.examples.forEach((e, i) => {
+      checkPrompt(`${at}.examples[${i}]`, e.prompt, e.source, name);
+      if (e.stopsEarly !== undefined) check(`${at}.examples[${i}].stopsEarly`, e.stopsEarly.quote, e.stopsEarly.source);
+    });
     entry.outputEvidence.forEach((e, i) => check(`${at}.outputEvidence[${i}]`, e.quote, e.source));
     const instructions = `skills/${name}/SKILL.md`;
     entry.outputSections?.forEach((heading, i) => check(`${at}.outputSections[${i}]`, heading, instructions));

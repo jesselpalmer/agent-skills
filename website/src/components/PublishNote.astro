@@ -1,0 +1,17 @@
+---
+/**
+ * The note on each of the skills that can push and merge: the README's warning, quoted, what it
+ * means for a run started by name, and the words that stop one earlier.
+ */
+import { getRepository } from '../lib/repo/index.ts';
+
+const repo = getRepository();
+const label = repo.reach.find((level) => level.id === 'publishes')?.label;
+const stopWords = (id: string) => repo.stoppingPoints.find((point) => point.id === id)?.say[0]?.phrase;
+const [localOnly, leaveOpen] = [stopWords('local-only'), stopWords('leave-open')];
+if (label === undefined || localOnly === undefined || leaveOpen === undefined) {
+  throw new Error('skills.yaml needs the publishes reach level and the local-only and leave-open stopping points for the publish note.');
+}
+---
+
+<div class="note"><p><b>{label}.</b> The README says: “{repo.publishWarning.quote}” That is what a run started by name does when you add no limits. Say <code>{localOnly}</code> or <code>{leaveOpen}</code> to stop earlier.</p></div>

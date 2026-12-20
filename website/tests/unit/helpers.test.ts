@@ -170,9 +170,9 @@ describe('placeholders before a release', () => {
     const dist = mkdtempSync(path.join(tmpdir(), 'codepail-dist-'));
     try {
       mkdirSync(path.join(dist, 'skills'));
-      writeFileSync(path.join(dist, 'index.html'), '<p><span class="placeholder">Personal site: link to come</span></p>');
-      writeFileSync(path.join(dist, 'skills', 'ci.html'), '<p class="lead placeholder">To come</p>');
-      writeFileSync(path.join(dist, 'about.html'), '<p>The word placeholder in prose, and class="placeholders".</p>');
+      writeFileSync(path.join(dist, 'index.html'), '<p><span class="todo">[personal site]</span></p>');
+      writeFileSync(path.join(dist, 'skills', 'ci.html'), '<p class="lead todo">To come</p>');
+      writeFileSync(path.join(dist, 'about.html'), '<p>The word todo in prose, and class="todos" or class="to-do".</p>');
       expect(pagesWithPlaceholders(dist)).toEqual(['index.html', 'skills/ci.html']);
     } finally {
       rmSync(dist, { recursive: true, force: true });

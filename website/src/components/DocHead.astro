@@ -1,0 +1,46 @@
+---
+/**
+ * The top of a document page (Get started, Trust, About): a label, the page's H1 and a lead, with
+ * the page's contents beside it when it has groups. A numbered group is a path to follow in order.
+ */
+interface Group {
+  label: string;
+  numbered?: boolean;
+  items: readonly (readonly [href: string, text: string])[];
+}
+
+interface Props {
+  label: string;
+  heading: string;
+  groups?: readonly Group[];
+}
+
+const { label, heading, groups = [] } = Astro.props;
+---
+
+<header class="doc-head">
+  <div class="wrap">
+    <div class="doc-head-grid">
+      <div class="doc-title">
+        <p class="label doc-label" data-md="skip">{label}</p>
+        <h1 id="page-h">{heading}</h1>
+        <p class="lead"><slot /></p>
+      </div>
+      {
+        groups.length > 0 && (
+          <nav class="toc" aria-label="On this page">
+            {groups.map((group) => {
+              const List = group.numbered === true ? 'ol' : 'ul';
+              return (
+                <div class="toc-group">
+                  <span class="label">{group.label}</span>
+                  <List>{group.items.map(([href, text], i) => <li><a href={href}>{group.numbered === true && <span class="toc-n" aria-hidden="true">{i + 1}</span>}<span class="toc-t">{text}</span></a></li>)}</List>
+                </div>
+              );
+            })}
+          </nav>
+        )
+      }
+    </div>
+  </div>
+</header>

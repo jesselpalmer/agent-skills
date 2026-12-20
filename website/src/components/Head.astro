@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { repoRoot } from '../lib/repo/files.ts';
-import { pagePath, repoUrl, site } from '../site.ts';
+import { markdownPath, pagePath, repoUrl, site } from '../site.ts';
 // The face the first screen's headings and text need; the others load when used.
 import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
 
@@ -30,7 +30,8 @@ const {
 } = Astro.props;
 
 const fullTitle = title ? `${title} · ${site.name}` : `${site.name}: ${site.tagline}`;
-const canonical = new URL(pagePath(Astro.url.pathname), site.url).href;
+const pathname = pagePath(Astro.url.pathname);
+const canonical = new URL(pathname, site.url).href;
 const inPublic = (file: string) => existsSync(path.resolve('public', file.replace(/^\//, '')));
 if (!inPublic(image)) throw new Error(`The social image ${image} is not in public/. Run npm run sync:brand.`);
 const imageUrl = new URL(image, site.url).href;
@@ -53,11 +54,14 @@ const structured = [
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
 <title>{fullTitle}</title>
 <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin />
 <meta name="description" content={description} />
 <link rel="canonical" href={canonical} />
 {noindex && <meta name="robots" content="noindex" />}
+{/* The same page as Markdown, for agents: written after the build from this page (lib/agents/copies.ts). */}
+{!noindex && <link rel="alternate" type="text/markdown" href={markdownPath(pathname)} />}
 <meta name="author" content={site.author.name} />
 <meta name="generator" content={Astro.generator} />
 

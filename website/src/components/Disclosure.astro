@@ -1,0 +1,11 @@
+---
+/** Secondary material behind a native disclosure: closed at first, opens with one press, needs no script. */
+interface Props {
+  id: string;
+  class?: string | undefined;
+}
+
+const { id, class: className } = Astro.props;
+---
+
+<details class:list={['more', className]} id={id}><summary><span class="more-text"><slot name="summary" /></span><span class="tog" aria-hidden="true"></span></summary><div class="more-body"><slot /></div></details>

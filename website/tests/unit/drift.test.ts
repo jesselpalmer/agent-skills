@@ -187,8 +187,8 @@ describe('the recorded runs check catches', () => {
   const cases: [string, (f: Fixture) => void, RegExp][] = [
     ['steps out of order', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 8\n', '      - n: 3\n')), /\(ci\): steps must be distinct step numbers in increasing order/],
     ['a step that was never recorded', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 34\n', '      - n: 999\n')), /\(ci\): step 999 is not a step of ci/],
-    ['a result with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'still pass all 82 tests.', 'still pass all 83 tests.')), /\(coverage\) result\.headline: .* says 83, which the recording doesn't/],
-    ['a result list item with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, '(install.py:387)', '(install.py:388)')), /\(coverage\) result\.facts\[0\]: .* says 388/],
+    ['a result with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'Nine regressions still pass all 82.', 'Nine regressions still pass all 83.')), /\(coverage\) result\.headline: .* says 83, which the recording doesn't/],
+    ['a result list item with a number its report does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'where: install.py:387', 'where: install.py:388')), /\(coverage\) result\.facts\[0\]: .* says 388/],
     ['a step finding with a number the step does not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'in 696 seconds.', 'in 69 seconds.')), /\(coverage\) step 36: .* says 69,/],
     ['a step count that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, 'Read-only. 44 steps,', 'Read-only. 45 steps,')), /\(ci\) touched: .* says 45,/],
     ['a prompt that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/ci Diagnose PR #21.'")), /\(ci\): the prompt is not in src\/data\/demos\/README\.md/],

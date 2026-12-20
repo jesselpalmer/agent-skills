@@ -1,105 +1,59 @@
 ---
 /**
- * The parts list: every skill, grouped by job, numbered to match Fig. 1. Each row is a <details>
- * whose summary is the row, so a row is one tab stop and opens to its datasheet without script.
- * The script adds the reach filter and the /name or $name switch for example prompts.
+ * The parts list: every skill, grouped by job and numbered to match Fig. 1. Each row is a native
+ * <details> whose summary is the row, so the list has one tab stop per skill and every row opens
+ * without script. The reach filter is a radio group of chips that CSS applies (site.css); the
+ * script keeps the count of shown skills true and announces it.
  */
+import Md from './Md.astro';
 import Reach from './Reach.astro';
 import ReachGlyph from './ReachGlyph.astro';
-import Md from './Md.astro';
-import SkillSheet from './SkillSheet.astro';
+import RowSheet from './RowSheet.astro';
 import { getDemos } from '../lib/demos.ts';
 import { getRepository } from '../lib/repo/index.ts';
-import { deliveryWarningHtml } from '../lib/readme-content.ts';
 
 interface Props {
+  /** Starts the filter's radio name, which must be unique on the page. */
+  prefix: string;
   /** The level of each job's heading. */
   groupHeading: 'h2' | 'h3';
 }
 
-const { groupHeading: GroupHeading } = Astro.props;
+const { prefix, groupHeading: GroupHeading } = Astro.props;
+// In the page's Markdown copy each row is a heading one level under its job (lib/agents/html-to-markdown.ts).
+const rowHeading = GroupHeading === 'h2' ? 'h3' : 'h4';
 const repo = getRepository();
-const warningHtml = await deliveryWarningHtml();
-const runs = new Map(getDemos().demos.map((demo) => [demo.skill, { id: demo.id, question: demo.question }]));
-const counts = new Map(repo.reach.map((level) => [level.id, repo.skills.filter((s) => s.catalog.reach === level.id).length]));
+const runs = new Map(getDemos().demos.map((demo) => [demo.skill, demo]));
+const total = repo.skills.length;
+const levels = repo.reach.map((level) => ({ ...level, count: repo.skills.filter((s) => s.catalog.reach === level.id).length }));
 ---
 
-<div class="parts" data-parts>
+<div class="parts-wrap">
   <div class="parts-controls">
-    <p class="label" id="reach-legend-label">Reach of a bare run</p>
-    <ul class="legend" aria-labelledby="reach-legend-label" data-legend>
-      {
-        repo.reach.map((level) => (
-          <li>
-            <span class="legend-key" data-reach-key={level.id}>
-              <ReachGlyph level={level.id} />
-              <span>{level.label}</span>
-              <span class="legend-count">{counts.get(level.id)}</span>
-            </span>
-            <span class="legend-def">
-              <Md text={level.text} />
-            </span>
-          </li>
-        ))
-      }
-    </ul>
-    <div class="parts-bar">
-      <div class="parts-tools" data-parts-tools>
-        <button type="button" class="toggle" data-show-all aria-disabled="true">Show all</button>
-        <p class="parts-status" role="status" data-parts-status></p>
-      </div>
-      <fieldset class="syntax" data-syntax>
-        <legend class="label">Example prompts as</legend>
-        <button type="button" class="toggle" data-prefix="/" aria-pressed="true"><code>/name</code> Claude Code and most agents</button>
-        <button type="button" class="toggle" data-prefix="$" aria-pressed="false"><code>$name</code> Codex</button>
-      </fieldset>
+    <fieldset class="reach-filter">
+      <legend class="label">Filter by reach</legend>
+      <div class="chips"><label class="chip"><input type="radio" name={`${prefix}-reach`} value="all" checked /><span class="chip-name">All</span><span class="chip-n">{total}</span></label>{levels.map((level) => <label class="chip"><input type="radio" name={`${prefix}-reach`} value={level.id} data-count={level.count} /><ReachGlyph level={level.id} /><span class="chip-name">{level.label}</span><span class="chip-n">{level.count}</span></label>)}</div>
+    </fieldset>
+    <div class="rf-defs">
+      <p class="rf-def" data-for="all" data-md="skip">The mark beside each skill says how far it can reach when you add no limits. Choose a mark to show only those skills.</p>
+      {levels.map((level) => <p class="rf-def" data-for={level.id}><b>{level.label}.</b> <Md text={level.text} /></p>)}
     </div>
+    <p class="parts-count quiet" data-md="skip">Showing <span class="parts-n">{total}</span> of {total} skills</p>
   </div>
-
-  <div class="parts-head" aria-hidden="true">
-    <span class="label">No.</span><span class="label">Skill</span><span class="label">What it does</span><span class="label">Reach</span><span class="label">Try it</span>
-  </div>
-  <ol class="parts-list">
+  <div class="parts">
+    <div class="parts-head" aria-hidden="true"><span class="label">No.</span><span class="label">Skill</span><span class="label">What it does</span><span class="label">With no limits added</span><span></span></div>
     {
       repo.jobs.map((job) => (
-        <li class="parts-group" data-job={job.id}>
-          <GroupHeading class="group-head" id={`job-${job.id}`}>
-            <span class="key-number" aria-hidden="true">
-              {job.number}
-            </span>
-            <span>{job.label}.</span> <span class="group-question">{job.question}</span>
-          </GroupHeading>
-          <ul aria-labelledby={`job-${job.id}`}>
-            {job.skills.map((skill) => (
-              <li class="part" id={`part-${skill.name}`} data-reach={skill.catalog.reach}>
-                <details>
-                  <summary>
-                    <span class="part-no">{skill.number}</span>{' '}
-                    <span class="part-name">
-                      <span>{skill.name}</span>
-                      {runs.has(skill.name) && <span class="part-recorded">Recorded run</span>}
-                    </span>{' '}
-                    <span class="part-what">{skill.tagline}.</span>{' '}
-                    <Reach level={skill.catalog.reach} class="part-reach" />{' '}
-                    <span class="part-try">
-                      <span class="visually-hidden">Try: </span>
-                      <span data-agent-prompt={skill.readme.example}>/{skill.readme.example}</span>
-                    </span>
-                  </summary>
-                  <div class="part-body">
-                    <SkillSheet skill={skill} warningHtml={warningHtml} run={runs.get(skill.name)} />
-                  </div>
-                </details>
-              </li>
-            ))}
-          </ul>
-        </li>
+        <section class="group" data-has={[...new Set(job.skills.map((s) => s.catalog.reach))].sort().join(' ')} aria-labelledby={`job-${job.id}`}>
+          <GroupHeading class="group-head" id={`job-${job.id}`}><span class="balloon" aria-hidden="true">{job.number}</span><span class="vh">{job.number}. </span><span class="group-name">{job.label}</span> <span class="group-q">{job.question}</span></GroupHeading>
+          {job.skills.map((skill) => (
+            <details class="row" id={`part-${skill.name}`} data-reach={skill.catalog.reach}>
+              <summary data-md={rowHeading}><span class="c-no">{skill.number}</span><span class="c-name"><code>{skill.name}</code></span><span class="c-line">{skill.catalog.line}{runs.has(skill.name) && <> <span class="rec label">Recorded run</span></>}</span><span class="c-reach"><Reach level={skill.catalog.reach} /></span><span class="tog" aria-hidden="true"></span></summary>
+              <RowSheet skill={skill} run={runs.get(skill.name)} prefix={prefix} />
+            </details>
+          ))}
+        </section>
       ))
     }
-  </ol>
+  </div>
 </div>
-
-<script>
-  import { enableParts } from '../scripts/parts.ts';
-  enableParts();
-</script>

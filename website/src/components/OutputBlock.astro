@@ -1,0 +1,24 @@
+---
+/**
+ * Recorded output, verbatim. The label says where it came from: a command when it starts with
+ * "$ " (shown in code, as typed), otherwise a file or a plain label. The note under it is how the
+ * output was captured or cut.
+ */
+import Md from './Md.astro';
+
+interface Props {
+  text: string;
+  label: string;
+  note?: string | undefined;
+  class?: string | undefined;
+}
+
+const { text, label, note, class: className } = Astro.props;
+const command = label.startsWith('$ ') ? label.slice(2) : null;
+---
+
+<div class:list={['block out', className]}>
+  <div class="block-head">{command !== null ? <code class="block-cmd"><span class="ps" aria-hidden="true">$ </span>{command}</code> : <span class="label">{label}</span>}</div>
+  <pre data-name={command !== null ? `Output of ${command}` : label}><code>{text}</code></pre>
+  {note !== undefined && <p class="block-note"><Md text={note} /></p>}
+</div>

@@ -1,0 +1,46 @@
+---
+/**
+ * Which agents the skills were checked in, from the README's compatibility table, grouped as
+ * checked, partly checked and not yet checked, with versions and the date of the check. The site
+ * says "checked", never "supported", and only where the README records the check.
+ */
+import { getRepository } from '../lib/repo/index.ts';
+import type { CheckStatus, CompatibilityRow } from '../lib/repo/readme.ts';
+import { codeSpans } from '../lib/repo/tables.ts';
+import { listJoin } from '../lib/text.ts';
+
+interface Props {
+  /** Where the full table is. */
+  tableHref: string;
+}
+
+const { tableHref } = Astro.props;
+const rows = getRepository().readme.compatibility;
+// One row per status, in this order; a new status has to be given a label here.
+const labels = { verified: 'Checked', partial: 'Partly checked', unchecked: 'Not yet checked' } as const satisfies Record<CheckStatus, string>;
+const groups = (Object.keys(labels) as CheckStatus[]).map((status) => ({ status, label: labels[status], rows: rows.filter((row) => row.status === status) })).filter((group) => group.rows.length > 0);
+const checked = rows.filter((row) => row.status === 'verified');
+const dates = [...new Set(rows.flatMap((row) => (row.checked === null ? [] : [row.checked])))].sort();
+const ran = [...new Set(checked.map((row) => codeSpans(row.readOnlyRun)[0] ?? row.readOnlyRun))];
+const appear = [...new Set(checked.map((row) => row.skillsAppear.toLowerCase()))];
+// "Not completed in headless mode (see below)" reads "not completed in headless mode" here.
+const partly = (row: CompatibilityRow) => row.readOnlyRun.replace(/\s*\(see below\)/, '').replace(/^./, (c) => c.toLowerCase()).replace(/`/g, '');
+---
+
+<dl class="sheet agents">
+  {
+    groups.map((group) => (
+      <div>
+        <dt>{group.label}</dt>
+        <dd>
+          {group.status === 'partial' ? (
+            <ul class="plain">{group.rows.map((row) => <li><b>{row.name}</b>{row.version !== null && <> <span class="quiet">{row.version}</span></>} <span class="quiet">Skills appear. A read-only run: {partly(row)}.</span></li>)}</ul>
+          ) : (
+            <ul class="inline">{group.rows.map((row) => <li><b>{row.name}</b>{row.version !== null && <> <span class="quiet">{row.version}</span></>}</li>)}</ul>
+          )}
+        </dd>
+      </div>
+    ))
+  }
+</dl>
+<p class="quiet agents-note">Checked {listJoin(dates)}, with the agent versions shown. Checked means three things were done in that agent: {appear.join(' or ')} skills appeared, the read-only skill <code>{listJoin(ran)}</code> ran, and the tool that starts independent reviewers was found. The README records only these three checks for each agent. <a href={tableHref}>The full table, and how to check another agent</a></p>
