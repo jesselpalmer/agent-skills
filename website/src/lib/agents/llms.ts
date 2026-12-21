@@ -39,7 +39,7 @@ export function llmsTxt(repo: Repository, runs: Demos): string {
     '',
     `${releaseStatus()} Each skill is a \`SKILL.md\` file in the open Agent Skills format, and \`install.py\`, one Python file, links the skills into each agent's skills folder. Made by ${site.author.name}.`,
     '',
-    `Most agents install ${site.name} without Python: as a plugin in Claude Code, Codex and GitHub Copilot CLI, with \`gemini skills install\` in Gemini CLI, or with the skills CLI. [Ways to install, by agent](${copy('/start')}#ways).`,
+    `Most agents install ${site.name} without Python: as a plugin in Claude Code, Codex and GitHub Copilot CLI, with \`gemini skills install\` in Gemini CLI, or with the skills CLI, which \`npx codepail\` runs for you. [Ways to install, by agent](${copy('/start')}#ways).`,
     '',
     'Or install from a clone with the Python installer. The dry run prints every link the installer would make and changes nothing:',
     '',
