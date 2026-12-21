@@ -78,17 +78,20 @@
 
 /* Dark theme. It follows the system setting: there is no switch on the
    site.
-   The page is iron, text is enamel, the accent is oxide-300 (the brand's
-   link color on dark), and the band stays oxide in both themes. The plate
-   a logo is shown on is iron, so the oxide logo tile sits on the page
-   color and not on a panel, a tile inside a tile. Signal stays a small
-   solid shape. Everything that changes with the theme is
+   The page is iron and text is enamel. Oxide can't be a line or a letter
+   on dark (1.7:1), so it becomes the paint, as in the brand's dark logo:
+   panels are iron with about a third of oxide mixed in, the pieces of
+   Fig. 1 and the numbered balloons are oxide drawn in enamel, and the band
+   stays oxide in both themes. The plate a logo is shown on is iron, so the
+   oxide logo tile never sits on an oxide tint, a tile inside a tile. Links
+   and labels are oxide-300, the brand's link color on dark. Signal stays a
+   small solid shape. Everything that changes with the theme is
    inside this one @supports block, the logo included, so a browser takes
    all of it or none of it. */
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
-    --surface-dark: #2B211E;     /* one step up from iron, warmed toward oxide */
+    --surface-dark: #361E18;     /* iron with about a third of oxide: the one color the site adds to the brand's */
     --bg: light-dark(var(--paper), var(--iron));
     --surface: light-dark(var(--enamel), var(--surface-dark));
     --plate: light-dark(var(--enamel), var(--iron));
@@ -99,8 +102,8 @@
     --rule-2: light-dark(var(--gray-2), var(--gray-3));
     --rule-strong: light-dark(var(--iron), var(--gray-2));
     --accent: light-dark(var(--oxide), var(--oxide-300));
-    --line: light-dark(var(--oxide), var(--oxide-300));
-    --line-fill: light-dark(var(--paper), var(--iron));
+    --line: light-dark(var(--oxide), var(--enamel));
+    --line-fill: light-dark(var(--paper), var(--oxide));
     --focus: light-dark(var(--iron), var(--enamel));
   }
   /* The logo. Oxide alone fails on dark, so the dark theme shows the
