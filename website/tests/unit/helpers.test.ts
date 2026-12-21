@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { codeBreaksHtml, codeWords, needsBreaks, shellWords } from '../../src/lib/code-breaks.ts';
+import { codeBreaksHtml, codeWords, keepWhole, needsBreaks, shellWords, WHOLE_NAME } from '../../src/lib/code-breaks.ts';
 import { quoteLink } from '../../src/lib/quotes.ts';
 import { pagesWithPlaceholders } from '../../src/lib/release.ts';
 import { loadCatalog, normalize, quoteLines } from '../../src/lib/repo/catalog.ts';
@@ -113,6 +113,19 @@ describe('where code may break across lines', () => {
     expect(codeBreaksHtml('a <b> ~/x/y')).toBe('<span class="nw">a</span> <span class="nw">&lt;b&gt;</span> <span class="nw">~/x/</span><wbr><span class="nw">y</span>');
     expect(codeBreaksHtml('e24d438bb0f41e2becd8b073a3bcb56cf84fd046')).toBe('<span class="nw-long">e24d438bb0f41e2becd8b073a3bcb56cf84fd046</span>');
     expect(escapeHtml(`"a" & <b>`)).toBe('&quot;a&quot; &amp; &lt;b&gt;');
+  });
+
+  test('keeps each flag and hyphenated name in a sentence on one line, and only those', () => {
+    const sentence = ' Cover the two highest-risk gaps, then run --dry-run or -v with do-the-things.';
+    const pieces = keepWhole(sentence);
+    expect(pieces.filter((piece) => piece.whole).map((piece) => piece.text)).toEqual(['highest-risk', '--dry-run', '-v', 'do-the-things.']);
+    expect(pieces.map((piece) => piece.text).join('')).toBe(sentence);
+    // Text between names is one piece, so the page gets no more spans than it needs.
+    expect(pieces.every((piece, i) => i === 0 || piece.whole || pieces[i - 1]?.whole)).toBe(true);
+    // A dash between words, a negative number and a name too long for a phone's line are left to wrap.
+    const long = 'a'.repeat(WHOLE_NAME) + '-b';
+    expect(keepWhole(`Stop - now, at -1 or ${long}`)).toEqual([{ text: `Stop - now, at -1 or ${long}`, whole: false }]);
+    expect(keepWhole('')).toEqual([]);
   });
 });
 
