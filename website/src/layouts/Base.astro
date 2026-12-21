@@ -8,7 +8,7 @@ import { counterNames } from '../lib/analytics.ts';
 import { HEAD_SCRIPT } from '../lib/head-script.ts';
 import { analytics } from '../lib/site-analytics.ts';
 import { listJoin } from '../lib/text.ts';
-import { commitUrl, issuesUrl, pagePath, releaseStatus, repoUrl, shortCommit, site, sourceUrl } from '../site.ts';
+import { changelogUrl, commitUrl, issueChooserUrl, pagePath, releaseStatus, repoUrl, securityReportUrl, shortCommit, site, sourceUrl } from '../site.ts';
 // Brand colors first, then the fonts, then the site's one stylesheet.
 import '../../../brand/tokens.css';
 import '@fontsource-variable/archivo/wdth.css';
@@ -72,7 +72,9 @@ const { author } = site;
         <div class="foot-meta">
           <ul class="foot-links">
             <li><Ext href={repoUrl}>Repository</Ext></li>
-            <li><Ext href={issuesUrl}>Report a problem</Ext></li>
+            <li><Ext href={issueChooserUrl}>Report a problem</Ext></li>
+            <li><Ext href={changelogUrl}>Changelog</Ext></li>
+            <li><Ext href={securityReportUrl}>Report a vulnerability</Ext></li>
             <li><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext></li>
             <li><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext></li>
           </ul>

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { reportProblems } from './lib/problems.ts';
-import { repoRoot } from './lib/repo/files.ts';
+import { exists, repoRoot } from './lib/repo/files.ts';
 import { resolveCommit } from './lib/repo/commit.ts';
 
 /**
@@ -37,10 +37,27 @@ export const site = {
 
 export const repoUrl = `https://github.com/${site.repo.owner}/${site.repo.name}`;
 export const cloneUrl = `${repoUrl}.git`;
-export const issuesUrl = `${repoUrl}/issues`;
-export const newIssueUrl = `${repoUrl}/issues/new`;
-/** The repository's security page (GitHub's Security and quality tab), where Report a vulnerability opens private vulnerability reporting. */
-export const securityUrl = `${repoUrl}/security`;
+/** GitHub's private vulnerability reporting form, which SECURITY.md sends reporters to. */
+export const securityReportUrl = `${repoUrl}/security/advisories/new`;
+/** The issue form chooser: the forms in .github/ISSUE_TEMPLATE, with blank issues turned off. */
+export const issueChooserUrl = `${repoUrl}/issues/new/choose`;
+/** The changelog on main, not pinned to a commit, so it always shows the newest release. */
+export const changelogUrl = `${repoUrl}/blob/main/CHANGELOG.md`;
+
+/** The issue forms in .github/ISSUE_TEMPLATE that the site links to. */
+export type IssueForm = '1-bug.yml' | '2-skill-misfire.yml' | '3-agent-compatibility.yml' | '4-request.yml';
+
+/**
+ * A link that opens one issue form, with fields filled in by their ids. The build stops when the
+ * form's file is missing, so a renamed form can't leave a link that opens nothing.
+ */
+export function issueFormUrl(template: IssueForm, fields: Record<string, string> = {}): string {
+  if (!exists(repoRoot(), `.github/ISSUE_TEMPLATE/${template}`)) {
+    throw new Error(`The site links to the issue form .github/ISSUE_TEMPLATE/${template}, which no longer exists.`);
+  }
+  const query = new URLSearchParams({ template, ...fields });
+  return `${repoUrl}/issues/new?${query.toString()}`;
+}
 
 let pinned: string | undefined;
 

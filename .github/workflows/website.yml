@@ -14,10 +14,13 @@ on:
       - tests/**
       - README.md
       - CONTRIBUTING.md
+      - CHANGELOG.md
+      - SECURITY.md
       - install.py
       - LICENSE
       - brand/**
       - .github/workflows/**
+      - .github/ISSUE_TEMPLATE/**
   pull_request:
     paths:
       - website/**
@@ -25,10 +28,13 @@ on:
       - tests/**
       - README.md
       - CONTRIBUTING.md
+      - CHANGELOG.md
+      - SECURITY.md
       - install.py
       - LICENSE
       - brand/**
       - .github/workflows/**
+      - .github/ISSUE_TEMPLATE/**
   schedule:
     # Outside sites change on their own, so their links are checked weekly.
     - cron: "17 6 * * 1"

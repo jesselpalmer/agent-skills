@@ -17,7 +17,7 @@ import path from 'node:path';
  * tests/unit/inputs.test.ts fails on an import in src/ that reaches anything else, and names the
  * files in src/ that may use node:fs: files.ts, and others that use it only for files in website/.
  */
-export const REPOSITORY_INPUTS = ['skills', 'tests', 'README.md', 'CONTRIBUTING.md', 'install.py', 'LICENSE', 'brand', '.github/workflows'] as const;
+export const REPOSITORY_INPUTS = ['skills', 'tests', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'SECURITY.md', 'install.py', 'LICENSE', 'brand', '.github/workflows', '.github/ISSUE_TEMPLATE'] as const;
 
 /** A path from the repository's root with `.`, `..`, doubled slashes and a trailing slash resolved. */
 export function normalPath(relative: string): string {
