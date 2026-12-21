@@ -50,6 +50,9 @@ function cleanFiles(): Record<string, string> {
         '<a href="mailto:someone@example.invalid?subject=Codepail">Mail</a>',
         '<a href="mailto:one@example.invalid, two@example.invalid">Mail both</a>',
         '<a href="mailto:someone@b\u00fccher.example">Mail, in another script</a>',
+        // Devanagari joins its letters with marks, as the vowel signs here.
+        '<a href="mailto:someone@\u0909\u0926\u093e\u0939\u0930\u0923.\u092d\u093e\u0930\u0924">Mail, in a script with marks</a>',
+        '<a href="mailto:team@Mail-2.Example.com">Mail, with capitals, a digit and a hyphen</a>',
       ].join(''),
     ),
     'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="/">Home</a>'),
