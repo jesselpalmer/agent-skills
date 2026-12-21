@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
-import { exists, readText } from '../../src/lib/repo/files.ts';
-import { REPOSITORY_INPUTS } from '../../src/lib/repo/inputs.ts';
+import { exists, isExecutable, listFiles, listFolders, readBytes, readText } from '../../src/lib/repo/files.ts';
+import { isRepositoryInput, REPOSITORY_INPUTS } from '../../src/lib/repo/inputs.ts';
 
 /**
  * The repository files the site is built from (src/lib/repo/inputs.ts) must each start a build:
@@ -15,7 +15,14 @@ const repo = path.resolve('..');
 const isFolder = (input: string) => statSync(path.join(repo, input)).isDirectory();
 const workflow = parse(readFileSync(path.join(repo, '.github', 'workflows', 'website.yml'), 'utf8')) as { on: Record<string, { paths?: string[] } | null> };
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { ignoreCommand: string };
-const ignoreScript = readFileSync(path.join('scripts', 'ignore-build.sh'), 'utf8');
+
+/** git with its messages in English, and no hooks or signing from the machine's own config. */
+const gitIn = (folder: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-C', folder, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, LC_ALL: 'C' },
+  }).trim();
 
 describe('a change to anything the site is built from', () => {
   test('names files and folders that exist', () => {
@@ -30,22 +37,33 @@ describe('a change to anything the site is built from', () => {
     }
   });
 
-  test('deploys again on Vercel', () => {
-    // Vercel's schema for vercel.json allows at most 256 characters here, so the command is a script.
+  test("runs Vercel's skip step from a script", () => {
+    // Vercel's schema for vercel.json allows at most 256 characters here.
     expect(vercel.ignoreCommand).toBe('sh scripts/ignore-build.sh');
     expect(vercel.ignoreCommand.length).toBeLessThanOrEqual(256);
-    const compared = /git diff --quiet "\$previous" HEAD -- (.+?) \|\| exit 1$/m.exec(ignoreScript)?.[1]?.split(' ') ?? [];
-    expect(compared).toContain('.');
-    for (const input of REPOSITORY_INPUTS) expect(compared).toContain(`../${input}`);
   });
 });
 
-describe('the site reads nothing else from the repository', () => {
-  test('so a file outside website/ and the inputs stops the build when the site reads it', () => {
-    expect(() => readText(repo, 'AGENTS.md')).toThrow(/AGENTS\.md is outside website\/ and the inputs in src\/lib\/repo\/inputs\.ts/);
-    expect(() => exists(repo, 'pyproject.toml')).toThrow(/pyproject\.toml is outside/);
-    expect(() => readText(repo, 'skills/../AGENTS.md')).toThrow(/is outside/);
-    expect(() => readText(repo, '.github/dependabot.yml')).toThrow(/is outside/);
+describe('what the site may read: website/ and the inputs, nothing else', () => {
+  test('is decided by the path, after .. and a trailing slash are resolved, and not by how it starts', () => {
+    for (const ok of ['README.md', 'skills', 'skills/', 'skills/ci/SKILL.md', '.github/workflows/ci.yml', 'website', 'website/src/data/demos.yaml', './install.py']) {
+      expect(isRepositoryInput(ok), ok).toBe(true);
+    }
+    for (const outside of ['AGENTS.md', 'skills/../AGENTS.md', 'skills-old/SKILL.md', 'README.md.bak', 'website-old/x', '.github/dependabot.yml', 'evals', '', '../outside', '/etc/passwd']) {
+      expect(isRepositoryInput(outside), outside).toBe(false);
+    }
+  });
+
+  test('so every reader stops the build on any other path', () => {
+    const outside = /is outside website\/ and the inputs in src\/lib\/repo\/inputs\.ts/;
+    expect(() => readText(repo, 'AGENTS.md')).toThrow(outside);
+    expect(() => readBytes(repo, 'AGENTS.md')).toThrow(outside);
+    expect(() => exists(repo, 'pyproject.toml')).toThrow(outside);
+    expect(() => exists(repo, 'skills-old/SKILL.md')).toThrow(outside);
+    expect(() => exists(repo, 'README.md.bak')).toThrow(outside);
+    expect(() => listFiles(repo, 'evals')).toThrow(outside);
+    expect(() => listFolders(repo, 'scripts')).toThrow(outside);
+    expect(() => isExecutable(repo, 'scripts/check_commits.py')).toThrow(outside);
   });
 
   test('while the inputs and website/ itself read as before', () => {
@@ -53,59 +71,74 @@ describe('the site reads nothing else from the repository', () => {
     expect(readText(repo, 'website/package.json')).toContain('"name"');
     expect(exists(repo, 'skills/ci/SKILL.md')).toBe(true);
     expect(exists(repo, '.github/workflows/ci.yml')).toBe(true);
+    expect(listFolders(repo, 'skills')).toContain('ci');
+  });
+
+  test('and a link inside an input is read as the file it points to, which must be an input too', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'codepail-link-'));
+    try {
+      mkdirSync(path.join(root, 'skills', 'x'), { recursive: true });
+      writeFileSync(path.join(root, 'AGENTS.md'), '# Agents\n');
+      writeFileSync(path.join(root, 'LICENSE'), 'MIT License\n');
+      symlinkSync(path.join('..', '..', 'AGENTS.md'), path.join(root, 'skills', 'x', 'SKILL.md'));
+      symlinkSync(path.join('..', '..', 'LICENSE'), path.join(root, 'skills', 'x', 'LICENSE'));
+      expect(() => readText(root, 'skills/x/SKILL.md')).toThrow(/skills\/x\/SKILL\.md links to AGENTS\.md, which is outside website\/ and the inputs/);
+      expect(readText(root, 'skills/x/LICENSE')).toBe('MIT License\n');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
 describe("Vercel's skip step, scripts/ignore-build.sh", () => {
   const folder = mkdtempSync(path.join(tmpdir(), 'codepail-ignore-'));
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-C', folder, ...args], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, LC_ALL: 'C' },
-    }).trim();
-  /** Writes a file of the throwaway repository and commits it, and returns the new commit. */
-  const commit = (file: string, text: string) => {
+  const git = (...args: string[]) => gitIn(folder, ...args);
+  let changes = 0;
+  /** Changes a file of the throwaway repository and commits it, and returns the new commit. */
+  const commit = (file: string) => {
     mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
-    writeFileSync(path.join(folder, file), text);
+    writeFileSync(path.join(folder, file), `change ${++changes}\n`);
     git('add', '-A');
     git('commit', '-q', '-m', `change ${file}`);
     return git('rev-parse', 'HEAD');
   };
-  /** What the script says from website/, given the last deployment's commit: 0 skips, 1 builds. */
+  /** What the script decides from website/, given the last deployment's commit (0 skips, 1 builds), and why. */
   const decides = (previous: string | undefined) => {
     const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
     delete env['VERCEL_GIT_PREVIOUS_SHA'];
     if (previous !== undefined) env['VERCEL_GIT_PREVIOUS_SHA'] = previous;
-    return spawnSync('sh', ['scripts/ignore-build.sh'], { cwd: path.join(folder, 'website'), env, encoding: 'utf8' }).status;
+    const result = spawnSync('sh', ['scripts/ignore-build.sh'], { cwd: path.join(folder, 'website'), env, encoding: 'utf8' });
+    return { status: result.status, said: result.stdout.trim() };
   };
 
   beforeAll(() => {
     git('init', '-q');
     mkdirSync(path.join(folder, 'website', 'scripts'), { recursive: true });
     copyFileSync(path.join('scripts', 'ignore-build.sh'), path.join(folder, 'website', 'scripts', 'ignore-build.sh'));
-    commit('README.md', '# Codepail\n');
+    commit('README.md');
   });
 
-  test('skips when only files the site is not built from changed', () => {
+  test('skips when only files the site is not built from changed, and says so', () => {
     const before = git('rev-parse', 'HEAD');
-    commit('AGENTS.md', '# Agents\n');
-    commit('pyproject.toml', '[project]\n');
-    expect(decides(before)).toBe(0);
+    commit('AGENTS.md');
+    commit('evals/README.md');
+    commit('skills-old/SKILL.md');
+    expect(decides(before)).toEqual({ status: 0, said: expect.stringMatching(/^ignore-build: skipping, because nothing the site is built from has changed since [0-9a-f]{40}\.$/) });
   });
 
-  test('builds when the site itself or a file it is built from changed', () => {
-    for (const file of ['website/src/page.astro', 'skills/ci/SKILL.md', 'CONTRIBUTING.md', '.github/workflows/ci.yml']) {
+  test('builds when the site itself or any input changed', () => {
+    const changed = ['website/src/page.astro', ...REPOSITORY_INPUTS.map((input) => (isFolder(input) ? `${input}/changed.txt` : input))];
+    for (const file of changed) {
       const before = git('rev-parse', 'HEAD');
-      commit(file, `${file}\n`);
-      expect(decides(before), file).toBe(1);
+      commit(file);
+      expect(decides(before), file).toEqual({ status: 1, said: expect.stringContaining('ignore-build: building, because the site or a file it is built from has changed') });
     }
   });
 
   test("builds when it can't tell: no earlier deployment, or a commit the clone doesn't have", () => {
-    expect(decides(undefined)).toBe(1);
-    expect(decides('')).toBe(1);
-    expect(decides('b'.repeat(40))).toBe(1);
+    expect(decides(undefined)).toEqual({ status: 1, said: expect.stringContaining('no earlier successful deployment') });
+    expect(decides('').status).toBe(1);
+    expect(decides('b'.repeat(40))).toEqual({ status: 1, said: expect.stringContaining(`this clone doesn't have ${'b'.repeat(40)}`) });
   });
 });

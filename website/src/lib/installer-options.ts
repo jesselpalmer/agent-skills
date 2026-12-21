@@ -52,11 +52,11 @@ export function installerOptions(source = readText(getRepository().root, 'instal
     const flag = names.find((name) => /^--[a-z][a-z-]*$/.test(name));
     if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
     const metavar = /\bmetavar="([^"]+)"/.exec(body)?.[1] ?? null;
-    const helpAt = body.search(/\bhelp=/);
-    if (helpAt === -1) throw new Error(`install.py: ${flag} has no help text, which the website shows beside it.`);
-    const help = leadingLiterals(body.slice(helpAt + 'help='.length));
+    const helpArgument = /\bhelp\s*=\s*/.exec(body);
+    if (helpArgument === null) throw new Error(`install.py: ${flag} has no help text, which the website shows beside it.`);
+    const help = leadingLiterals(body.slice(helpArgument.index + helpArgument[0].length));
     if (help === null) {
-      const written = body.slice(helpAt).split('\n')[0]?.trim() ?? '';
+      const written = body.slice(helpArgument.index).split('\n')[0]?.trim() ?? '';
       throw new Error(`install.py: the website could not read the help text of ${flag} (${written}). Keep it a plain string.`);
     }
     options.push({ flag, metavar, help });

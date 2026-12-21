@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { REPOSITORY_INPUTS } from './inputs.ts';
+import { isRepositoryInput } from './inputs.ts';
 
 /**
  * The repository the site describes. Astro, Vitest and Playwright all run from website/, so the
@@ -19,18 +19,21 @@ export function repoRoot(): string {
   return root;
 }
 
+const OUTSIDE = 'is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again';
+
 /**
- * A path in the repository the site may read: one in website/ or in an input that inputs.ts
- * lists. Any other path throws, because a change to it would not build the site again: add it to
- * inputs.ts first. Every reader below goes through this.
+ * A path in the repository the site may read (isRepositoryInput in inputs.ts), joined to the root.
+ * Any other path throws: add it to inputs.ts first. A link is read as the file it points to, so
+ * that file must be an input too. Every reader below goes through this.
  */
 function builtFrom(root: string, relative: string): string {
-  const normal = path.posix.normalize(relative.split(path.sep).join('/')).replace(/\/$/, '');
-  const inside = (folder: string) => normal === folder || normal.startsWith(`${folder}/`);
-  if (!inside('website') && !REPOSITORY_INPUTS.some(inside)) {
-    throw new Error(`${relative} is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again. Add it to inputs.ts if the site needs it.`);
+  if (!isRepositoryInput(relative)) throw new Error(`${relative} ${OUTSIDE}. Add it to inputs.ts if the site needs it.`);
+  const full = path.join(root, relative);
+  if (existsSync(full)) {
+    const target = path.relative(realpathSync(root), realpathSync(full));
+    if (!isRepositoryInput(target)) throw new Error(`${relative} links to ${target.split(path.sep).join('/')}, which ${OUTSIDE}.`);
   }
-  return path.join(root, relative);
+  return full;
 }
 
 export function readText(root: string, relative: string): string {
@@ -44,6 +47,11 @@ export function readBytes(root: string, relative: string): Buffer {
 
 export function exists(root: string, relative: string): boolean {
   return existsSync(builtFrom(root, relative));
+}
+
+/** Whether a file has an executable bit set, as the checkout has it. */
+export function isExecutable(root: string, relative: string): boolean {
+  return (statSync(builtFrom(root, relative)).mode & 0o111) !== 0;
 }
 
 /** Folder names directly inside a folder, sorted. */

@@ -147,6 +147,7 @@ describe('reading the recorded reports strictly', () => {
     expect(() => coverageGaps(`${answer('two')}\n${ranked('|2|Gap two.|`install.py:4`|')}\n${notVerified}`)).toThrow(/1 line that looks like rows of smaller gaps/);
     const two = ranked('| 2 | Gap two. | `install.py:4` |');
     expect(() => coverageGaps(`${answer('three')}\n${two}\n${notVerified}`)).toThrow(/each of the three gaps was confirmed, but the site read 2/);
+    expect(() => coverageGaps(`${answer('3')}\n${two}\n${notVerified}`)).toThrow(/each of the 3 gaps was confirmed, but the site read 2/);
     expect(coverageGaps(`${answer('2')}\n${two}\n${notVerified}`).gaps.map((gap) => gap.number)).toEqual([1, 2]);
   });
 });

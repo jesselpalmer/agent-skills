@@ -4,6 +4,7 @@ import { parseDataYaml } from './yaml-data.ts';
 import { z } from 'astro/zod';
 import { reportProblems } from './problems.ts';
 import { normalize } from './repo/catalog.ts';
+import { exists } from './repo/files.ts';
 import { repositoryVersion } from './repo/version.ts';
 import { NUMBER_WORDS } from './text.ts';
 
@@ -437,7 +438,7 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     const stepsFile = `website/${DEMO_FOLDER.split(path.sep).join('/')}/${entry.folder}/steps.json`;
     const steps = parseFile(z.array(step), JSON.parse(readFileSync(path.join(dir, 'steps.json'), 'utf8')), stepsFile);
     if (steps.some((s, i) => s.n !== i + 1)) problems.push(`${entry.folder}/steps.json: steps are not numbered 1 to ${steps.length} in order`);
-    if (!existsSync(path.join(websiteRoot, '..', 'skills', entry.skill, 'SKILL.md'))) {
+    if (!/^[\w-]+$/.test(entry.skill) || !exists(path.join(websiteRoot, '..'), `skills/${entry.skill}/SKILL.md`)) {
       problems.push(`${where}: there is no skills/${entry.skill}/SKILL.md`);
     }
     // The home page lists the steps in order, so they must be distinct steps, in the run's order.
@@ -473,13 +474,18 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     if (!readme.includes(normalize(`\`${entry.prompt}\``))) {
       problems.push(`${where}: the prompt is not in src/data/demos/README.md as written there`);
     }
-    entry.caveats.forEach(({ title, text, quote }, i) => {
-      if (!readme.includes(normalize(quote))) problems.push(`${where}: caveat quote not found in src/data/demos/README.md: "${quote}"`);
-      // The caveat says it in the site's words, with no figure the notes don't give.
-      problems.push(...checkAgainst(title, readme, `${where} caveats[${i}].title`));
-      problems.push(...checkAgainst(text, readme, `${where} caveats[${i}].text`));
-    });
     const report = readFileSync(path.join(dir, 'report.md'), 'utf8');
+    entry.caveats.forEach(({ title, text, quote }, i) => {
+      // The note it quotes is one line of the README: a bullet under "Caveats to keep visible".
+      const note = rawReadme.split('\n').find((line) => normalize(line).includes(normalize(quote)));
+      if (note === undefined) {
+        problems.push(`${where}: caveat quote not found in src/data/demos/README.md: "${quote}"`);
+        return;
+      }
+      // The caveat says it in the site's words, with no figure that its note or the run's report doesn't give.
+      problems.push(...checkAgainst(title, `${note}\n${report}`, `${where} caveats[${i}].title`));
+      problems.push(...checkAgainst(text, `${note}\n${report}`, `${where} caveats[${i}].text`));
+    });
     const { headline, summary, facts } = entry.result;
     problems.push(...checkAgainst(headline, report, `${where} result.headline`));
     problems.push(...checkAgainst(summary, report, `${where} result.summary`));

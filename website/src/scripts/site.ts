@@ -160,12 +160,15 @@ function fitBlocks() {
 }
 
 let fitQueued = false;
+/** Set once the page has gone back to its layout without scripts, after which nothing here runs again. */
+let fellBack = false;
 function queueFit() {
-  if (fitQueued) return;
+  if (fitQueued || fellBack) return;
   fitQueued = true;
   window.requestAnimationFrame(() => {
     fitQueued = false;
-    fitBlocks();
+    // A fit queued before the page fell back finds it as it was built.
+    if (!fellBack) fitBlocks();
   });
 }
 
@@ -176,8 +179,8 @@ interface TabSet {
   select(index: number, focus: boolean): void;
 }
 const tabSets: TabSet[] = [];
-/** Each panel's own label before it became a tab panel, so fallBack can give it back. */
-const panelLabels = new Map<HTMLElement, string | null>();
+/** Each panel's role and label before it became a tab panel, so fallBack can give them back. */
+const panelsBefore = new Map<HTMLElement, { readonly role: string | null; readonly labelledby: string | null }>();
 
 function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
@@ -197,7 +200,7 @@ function enableTabs() {
       queueFit();
     };
     shown.forEach((panel, i) => {
-      panelLabels.set(panel, panel.getAttribute('aria-labelledby'));
+      panelsBefore.set(panel, { role: panel.getAttribute('role'), labelledby: panel.getAttribute('aria-labelledby') });
       panel.setAttribute('role', 'tabpanel');
       const tab = tabs[i];
       if (tab !== undefined) panel.setAttribute('aria-labelledby', tab.id);
@@ -328,20 +331,22 @@ function enableMenu() {
  * hidden all but one. Each run shows again under its own heading.
  */
 function fallBack() {
+  fellBack = true;
   root.classList.remove('js');
-  for (const [panel, label] of panelLabels) {
+  for (const [panel, before] of panelsBefore) {
     panel.hidden = false;
-    panel.removeAttribute('role');
-    if (label === null) panel.removeAttribute('aria-labelledby');
-    else panel.setAttribute('aria-labelledby', label);
+    for (const [name, value] of [['role', before.role], ['aria-labelledby', before.labelledby]] as const) {
+      if (value === null) panel.removeAttribute(name);
+      else panel.setAttribute(name, value);
+    }
   }
 }
 
 /**
  * Every enhancement or none: if a step fails, the page goes back to its layout without scripts.
- * The page starts listening for changes only once every step has run, and is marked data-enhanced
- * last, so unless all of this ran, the head script takes the .js class off again once the page is
- * parsed.
+ * listen() runs only after every other step, so a page that fell back gets no handlers that rerun
+ * steps on resize, toggle, hashchange or pageshow. The page is marked data-enhanced last, so unless
+ * all of this ran, the head script takes the .js class off again once the page is parsed.
  */
 export function enhance() {
   try {

@@ -96,8 +96,8 @@ function fixture(changes: Record<string, string | null> = {}): string {
  * Runs check-links on a fixture. The commit the site describes comes from `commit`, as
  * CODEPAIL_COMMIT; without it the script asks git, as a local build does.
  */
-function check(root: string, commit?: string) {
-  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
+function check(root: string, commit?: string, more: NodeJS.ProcessEnv = {}) {
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C', ...more };
   delete env['CODEPAIL_COMMIT'];
   delete env['VERCEL_GIT_COMMIT_SHA'];
   if (commit !== undefined) env['CODEPAIL_COMMIT'] = commit;
@@ -143,17 +143,47 @@ describe('check-links', () => {
   test('says why the commit the site describes is unknown when git has no answer', () => {
     const pinned = { 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/${'c'.repeat(40)}/README.md">Pinned</a>`) };
     expect(problems(pinned)).toContain("is pinned to a commit, and the repository's commit is unknown (git: fatal: not a git repository");
+    // With no git to ask, it says that instead.
+    const { status, output } = check(fixture(pinned), undefined, { PATH: '' });
+    expect(status).toBe(1);
+    expect(output).toContain("the repository's commit is unknown (git: spawnSync git ENOENT)");
   });
 
   test('reports a repository link to a file the site is not built from, which would not rebuild it when it changed', () => {
     const output = problems({
       'repo/AGENTS.md': '# Agents\n',
+      'repo/README.md.bak': '# Old\n',
       'repo/website/package.json': '{}\n',
-      'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2><a href="${repo}/blob/main/AGENTS.md">Agents</a><a href="${repo}/blob/main/website/package.json">Site</a>`),
+      'dist/skills.html': page(
+        '/skills',
+        `<h2 id="ci">ci</h2><a href="${repo}/blob/main/AGENTS.md">Agents</a><a href="${repo}/blob/main/README.md.bak">Old</a><a href="${repo}/blob/main/website/package.json">Site</a>`,
+      ),
     });
     expect(output).toContain(`${repo}/blob/main/AGENTS.md points to AGENTS.md, which is outside website/ and the inputs in src/lib/repo/inputs.ts`);
+    // Compared by whole names: README.md is an input, README.md.bak is not.
+    expect(output).toContain(`${repo}/blob/main/README.md.bak points to README.md.bak, which is outside website/`);
     expect(output).not.toContain('package.json, which is outside');
-    expect(output).toContain('1 link problem:');
+    expect(output).toContain('2 link problems:');
+  });
+
+  test("reports a link to a repository file in a form it can't follow, since nothing would check it", () => {
+    const links = [
+      `${repo}/blob/main/README.md?raw=true`,
+      `${repo}/raw/main/README.md`,
+      `${repo}/blob/HEAD/README.md`,
+      `${repo}/blob/abc1234/README.md`,
+      `${repo}/tree/main`,
+      'https://raw.githubusercontent.com/jesselpalmer/codepail/main/README.md',
+      'https://github.com/JesseLPalmer/codepail/blob/main/README.md',
+    ];
+    const raw = 'https://raw.githubusercontent.com/jesselpalmer/codepail/main/install.py';
+    const output = problems({
+      'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2>${links.map((link) => `<a href="${link}">x</a>`).join('')}`),
+      'dist/skills.md': `# Skills\n\n[The installer](${raw})\n`,
+    });
+    for (const link of links) expect(output).toContain(`/skills: ${link} links to a file of this repository in a form this check can't follow`);
+    expect(output).toContain(`/skills.md: ${raw} links to a file of this repository in a form this check can't follow`);
+    expect(output).toContain(`${links.length + 1} link problems:`);
   });
 
   test('stops when there is no build', () => {
@@ -251,7 +281,7 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     const root = fixture();
     const folder = path.join(root, 'repo');
     const git = (...args: string[]) =>
-      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-C', folder, ...args], {
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-C', folder, ...args], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, LC_ALL: 'C' },

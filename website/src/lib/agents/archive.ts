@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto';
-import { statSync } from 'node:fs';
-import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { readBytes } from '../repo/files.ts';
+import { isExecutable, readBytes } from '../repo/files.ts';
 import type { Repository, Skill } from '../repo/index.ts';
 
 /**
@@ -85,7 +83,7 @@ export function skillFiles(repo: Repository, skill: Skill): ArchiveFile[] {
   return files.map((file) => ({
     name: file.name,
     bytes: readBytes(repo.root, file.path),
-    executable: (statSync(path.join(repo.root, file.path)).mode & 0o111) !== 0,
+    executable: isExecutable(repo.root, file.path),
   }));
 }
 

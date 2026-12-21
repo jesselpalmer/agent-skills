@@ -90,6 +90,7 @@ test.describe('recorded runs on the home page', () => {
   test('a long output on the home page shows the lines its run picked, with … wherever lines are left out', async ({ page }) => {
     await page.goto('/');
     let checked = 0;
+    let ciTwelve: string[] | undefined;
     for (const demo of demos) {
       const recorded = JSON.parse(readFileSync(`src/data/demos/${demo.folder}/steps.json`, 'utf8')) as { n: number; excerpt?: string }[];
       await tab(page, demo).click();
@@ -108,11 +109,17 @@ test.describe('recorded runs on the home page', () => {
         await step.locator('summary').click();
         const shown = ((await step.locator('.step-out pre').textContent()) ?? '').split('\n');
         expect(shown, `${demo.id} step ${picked.n}`).toEqual(expected);
+        if (demo.id === 'ci' && picked.n === 12) ciTwelve = shown;
         checked++;
       }
     }
-    // The ci run cuts step 12's log to lines 30 to 35, so at least that step is checked.
     expect(checked).toBeGreaterThan(0);
+    // One case written out, so the test does not only repeat the rule above: the ci run cuts step
+    // 12's 35 lines of log to lines 30 to 35.
+    expect(ciTwelve).toHaveLength(7);
+    expect(ciTwelve?.[0]).toBe('…');
+    expect(ciTwelve?.[1]).toBe('383:2026-12-20T07:45:29.3308070Z FAIL: test_unknown_agent_writes_nothing (test_install.InstallerTests)');
+    expect(ciTwelve?.at(-1)).toBe('395:2026-12-20T07:45:29.3348750Z ##[error]Process completed with exit code 1.');
   });
 
   test('a link into a run that is not selected selects it', async ({ page }) => {

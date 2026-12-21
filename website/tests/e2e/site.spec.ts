@@ -570,7 +570,7 @@ test.describe('when the scripts fail to load', () => {
   });
 
   // The reach filter is set up after the tabs have hidden every run but the first, and the blocks
-  // that scroll are marked last of all.
+  // that scroll are marked last, just before the page starts listening.
   for (const [step, failing] of [['the reach filter', '.parts-wrap'], ['marking blocks that scroll', 'pre[data-name]']] as const) {
     test(`the home page goes back to its layout without scripts when a step of the script fails: ${step}`, async ({ page }) => {
       await page.addInitScript((selectorThatFails) => {
@@ -592,6 +592,10 @@ test.describe('when the scripts fail to load', () => {
       // Each run is a section under its own heading again, not a tab panel named by a hidden tab.
       await expect(page.locator('[role="tabpanel"]')).toHaveCount(0);
       for (const run of await runs.all()) await expect(run).toHaveAttribute('aria-labelledby', `${await run.getAttribute('id')}-h`);
+      // Selecting the first tab queued a fit for the next frame. It finds the page fallen back and
+      // does nothing, so the one failure is the only error.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      expect(problems, problems.join('\n')).toHaveLength(1);
     });
   }
 
