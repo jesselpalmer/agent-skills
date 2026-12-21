@@ -129,19 +129,24 @@ function items(text: string, code: string): { readonly text: string; readonly co
 }
 
 /**
- * The strings a name holds when install.py assigns it, once and at its top level, a dict, list,
- * tuple or set of plain string literals: a dict's keys, such as "claude" in
- * AGENTS = {"claude": Agent(...)}, or the others' items. Null when it is assigned another way.
+ * The strings a name holds when install.py gives it, in the one statement at its top level that
+ * names it, a dict, list, tuple or set of plain string literals and nothing more: a dict's keys,
+ * such as "claude" in AGENTS = {"claude": Agent(...)}, or the others' items. Null when the text
+ * shows it given or changed another way, as by AGENTS["x"] = ..., AGENTS |= ..., or
+ * {...} | EXTRA. A change made inside a function is not seen here: the unit tests compare the
+ * choices with what install.py --help shows.
  */
 function namedStrings(source: string, name: string): string[] | null {
   const commentless = blanked(source, { strings: false });
   const code = blanked(source, { strings: true });
-  const assigned = [...code.matchAll(new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'gm'))];
-  const only = assigned.length === 1 ? assigned[0] : undefined;
-  if (only === undefined) return null;
+  const statements = [...code.matchAll(new RegExp(String.raw`^${name}\b`, 'gm'))].length;
+  const only = statements === 1 ? new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'm').exec(code) : null;
+  if (only === null) return null;
   const open = only.index + only[0].length - 1;
   const close = closing(code, open);
-  if (close === -1) return null;
+  // The brackets are the whole value, and a ( holds a tuple, which has a comma, not one string in parentheses.
+  if (close === -1 || !/^[ \t]*(?:\n|$)/.test(code.slice(close + 1))) return null;
+  if (code.charAt(open) === '(' && !outermost(code.slice(open + 1, close)).includes(',')) return null;
   const strings: string[] = [];
   for (const item of items(commentless.slice(open + 1, close), code.slice(open + 1, close))) {
     // A dict's item is key: value, and its key ends at the item's first colon of its own.
@@ -164,6 +169,8 @@ function choiceList(value: string, source: string): string[] | null {
   if (/^[A-Za-z_]\w*$/.test(text)) return namedStrings(source, text);
   const code = blanked(text, { strings: true });
   if (!/^[([{]/.test(text) || closing(code, 0) !== text.length - 1) return null;
+  // ("all") is a string in parentheses, whose choices argparse takes to be its letters.
+  if (text.startsWith('(') && !outermost(code.slice(1, -1)).includes(',')) return null;
   const choices: string[] = [];
   for (const item of items(text.slice(1, -1), code.slice(1, -1))) {
     const literal = leadingLiterals(item.text);
@@ -271,6 +278,8 @@ export function installerOptions(source = readText(getRepository().root, 'instal
     if (!first.startsWith('-')) continue;
     const flag = names.find((name) => /^--[a-z][a-z-]*$/.test(name));
     if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
+    // Arguments unpacked from a list or a dict, such as **EXTRA, could hold anything, nargs and choices included.
+    if (/(?:^|,)\s*\*/.test(call.outermost)) throw new Error(`install.py: the website can't read the arguments of ${flag} that are unpacked with * or **. Write them out.`);
     /** A keyword argument's plain string value, null when the call has none; throws when it is written another way. */
     const plainArgument = (name: Keyword, what: string): string | null => {
       const argument = keywordArgument(call, name);

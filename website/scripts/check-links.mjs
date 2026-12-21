@@ -253,7 +253,6 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   const missing = missingCommit(ref);
   if (missing !== null) return fail(`${page}: ${url} points to commit ${short}, ${missing}`);
   if (repoPath === '') return fail(`${page}: ${url} links to the recorded runs' commit without naming a file`);
-  if (repoPath === '..' || repoPath.startsWith('../')) return fail(`${page}: ${url} points to ${repoPath}, which is outside the repository`);
   // ls-tree names the entry at the path with its mode and its object: 100644 or 100755 for a file,
   // 120000 for a symbolic link, 040000 for a folder, 160000 for a submodule. A path through a
   // folder's link names no entry. The file is then read by its object, so what is read is what was
@@ -292,15 +291,17 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
 
 /**
  * Why a path in a link to the repository's files is not written as GitHub shows it, or null when
- * it is: with no . part, no part that .. undoes and no doubled slash, and with a trailing slash
- * only after a folder, in a /tree/ link. git reads the other forms in ways of its own: ls-tree
- * resolves them, git show does not. The empty path is the repository's root.
+ * it is: inside the repository, with no . part, no part that .. undoes and no doubled slash, not
+ * even right after the commit, and with a trailing slash only after a folder, in a /tree/ link.
+ * git reads the other forms in ways of its own: ls-tree resolves them, git show does not. The
+ * empty path is the repository's root.
  */
 function unwritten(kind, repoPath) {
+  if (repoPath === '') return null;
   const bare = kind === 'tree' ? repoPath.replace(/\/$/, '') : repoPath;
-  const normal = normalPath(bare);
-  if (bare === '') return null;
-  if (normal === '.') return "is the repository's root. Leave the path out.";
+  const normal = normalPath(bare).replace(/^\/+/, '');
+  if (normal === '..' || normal.startsWith('../')) return 'is outside the repository';
+  if (normal === '' || normal === '.') return "is the repository's root. Leave the path out.";
   return bare === normal ? null : `should be written ${normal}`;
 }
 
@@ -363,9 +364,10 @@ const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto
 
 /**
  * One address from a mailto: link's list, the part before any ?: a dot in its domain, and only
- * letters, digits and hyphens in the domain's parts. someone@example.com, not someone@localhost.
+ * letters, digits and hyphens in the domain's parts, in any script. someone@example.com and
+ * someone@bücher.example, not someone@localhost.
  */
-const MAIL_ADDRESS = /^[^\s@,<>]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+const MAIL_ADDRESS = /^[^\s@,<>]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it
