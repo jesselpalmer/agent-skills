@@ -311,6 +311,8 @@ describe('check-links', () => {
       // And before the @: a zero-width space, and a soft hyphen.
       'mailto:%E2%80%8Bsomeone@example.com',
       'mailto:some%C2%ADone@example.com',
+      // And a control character.
+      'mailto:some%01one@example.com',
       'javascript:void(0)',
     ];
     const output = problems({
@@ -334,9 +336,10 @@ describe('check-links', () => {
     expect(output).toContain('/skills: mailto:someone@example.com%EF%BB%BF has "someone@example.com\\u{FEFF}" where an email address goes');
     expect(output).toContain('/skills: mailto:%E2%80%8Bsomeone@example.com has "\\u{200B}someone@example.com" where an email address goes');
     expect(output).toContain('/skills: mailto:some%C2%ADone@example.com has "some\\u{AD}one@example.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:some%01one@example.com has "some\\u{1}one@example.com" where an email address goes');
     expect(output).toContain('/skills: javascript:void(0) is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.');
     expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not an http, https or mailto: link');
-    expect(output).toContain('18 link problems:');
+    expect(output).toContain('19 link problems:');
   });
 
   test('stops when there is no build', () => {

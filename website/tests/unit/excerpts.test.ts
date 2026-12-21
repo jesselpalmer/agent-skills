@@ -11,6 +11,10 @@ describe("the first lines of a SKILL.md on the home page", () => {
     expect(openingLines('a\nb\n\nc\n', 2, 'x.md')).toEqual(['a', 'b']);
     expect(openingLines('a\nb\n\nc\n', 4, 'x.md')).toEqual(['a', 'b', '', 'c']);
     for (const count of [1, 3]) expect(() => openingLines('a\nb\n\nc\n', count, 'x.md'), String(count)).toThrow(`x.md: an excerpt of its first ${count} lines ends where no paragraph does.`);
+    // A heading or the end of the front matter is no paragraph, though a blank line follows it.
+    const skill = '---\nname: x\n---\n\n# X\n\nText.\n';
+    for (const count of [3, 5]) expect(() => openingLines(skill, count, 'x.md'), String(count)).toThrow('ends where no paragraph does');
+    expect(openingLines(skill, 7, 'x.md').at(-1)).toBe('Text.');
   });
 });
 

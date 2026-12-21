@@ -47,6 +47,10 @@ describe("what the site says about install.py", () => {
     ['a network import after a comment that ends in a backslash', '# Windows: C:\\\nimport socket', /install\.py:6 imports socket\./],
     ['a rename after a comment that ends in a backslash', '# Windows: C:\\\nos.rename(a, b)', /install\.py has a rename on line 6\./],
     ['a network import after code whose comment ends in a backslash', 'x = 1  # C:\\\nimport socket', /install\.py:6 imports socket\./],
+    // A string in three quotes that closes on its line, holding a quote, is read as one string.
+    ['a network import after a string in three quotes and a comment that ends in a backslash', 'x = """5" disk"""  # C:\\\nimport socket', /install\.py:6 imports socket\./],
+    ["a network import after a string in three quotes with an apostrophe", "x = '''it's'''  # C:\\\nimport socket", /install\.py:6 imports socket\./],
+    ['a network import after a string in three quotes on the same line', 'x = """a" """; import socket', /install\.py:5 imports socket\./],
   ])('reports %s', (_name, line, problem) => {
     expect(installerFacts(installer(line)).problems).toEqual([expect.stringMatching(problem)]);
   });
@@ -103,15 +107,17 @@ describe('install.py as the site reads it', () => {
 
   test.each([
     ['a carriage return alone', 'x = 1\n# note\rimport socket\n', 'install.py line 2 has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.'],
-    ['a form feed, after which Python reads a line as not indented', 'AGENTS = {"claude": 1}\n    \fAGENTS["codex"] = 2\n', 'install.py line 2 has a form feed, which Python reads in ways the website does not.'],
+    ['a form feed, after which Python reads a line as not indented', 'AGENTS = {"claude": 1}\n    \fAGENTS["codex"] = 2\n', 'install.py line 2 has a form feed, which Python reads in ways the website does not. Remove it, or write \\f where a string holds one.'],
     ['an encoding other than UTF-8', '#!/usr/bin/env python3\n# -*- coding: utf-7 -*-\n', 'install.py line 2 declares the encoding utf-7, and the website reads install.py as UTF-8 only.'],
   ])('refuses %s', (_name, text, message) => {
     expect(() => installerText(text)).toThrow(message);
   });
 
-  test('takes an encoding line that names UTF-8, and one past the second line as a comment', () => {
-    for (const name of ['utf-8', 'UTF8', 'utf_8']) expect(installerText(`# -*- coding: ${name} -*-\nx = 1\n`), name).toContain('x = 1');
+  test('takes an encoding line that Python reads as UTF-8, and one Python reads as a comment', () => {
+    for (const name of ['utf-8', 'UTF8', 'utf_8', 'utf-8-unix', 'utf_8_sig']) expect(installerText(`# -*- coding: ${name} -*-\nx = 1\n`), name).toContain('x = 1');
+    // Past line 2, or on line 2 after a line of code.
     expect(installerText('#!/usr/bin/env python3\n"""Install."""\n# coding: latin-1\n')).toContain('latin-1');
+    expect(installerText('import os\n# coding: latin-1\n')).toContain('latin-1');
   });
 });
 
