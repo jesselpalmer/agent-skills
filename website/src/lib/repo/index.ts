@@ -195,7 +195,8 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   const problems: string[] = [];
   const names = listFolders(root, 'skills').filter((name) => exists(root, `skills/${name}/SKILL.md`));
   const nameSet = new Set(names);
-  const installerSource = readText(root, 'install.py');
+  // Python ends a line at \r\n and \r too, and Git on Windows may write \r\n.
+  const installerSource = readText(root, 'install.py').replace(/\r\n?/g, '\n');
   const requirements = parseRequirements(installerSource);
   const installer = installerFacts(installerSource);
   problems.push(...installer.problems);

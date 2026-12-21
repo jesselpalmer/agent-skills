@@ -40,6 +40,10 @@ describe('the repository check catches', () => {
     expect(repositoryProblems(() => {})).toBe('');
   });
 
+  test('nothing in a copy whose install.py ends its lines with \\r\\n, as Git on Windows may write them', () => {
+    expect(repositoryProblems((f) => f.edit('install.py', (text) => text.replace(/\n/g, '\r\n')))).toBe('');
+  });
+
   const cases: [string, (f: Fixture) => void, RegExp][] = [
     [
       'a skill missing from install.py',
