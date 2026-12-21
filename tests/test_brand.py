@@ -1,12 +1,15 @@
-"""Check that the brand's colors agree in every file that states them.
+"""Check the brand's color values and role names in the three files that state them.
 
 Nothing in the repository generates one brand file from another. brand/tokens.css and
 brand/tokens.json each state every color, tokens.json maps each role to a light and a dark color
 by name, and brand/README.md repeats the roles and some of the hex values for people. These tests
-catch an edit that reaches one copy and not the others, a role that names a color nobody defined,
-and a color change that breaks the contrast the README requires.
+catch a color that differs between the two token files, a role that differs between tokens.json
+and the README, a hex value in the README that is not its token's, a role that names a color
+nobody defined, and a color change that breaks the contrast the README requires. They do not read
+the uses, the comments or the contrast figures the files state in prose.
 """
 
+import itertools
 import json
 import re
 import unittest
@@ -16,12 +19,15 @@ BRAND = Path(__file__).resolve().parents[1] / "brand"
 HEX = re.compile(r"#[0-9A-F]{6}")
 # A custom property in tokens.css whose value is a hex color, such as "--oxide-300: #E59B8A;".
 CSS_COLOR = re.compile(r"^\s*--([a-z0-9-]+):\s*(#\w*)\s*;", re.MULTILINE)
-# A row of the README's role table: | `role` | what it is for | `light` | `dark` |
-ROLE_ROW = re.compile(r"^\| *`([a-z0-9-]+)` *\|[^|\n]+\| *`([a-z0-9-]+)` *\| *`([a-z0-9-]+)` *\|$", re.MULTILINE)
+# The README's role table: its header, the | --- | row, then every line up to the next blank one.
+ROLE_TABLE = re.compile(r"^\| *Role *\| *For *\| *Light *\| *Dark *\|[ \t]*\n.*\n((?:.+\n?)+)", re.MULTILINE)
+# A row of that table: | `role` | what it is for | `light` | `dark` |
+ROLE_ROW = re.compile(r"\| *`([a-z0-9-]+)` *\|[^|]+\| *`([a-z0-9-]+)` *\| *`([a-z0-9-]+)` *\|")
+# A row of the README's color table that gives one color: | `token` | `#RRGGBB` | use | contrast |
+COLOR_ROW = re.compile(r"^\| *`([a-z0-9-]+)` *\| *`(#\w+)` *\|", re.MULTILINE)
 # brand/README.md: "Text in `ink`, `ink-2`, `ink-3` and `accent` must be at least 4.5:1 on `bg`
-# and on `surface` in both themes."
-TEXT_ROLES = ("ink", "ink-2", "ink-3", "accent")
-GROUND_ROLES = ("bg", "surface")
+# and on `surface` in both themes, and `on-band` must be at least 4.5:1 on `band`."
+TEXT_PAIRS = (*itertools.product(("ink", "ink-2", "ink-3", "accent"), ("bg", "surface")), ("on-band", "band"))
 THEMES = ("light", "dark")
 
 
@@ -37,18 +43,32 @@ def unique(pairs):
 
 def json_colors(tokens):
     """Name each color as tokens.css and the roles do: oxide-ramp's 300 is oxide-300, gray's 1 is gray-1."""
-    colors = {}
+    colors = []
     for name, entry in tokens["color"].items():
         if "value" in entry:
-            colors[name] = entry["value"].upper()
+            colors.append((name, entry["value"].upper()))
         else:
             group = name.removesuffix("-ramp")
-            colors.update({f"{group}-{step}": value.upper() for step, value in entry.items()})
-    return colors
+            colors.extend((f"{group}-{step}", value.upper()) for step, value in entry.items())
+    return unique(colors)
 
 
 def css_colors(text):
     return unique((name, value.upper()) for name, value in CSS_COLOR.findall(text))
+
+
+def readme_roles(readme):
+    """Read every row of the README's role table. A row that is not written like the others is refused, not skipped."""
+    table = ROLE_TABLE.search(readme)
+    if not table:
+        raise AssertionError("The README has no table headed | Role | For | Light | Dark |")
+    rows = []
+    for line in table.group(1).splitlines():
+        row = ROLE_ROW.fullmatch(line.strip())
+        if not row:
+            raise AssertionError(f"README role table: this row is not | `role` | for | `light` | `dark` |: {line!r}")
+        rows.append(row.groups())
+    return unique((role, {"light": light, "dark": dark}) for role, light, dark in rows)
 
 
 def contrast(first, second):
@@ -83,6 +103,18 @@ class HelperTests(unittest.TestCase):
         # The lightest gray that passes 4.5:1 on white, and the next one, which fails.
         self.assertAlmostEqual(contrast("#767676", "#FFFFFF"), 4.54, places=2)
         self.assertAlmostEqual(contrast("#777777", "#FFFFFF"), 4.48, places=2)
+        # One primary at a time: grays alone would pass with the three weights or the channels mixed up.
+        self.assertAlmostEqual(contrast("#FF0000", "#FFFFFF"), 4.00, places=2)
+        self.assertAlmostEqual(contrast("#00FF00", "#FFFFFF"), 1.37, places=2)
+        self.assertAlmostEqual(contrast("#0000FF", "#FFFFFF"), 8.59, places=2)
+
+    def test_readme_role_rows_are_all_read(self):
+        table = "| Role | For | Light | Dark |\n| --- | --- | --- | --- |\n| `bg` | The page | `paper` | `iron` | \n\nText.\n"
+        self.assertEqual(readme_roles(table), {"bg": {"light": "paper", "dark": "iron"}})
+        with self.assertRaisesRegex(AssertionError, "ink-4"):
+            readme_roles(table.replace("\n\n", "\n| `ink-4` | Disabled text | `gray-2` | none |\n\n"))
+        with self.assertRaisesRegex(AssertionError, "duplicate key 'bg'"):
+            readme_roles(table.replace("\n\n", "\n| `bg` | The page | `paper` | `iron` |\n\n"))
 
 
 class BrandColorTests(unittest.TestCase):
@@ -115,22 +147,28 @@ class BrandColorTests(unittest.TestCase):
                     self.assertIn(entry[theme], self.colors, f"{role}'s {theme} value is not a color in tokens.json")
 
     def test_readme_role_table_matches_tokens_json(self):
-        table = unique((role, {"light": light, "dark": dark}) for role, light, dark in ROLE_ROW.findall(self.readme))
+        table = readme_roles(self.readme)
         stated = {role: {theme: entry.get(theme) for theme in THEMES} for role, entry in self.roles.items()}
         self.assertEqual(table, stated, "The README's role table and tokens.json must list the same roles and values")
 
     def test_readme_shows_only_hex_values_that_tokens_json_defines(self):
-        shown = {value.upper() for value in re.findall(r"`(#\w+)`", self.readme)}
+        shown = re.findall(r"`(#\w+)`", self.readme) + re.findall(r"#[0-9A-Fa-f]{6}\b", self.readme)
         self.assertTrue(shown, "The README shows no hex values written as `#RRGGBB`")
-        self.assertEqual(shown - set(self.colors.values()), set(), "Change these in the README with the tokens")
+        undefined = {value.upper() for value in shown} - set(self.colors.values())
+        self.assertEqual(undefined, set(), "Change these in the README with the tokens")
+
+    def test_readme_color_table_gives_each_color_its_own_value(self):
+        table = unique(COLOR_ROW.findall(self.readme))
+        self.assertTrue(table, "The README's color table has no row written as | `token` | `#RRGGBB` |")
+        for name, value in table.items():
+            with self.subTest(color=name):
+                self.assertEqual(value.upper(), self.colors.get(name), f"{name} in the README's color table")
 
     def test_text_keeps_the_contrast_the_readme_requires(self):
-        for theme in THEMES:
-            for text in TEXT_ROLES:
-                for ground in GROUND_ROLES:
-                    with self.subTest(theme=theme, text=text, ground=ground):
-                        ratio = contrast(self.colors[self.roles[text][theme]], self.colors[self.roles[ground][theme]])
-                        self.assertGreaterEqual(ratio, 4.5, f"{text} on {ground} in the {theme} theme")
+        for theme, (text, ground) in itertools.product(THEMES, TEXT_PAIRS):
+            with self.subTest(theme=theme, text=text, ground=ground):
+                ratio = contrast(self.colors[self.roles[text][theme]], self.colors[self.roles[ground][theme]])
+                self.assertGreaterEqual(ratio, 4.5, f"{text} on {ground} in the {theme} theme")
 
 
 if __name__ == "__main__":
