@@ -4,7 +4,7 @@ import { reportProblems } from '../problems.ts';
 import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill, type RelationKind } from './catalog.ts';
 import { exists, listFiles, listFolders, readText, repoRoot } from './files.ts';
 import { requireString, splitFrontmatter } from './frontmatter.ts';
-import { alsoInstalls, installerFacts, parseRequirements, type InstallerFacts, type Requirements } from './installer.ts';
+import { alsoInstalls, installerFacts, parseRequirements, withNewlines, type InstallerFacts, type Requirements } from './installer.ts';
 import { parseReadme, type Readme, type ReadmeSkillRow } from './readme.ts';
 import { invokedSkill, parseScenarios, type Scenario } from './scenarios.ts';
 import { repositoryVersion } from './version.ts';
@@ -195,8 +195,7 @@ export function loadRepository(root = repoRoot(), websiteRoot = process.cwd()): 
   const problems: string[] = [];
   const names = listFolders(root, 'skills').filter((name) => exists(root, `skills/${name}/SKILL.md`));
   const nameSet = new Set(names);
-  // Git on Windows may end lines with \r\n, which Python reads as \n.
-  const installerSource = readText(root, 'install.py').replace(/\r\n/g, '\n');
+  const installerSource = withNewlines(readText(root, 'install.py'));
   const requirements = parseRequirements(installerSource);
   const installer = installerFacts(installerSource);
   problems.push(...installer.problems);

@@ -1,5 +1,6 @@
 import { readText } from './repo/files.ts';
 import { getRepository } from './repo/index.ts';
+import { withNewlines } from './repo/installer.ts';
 
 /** One option of install.py, from its argparse definition: the flag, its value's name and its help text. */
 export interface InstallerOption {
@@ -158,7 +159,7 @@ function namedStrings(source: string, name: string): Strings {
   if (statements.length === 0) return { problem: `install.py gives ${name} no value at its top level` };
   if (statements.length > 1) return { problem: `${name} is named by ${statements.length} statements at install.py's top level (lines ${statements.join(', ')}), so what it holds may change after it is given` };
   const only = new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'm').exec(code);
-  if (only === null) return { problem: `the one statement that names ${name}, on line ${statements.join('')}, is not ${name} = and a dict, list, tuple or set, which is all the website reads` };
+  if (only === null) return { problem: `the one statement that names ${name}, on line ${statements.join('')}, does not start ${name} = and then (, [ or {, which is all the website reads` };
   const open = only.index + only[0].length - 1;
   const close = closing(code, open);
   if (close === -1 || !/^[ \t]*(?:\n|$)/.test(code.slice(close + 1))) return { problem: `the value of ${name} goes on after its brackets (line ${lineAt(source, close === -1 ? open : close)})` };
@@ -299,8 +300,7 @@ function checkNoMetavar(call: Call, flag: string, help: string, source: string):
  * shown by its long flag, so "-f", "--force" is --force.
  */
 export function installerOptions(text = readText(getRepository().root, 'install.py')): InstallerOption[] {
-  // Git on Windows may end lines with \r\n, which Python reads as \n.
-  const source = text.replace(/\r\n/g, '\n');
+  const source = withNewlines(text);
   const options: InstallerOption[] = [];
   for (const call of addArgumentCalls(source)) {
     const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(call.commentless)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');
