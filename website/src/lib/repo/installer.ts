@@ -19,10 +19,16 @@ export function installerText(text: string): string {
   if (odd?.[0] === '\r') {
     throw new Error(`install.py line ${lineAt(odd.index)} has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.`);
   }
-  if (odd?.[0] === '\f') throw new Error(`install.py line ${lineAt(odd.index)} has a form feed, which Python reads in ways the website does not.`);
-  for (const [index, line] of source.split('\n', 2).entries()) {
+  if (odd?.[0] === '\f') {
+    throw new Error(`install.py line ${lineAt(odd.index)} has a form feed, which Python reads in ways the website does not. Remove it, or write \\f where a string holds one.`);
+  }
+  // Python reads a declaration on line 2 only when line 1 is blank or a comment, and takes utf8,
+  // utf_8 and any name that starts utf-8-, such as utf-8-unix, for UTF-8.
+  const [first = '', second = ''] = source.split('\n', 2);
+  for (const [index, line] of (/^[ \t]*(?:#|$)/.test(first) ? [first, second] : [first]).entries()) {
     const encoding = /^[ \t]*#.*?coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1];
-    if (encoding !== undefined && !/^utf[-_]?8$/i.test(encoding)) {
+    const name = encoding?.toLowerCase().replace(/_/g, '-');
+    if (encoding !== undefined && name !== 'utf-8' && name !== 'utf8' && !name?.startsWith('utf-8-')) {
       throw new Error(`install.py line ${index + 1} declares the encoding ${encoding}, and the website reads install.py as UTF-8 only.`);
     }
   }
@@ -152,28 +158,39 @@ interface Imported {
 }
 
 /**
- * The line with its comment removed and the text of its strings blanked, so a # or ; inside quotes
- * can't hide code or pass for it. Strings that span lines are left to the parse in the unit tests.
+ * One line of Python as far as the line alone shows it: its code, with what is inside its strings
+ * left out and their quotes kept, and whether a comment ends it. A string opens at ', ", ''' or
+ * """ and closes at the same quotes with no backslash before them. Strings that span lines are left
+ * to the parse in the unit tests.
  */
-function codeOf(line: string): string {
+function readLine(line: string): { readonly code: string; readonly comment: boolean } {
   let code = '';
   let quote: string | undefined;
   for (let i = 0; i < line.length; i += 1) {
     const char = line[i] ?? '';
     if (quote !== undefined) {
       if (char === '\\') i += 1;
-      else if (char === quote) {
+      else if (line.startsWith(quote, i)) {
+        code += quote;
+        i += quote.length - 1;
         quote = undefined;
-        code += char;
       }
       continue;
     }
-    if (char === '#') break;
-    if (char === '"' || char === "'") quote = char;
+    if (char === '#') return { code, comment: true };
+    if (char === '"' || char === "'") {
+      quote = line.startsWith(char.repeat(3), i) ? char.repeat(3) : char;
+      code += quote;
+      i += quote.length - 1;
+      continue;
+    }
     code += char;
   }
-  return code;
+  return { code, comment: false };
 }
+
+/** The line with its comment removed and the text of its strings blanked (readLine), so a # or ; inside quotes can't hide code or pass for it. */
+const codeOf = (line: string) => readLine(line).code;
 
 /**
  * The imports on one logical line, wherever they sit: indented in a function, after a semicolon,
@@ -198,23 +215,9 @@ function importsOn(line: string): Imported[] {
 
 /**
  * Whether a line goes on to the next, as Python reads it: it ends in a backslash outside any
- * comment, in code or in a string. A comment ends at its line, whatever its last character.
+ * comment (readLine), in code or in a string. A comment ends at its line, whatever its last character.
  */
-function continues(line: string): boolean {
-  if (!line.endsWith('\\')) return false;
-  let quote: string | undefined;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i] ?? '';
-    if (quote !== undefined) {
-      if (char === '\\') i += 1;
-      else if (char === quote) quote = undefined;
-      continue;
-    }
-    if (char === '#') return false;
-    if (char === '"' || char === "'") quote = char;
-  }
-  return true;
-}
+const continues = (line: string) => line.endsWith('\\') && !readLine(line).comment;
 
 /** Lines that go on to the next (continues) joined to it, each logical line with its first line number. */
 function logicalLines(lines: readonly string[]): { text: string; at: number }[] {
