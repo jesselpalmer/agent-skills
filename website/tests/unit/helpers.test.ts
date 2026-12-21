@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -161,15 +161,22 @@ describe('the link beside a quote', () => {
   });
 
   test('goes to the whole file, without reading it, when a claim may not cite it, even a file that holds the quote', () => {
-    // checkCatalog reports these; the link only has to keep a dev server rendering.
-    const cited: [string, string][] = [
-      ['AGENTS.md', 'Merge pull requests with a merge commit'],
-      ['website/README.md', 'The Codepail website.'],
-      ['skills/ci', 'Anything.'],
-    ];
-    for (const [source, quote] of cited) {
-      if (!source.startsWith('skills/')) expect(readFileSync(path.join(root, source), 'utf8'), source).toContain(quote);
-      expect(quoteLink(root, { quote, source }), source).toEqual({ href: sourceUrl(source), where: undefined });
+    // checkCatalog reports these; the link only has to keep a dev server rendering. In a throwaway
+    // repository, so the test reads no file outside the inputs and website/.
+    const tmp = mkdtempSync(path.join(tmpdir(), 'codepail-quote-links-'));
+    try {
+      for (const folder of ['website', 'skills/ci', 'tests']) mkdirSync(path.join(tmp, folder), { recursive: true });
+      writeFileSync(path.join(tmp, 'AGENTS.md'), 'Held here.\n');
+      writeFileSync(path.join(tmp, 'LICENSE'), 'Held here.\n');
+      writeFileSync(path.join(tmp, 'website', 'README.md'), 'Held here.\n');
+      symlinkSync(path.join('..', 'LICENSE'), path.join(tmp, 'tests', 'license.md'));
+      for (const source of ['AGENTS.md', 'website/README.md', 'skills/ci', 'tests/license.md']) {
+        expect(quoteLink(tmp, { quote: 'Held here.', source }), source).toEqual({ href: sourceUrl(source), where: undefined });
+      }
+      // The file the link leads to is citable itself.
+      expect(quoteLink(tmp, { quote: 'Held here.', source: 'LICENSE' })).toEqual({ href: linesUrl('LICENSE', 1, 1), where: 'line 1' });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

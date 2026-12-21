@@ -4,7 +4,7 @@ import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
 import { DIGEST_LENGTH, skillDigest } from './digest.ts';
 import { exists, isFile, readText, realPath, refusal } from './files.ts';
-import { isBuiltFrom, isInput } from './inputs.ts';
+import { isBuiltFrom, isInput, normalPath } from './inputs.ts';
 
 /**
  * A file's path from the repository's root, written the one way every reader agrees on: forward
@@ -21,12 +21,15 @@ const repoPath = z
   );
 
 /**
- * Why a file can't back a claim on the site, or null when it can. A claim cites an input, never
- * the site's own text in website/, which would let a claim quote itself. The site must be able to
- * read it (refusal in files.ts), it must be a file, and not a symbolic link: GitHub shows a link's
- * target path, not the text it leads to, so the claim cites the file the link leads to instead.
+ * Why a file can't back a claim on the site, or null when it can. A claim cites an input, written
+ * from the repository's root in normal form, never the site's own text in website/, which would
+ * let a claim quote itself. The site must be able to read it (refusal in files.ts), it must be a
+ * file, and it must not be reached through a symbolic link, its own or a folder's: GitHub shows a
+ * link as the path it points to, not the text it leads to, so the claim cites that file instead.
  */
 export function uncitable(root: string, file: string): string | null {
+  const normal = normalPath(file);
+  if (file !== normal) return `cites ${file}, which should be written ${normal}, from the repository's root.`;
   if (!isInput(file)) {
     return isBuiltFrom(file)
       ? `cites ${file}, which is the site's own text. Cite the file in the inputs (src/lib/repo/inputs.ts) that says it, such as the skill's SKILL.md, the README or a test.`
@@ -81,13 +84,13 @@ const skill = z.strictObject({
       .strictObject({
         say: z.string().min(1),
         sayIsVerbatim: z.literal(false).optional(),
-        /** The file that says `say` word for word, when it is not the evidence's file. */
+        /** The file that says `say`, in any letter case, when it is not the evidence's file. */
         sayIn: repoPath.optional(),
         effect: z.string().min(1),
         evidence,
       })
       .refine((m) => m.sayIsVerbatim !== false || m.sayIn === undefined, {
-        message: 'sayIn names the file that says it word for word, so it has no use with sayIsVerbatim: false',
+        message: 'sayIn names the file that says it, so it has no use with sayIsVerbatim: false',
         path: ['sayIn'],
       }),
   ).default([]),

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill } from '../../src/lib/repo/catalog.ts';
+import { checkCatalog, loadCatalog, uncitable, type Catalog, type CatalogSkill } from '../../src/lib/repo/catalog.ts';
 import { exists, listFolders, repoRoot } from '../../src/lib/repo/files.ts';
 
 const root = repoRoot();
@@ -70,20 +70,25 @@ describe('the catalog check', () => {
     expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci, which is a folder\. Cite a file in it\./);
   });
 
-  test('reports a claim that cites a symbolic link, wherever it leads, since GitHub shows only where it points', () => {
+  test("reports a claim that cites a symbolic link, to a file outside, to nothing, to the site's own text or to an input, since GitHub shows only where it points", () => {
     const tmp = mkdtempSync(path.join(tmpdir(), 'codepail-cite-links-'));
     try {
-      // In tests/, not in a skill's folder, where a link stops the skill's fingerprint first.
+      // In tests/, where a real build would meet them: in a skill's folder, listing the skill would
+      // stop first on a link to nothing or outside.
       mkdirSync(path.join(tmp, 'tests'));
+      mkdirSync(path.join(tmp, 'website'));
       writeFileSync(path.join(tmp, 'AGENTS.md'), '# Agents\n');
       writeFileSync(path.join(tmp, 'LICENSE'), 'MIT License\n');
+      writeFileSync(path.join(tmp, 'website', 'README.md'), 'MIT License\n');
       symlinkSync(path.join('..', 'AGENTS.md'), path.join(tmp, 'tests', 'linked.md'));
       symlinkSync('missing.md', path.join(tmp, 'tests', 'gone.md'));
+      symlinkSync(path.join('..', 'website', 'README.md'), path.join(tmp, 'tests', 'site.md'));
       symlinkSync(path.join('..', 'LICENSE'), path.join(tmp, 'tests', 'license.md'));
       // No skill names, so nothing is fingerprinted: only the citations are checked against tmp.
       const cite = (source: string) => checkCatalog(withSkill('ci', (e) => (e.reachEvidence = { quote: 'MIT License', source })), tmp, []).join('\n');
       expect(cite('tests/linked.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/linked\.md, but tests\/linked\.md is read through a symbolic link as AGENTS\.md, which is outside/);
       expect(cite('tests/gone.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/gone\.md, but tests\/gone\.md is a symbolic link to missing\.md, which does not exist\./);
+      expect(cite('tests/site.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/site\.md, which is read through a symbolic link as website\/README\.md, the site's own text\. Cite the file in the inputs that says it\./);
       expect(cite('tests/license.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/license\.md, which is read through a symbolic link as LICENSE\. Cite LICENSE itself, the file GitHub shows\./);
       expect(cite('LICENSE')).not.toMatch(/skills\.ci\.reachEvidence/);
     } finally {
@@ -107,6 +112,13 @@ describe('the catalog check', () => {
     }
   });
 
+  test('reports a path that is not written in normal form, though only the schema lets one through', () => {
+    for (const [written, normal] of [['./README.md', 'README.md'], ['skills//ci/SKILL.md', 'skills/ci/SKILL.md'], ['skills/ci/../ci/SKILL.md', 'skills/ci/SKILL.md']]) {
+      expect(uncitable(root, written ?? ''), written).toBe(`cites ${written}, which should be written ${normal}, from the repository's root.`);
+    }
+    expect(uncitable(root, 'skills/ci/SKILL.md')).toBeNull();
+  });
+
   test('stops on a phrase marked as not verbatim that still names a file that says it', () => {
     const text = readFileSync(path.join('src', 'data', 'skills.yaml'), 'utf8');
     const website = mkdtempSync(path.join(tmpdir(), 'codepail-catalog-'));
@@ -115,7 +127,7 @@ describe('the catalog check', () => {
       const changed = text.replace(/^(\s+)sayIsVerbatim: false\n/m, '$1sayIsVerbatim: false\n$1sayIn: README.md\n');
       expect(changed).not.toBe(text);
       writeFileSync(path.join(website, 'src', 'data', 'skills.yaml'), changed);
-      expect(() => loadCatalog(website)).toThrow(/sayIn names the file that says it word for word, so it has no use with sayIsVerbatim: false/);
+      expect(() => loadCatalog(website)).toThrow(/sayIn names the file that says it, so it has no use with sayIsVerbatim: false/);
     } finally {
       rmSync(website, { recursive: true, force: true });
     }

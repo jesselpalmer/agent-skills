@@ -139,7 +139,7 @@ describe('what the site may read: website/ and the inputs, nothing else', () => 
       expect(refusal(root, 'skills/out/new.md')).toMatch(/^skills\/out\/new\.md is read through a symbolic link as evals\/new\.md, which is outside/);
       expect(refusal(root, 'skills/nowhere/SKILL.md')).toBe('skills/nowhere/SKILL.md is in skills/nowhere, a symbolic link to gone, which does not exist.');
       expect(refusal(root, 'skills/chain/SKILL.md')).toBe('skills/chain/SKILL.md is in skills/chain, a symbolic link to nowhere, which leads nowhere.');
-      expect(refusal(root, 'skills/loop')).toBe('skills/loop is a symbolic link to loop, which leads back to itself in a loop.');
+      expect(refusal(root, 'skills/loop')).toBe('skills/loop is a symbolic link to loop, which ends in a loop of symbolic links.');
       // A listing names the first such link by name, the same on every machine.
       expect(() => listFolders(root, 'skills')).toThrow(/^skills\/chain is a symbolic link to nowhere, which leads nowhere\.$/);
       // Refused before the disk is asked, which would throw a less useful error.
@@ -197,7 +197,7 @@ describe('the code in src/', () => {
   const read = (file: string) => readFileSync(file, 'utf8');
 
   test('imports nothing outside website/ and the inputs, read as files.ts reads them', () => {
-    // Every way a file in src/ can pull in another: import … from '…', export … from '…',
+    // The ways files in src/ pull in another today: import … from '…', export … from '…',
     // import '…', import('…'), import.meta.glob('…') or import.meta.glob(['…', …]),
     // new URL('…', import.meta.url), and in styles @import '…' and url(…), quoted or not. A
     // package's name doesn't start with . or /, and is in website/. A path that starts with one /
@@ -234,7 +234,7 @@ describe('the code in src/', () => {
     expect(outsideWebsite).toContain('brand/tokens.css');
   });
 
-  test('reads the disk only through files.ts or for website/ itself, and runs git only for the commit and its release tags', () => {
+  test('lets only files.ts and a fixed list of files that read website/ import node:fs, and only commit.ts and site.ts import child_process', () => {
     // import … from 'fs', import('fs') or require('fs'), with or without node: and /promises.
     const using = (module: string) => sources.filter((file) => new RegExp(String.raw`(?:\bfrom\s*|\bimport\(\s*|\brequire\(\s*)['"](?:node:)?${module}['"]`).test(read(file)));
     expect(using(String.raw`fs(?:\/promises)?`)).toEqual([

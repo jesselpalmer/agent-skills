@@ -25,6 +25,7 @@ export const site = {
     /** Waiting for the maintainer to confirm a personal site. Pages show a marked placeholder until then. */
     website: null as string | null,
   },
+  /** An SPDX license id: the structured data links to opensource.org/licenses/<id>, and LICENSE must start "<id> License" (about.astro). */
   license: 'MIT',
   /**
    * The latest release tag, such as 'v1.0.0', or null before the first release. Set it when you

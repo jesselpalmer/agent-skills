@@ -10,12 +10,16 @@
  *
  * Every link to a file in the repository must point into website/ or one of the inputs in
  * src/lib/repo/inputs.ts, read as src/lib/repo/files.ts reads files (refusal), since a change
- * anywhere else would not build the site again. It must name the file itself, not a symbolic
- * link to it, since GitHub shows only where a link points. Links to lines at the commit the
- * recorded runs ran on are the exception, since what a commit holds never changes. A link to the
- * repository's files that this check can't read, such as a raw file, HEAD, a short hash, or a
- * file's history or blame, is refused (isRepositoryFileForm). The repository's other GitHub
- * pages, such as a commit, an issue or a run, are external links.
+ * anywhere else would not build the site again. It must name the file itself, not reach it
+ * through a symbolic link, its own or a folder's, since GitHub shows only where a link points.
+ * Links to lines at the commit the recorded runs ran on are the exception, since what a commit
+ * holds never changes. A link to the repository's files that this check can't read, such as a raw
+ * file, HEAD, a short hash, or a file's history or blame, is refused (isRepositoryFileForm). The
+ * repository's other GitHub pages, such as a commit, an issue or a run, are external links.
+ *
+ * Every other link must be http, https, or mailto: with an address, the schemes the site keeps
+ * from the repository's Markdown (SAFE_SCHEMES in src/lib/markdown.ts). Nothing can check where
+ * another scheme leads, or that an address takes mail.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
@@ -30,6 +34,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
 import { realPath, refusal } from '../src/lib/repo/files.ts';
+import { normalPath } from '../src/lib/repo/inputs.ts';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -237,14 +242,17 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   const missing = missingCommit(ref);
   if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, ${missing}`);
   if (repoPath === '') return fail(`${page}: ${url} links to the recorded runs' commit without naming a file`);
-  let kind;
-  try {
-    kind = git(['cat-file', '-t', `${ref}:${repoPath}`]).trim();
-  } catch (error) {
-    return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error)}`);
+  // ls-tree names the entry at the path with its mode: 100644 or 100755 for a file, 120000 for a
+  // symbolic link, 040000 for a folder, 160000 for a submodule. git show would print a folder as a
+  // list of its files and a link as the path it points to, which have lines too.
+  const mode = /^(\d{6}) /.exec(git(['ls-tree', ref, '--', repoPath.replace(/\/$/, '')]))?.[1];
+  const at = `at commit ${ref.slice(0, 7)}`;
+  if (mode === undefined) return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have`);
+  if (mode === '120000') return fail(`${page}: ${url} points to ${repoPath}, which is a symbolic link ${at}. Link to the file it points to, which GitHub shows.`);
+  if (mode !== '100644' && mode !== '100755') {
+    const kind = mode === '040000' ? 'a folder' : mode === '160000' ? 'a submodule' : `an entry of mode ${mode}`;
+    return fail(`${page}: ${url} points to ${repoPath}, which is ${kind} ${at}, not a file`);
   }
-  // git show prints a folder as a list of its files, which has lines too.
-  if (kind !== 'blob') return fail(`${page}: ${url} points to ${repoPath}, which is a ${kind === 'tree' ? 'folder' : kind} at commit ${ref.slice(0, 7)}, not a file`);
   const text = git(['show', `${ref}:${repoPath}`]);
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
@@ -267,7 +275,7 @@ const unlinkable = (repoPath) => (repoPath === '' ? null : refusal(repoRoot, rep
 function throughLink(repoPath) {
   if (repoPath === '') return null;
   const real = realPath(repoRoot, repoPath);
-  return real === path.posix.normalize(repoPath).replace(/\/$/, '') ? null : real;
+  return real === normalPath(repoPath) ? null : real;
 }
 
 /** GitHub's views of a repository's files. A link to one must be in the form repositoryFileLink reads. */
@@ -307,6 +315,24 @@ function parsed(url, base) {
   return URL.canParse(url, base) ? new URL(url, base) : null;
 }
 const NOT_A_URL = 'is not a valid URL';
+const NOT_WEB = 'is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.';
+const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto:someone@example.com.';
+
+/** An email address, as the part of a mailto: link before any ?, such as someone@example.com. */
+const MAIL_ADDRESS = /^[^\s@,]+@[^\s@,.]+(?:\.[^\s@,.]+)+$/;
+
+/**
+ * Why a link that is not on this site and not to the repository's files fails, or null when it
+ * passes: http and https links pass (check-external-links.mjs fetches the pages' links in CI), and
+ * so do mailto: links that name one address, or several separated by commas.
+ */
+function otherLinkProblem(resolved) {
+  if (/^https?:$/.test(resolved.protocol)) return null;
+  if (resolved.protocol !== 'mailto:') return NOT_WEB;
+  const to = decoded(resolved.pathname);
+  if (to === null) return BAD_ESCAPE;
+  return to.split(',').every((address) => MAIL_ADDRESS.test(address)) ? null : NO_ADDRESS;
+}
 
 function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment) {
   const repoPath = decoded(encodedPath ?? '');
@@ -320,10 +346,10 @@ function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment)
   }
   const refused = unlinkable(repoPath);
   if (refused !== null) return fail(`${page}: ${url} points to ${repoPath}, but ${refused}`);
-  const linked = throughLink(repoPath);
-  if (linked !== null) return fail(`${page}: ${url} points to ${repoPath}, which is read through a symbolic link as ${linked}. Link to ${linked} itself, which GitHub shows.`);
   const target = path.join(repoRoot, repoPath);
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);
+  const linked = throughLink(repoPath);
+  if (linked !== null) return fail(`${page}: ${url} points to ${repoPath}, which is read through a symbolic link as ${linked}. Link to ${linked} itself, which GitHub shows.`);
   const isFolder = statSync(target).isDirectory();
   if (isFolder !== (kind === 'tree')) {
     fail(`${page}: ${url} uses /${kind}/ for a ${isFolder ? 'folder' : 'file'}`);
@@ -361,10 +387,10 @@ for (const [page, { links }] of pages) {
         checkRepositoryLink(page, url, match[1], match[2], match[3], match[4]);
       } else if (isRepositoryFileForm(resolved)) {
         fail(`${page}: ${url} ${UNCHECKABLE}`);
-      } else if (!/^https?:$/.test(resolved.protocol)) {
-        fail(`${page}: ${url} is not a web link`);
       } else {
-        external++;
+        const problem = otherLinkProblem(resolved);
+        if (problem !== null) fail(`${page}: ${url} ${problem}`);
+        else if (resolved.protocol !== 'mailto:') external++;
       }
       continue;
     }
@@ -434,7 +460,10 @@ for (const file of textFiles) {
       const match = repositoryFileLink.exec(url);
       if (match) checkRepositoryLink(where, url, match[1], match[2], match[3], match[4]);
       else if (isRepositoryFileForm(resolved)) fail(`${where}: ${url} ${UNCHECKABLE}`);
-      else if (!/^https?:$/.test(resolved.protocol)) fail(`${where}: ${url} is not a web link`);
+      else {
+        const problem = otherLinkProblem(resolved);
+        if (problem !== null) fail(`${where}: ${url} ${problem}`);
+      }
       continue;
     }
     if (url !== resolved.href) fail(`${where}: ${url} should be an absolute URL on ${site.origin}, so it works wherever the file is read`);
