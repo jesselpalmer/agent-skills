@@ -52,9 +52,15 @@ describe("the installer's options", () => {
     ]);
   });
 
-  test('refuse an option with no help text, since the site shows it beside the flag', () => {
+  test('refuse an option with no help text, and read help written with spaces around =', () => {
     expect(() => installerOptions('parser.add_argument("--s", action="store_true")\n')).toThrow(/--s has no help text/);
     expect(installerOptions('parser.add_argument("--t", help = "Spaced.")\n')).toEqual([{ flag: '--t', metavar: null, help: 'Spaced.' }]);
+  });
+
+  test('read a metavar as they read help, and only a keyword argument, never text inside a string', () => {
+    expect(installerOptions('parser.add_argument("--u", metavar = "FOLDER", help="Into.")\n')).toEqual([{ flag: '--u', metavar: 'FOLDER', help: 'Into.' }]);
+    expect(() => installerOptions('parser.add_argument("--v", nargs=2, metavar=("A", "B"), help="Two.")\n')).toThrow(/could not read the metavar of --v \(metavar=\("A", "B"\), help="Two\."\)\. Keep it a plain string/);
+    expect(installerOptions('parser.add_argument("--w", default="--help=no", help="Real.")\n')).toEqual([{ flag: '--w', metavar: null, help: 'Real.' }]);
   });
 
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {

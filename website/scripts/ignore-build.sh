@@ -1,18 +1,25 @@
 #!/bin/sh
-# Vercel's Ignored Build Step (ignoreCommand in vercel.json), run from website/. Exiting 0 skips
-# the deployment and anything else builds it. It skips only when nothing the site is built from has
-# changed since the branch's last successful deployment: website/ itself and the repository files
-# and folders listed in src/lib/repo/inputs.ts. When it can't tell, such as on a branch's first
-# deployment or when the last successful deployment's commit is not in Vercel's shallow clone, it
-# builds. Either way it says why in the build log.
+# Vercel's "Ignored Build Step" (vercel.json runs it from website/): exit 0 skips the build, exit
+# 1 builds. It skips only when nothing the site is built from has changed since the last
+# successful deployment: website/ itself and every input in src/lib/repo/inputs.ts. When it can't
+# tell, it builds. Either way it says why in the build log. A change to an environment variable,
+# such as an analytics ID, changes no file, so redeploy by hand after one.
 # tests/unit/inputs.test.ts runs this script in a throwaway repository, changing each input in turn.
 previous="$VERCEL_GIT_PREVIOUS_SHA"
 if [ -z "$previous" ]; then
-  echo "ignore-build: building, because this branch has no earlier successful deployment to compare with."
+  echo "ignore-build: building, because Vercel named no earlier successful deployment of this branch to compare with (VERCEL_GIT_PREVIOUS_SHA is empty)."
   exit 1
 fi
-if ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
-  echo "ignore-build: building, because this clone doesn't have $previous, the last successful deployment's commit."
+case "$previous" in
+  *[!0-9a-f]*) full=no ;;
+  *) if [ "${#previous}" -eq 40 ]; then full=yes; else full=no; fi ;;
+esac
+if [ "$full" = no ]; then
+  echo "ignore-build: building, because VERCEL_GIT_PREVIOUS_SHA is $previous, not a commit's full hash."
+  exit 1
+fi
+if ! said=$(git cat-file -e "$previous^{commit}" 2>&1); then
+  echo "ignore-build: building, because git can't find $previous, the last successful deployment's commit, in this clone. git: ${said:-no message}"
   exit 1
 fi
 git diff --quiet "$previous" HEAD -- . ../skills ../tests ../README.md ../CONTRIBUTING.md ../install.py ../LICENSE ../brand ../.github/workflows

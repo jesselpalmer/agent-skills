@@ -9,10 +9,12 @@
  * network and can fail for reasons outside this repository.
  *
  * Every link to a file in the repository must point into website/ or one of the inputs in
- * src/lib/repo/inputs.ts, since a change anywhere else would not build the site again. Links to
- * lines at the recorded runs' commit are the exception: that commit never changes. A link to a
- * repository file in any other form, such as a raw file or a short hash, is refused, since it
- * can't be checked.
+ * src/lib/repo/inputs.ts, read as src/lib/repo/files.ts reads files (refusal), since a change
+ * anywhere else would not build the site again. Links to lines at the commit the recorded runs
+ * ran on are the exception, since what a commit holds never changes. A link to the repository's
+ * files that this check can't read, such as a raw file, HEAD, a short hash, or a file's history
+ * or blame, is refused (isRepositoryFileForm). The repository's other GitHub pages, such as a
+ * commit, an issue or a run, are external links.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
@@ -26,7 +28,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
-import { isRepositoryInput } from '../src/lib/repo/inputs.ts';
+import { refusal } from '../src/lib/repo/files.ts';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -235,7 +237,7 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, ${missing}`);
   let text;
   try {
-    text = git(['show', `${ref}:${decodeURIComponent(repoPath)}`]);
+    text = git(['show', `${ref}:${repoPath}`]);
   } catch (error) {
     return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error)}`);
   }
@@ -246,27 +248,64 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have at ${ref.slice(0, 7)}`);
 }
 
-/** Whether the site is built from a path in the repository (isRepositoryInput). The empty path is the repository itself. */
-const builtFrom = (repoPath) => repoPath === '' || isRepositoryInput(repoPath);
+/**
+ * Why a link may not point to a path in the repository, or null when it may: the reasons in
+ * refusal (src/lib/repo/files.ts). The empty path is the repository's root (/tree/main/), which a
+ * link may name although the root is not an input.
+ */
+const unlinkable = (repoPath) => (repoPath === '' ? null : refusal(repoRoot, repoPath));
+
+/** GitHub's views of a repository's files. A link to one must be in the form repositoryFileLink reads. */
+const FILE_VIEWS = new Set(['blob', 'tree', 'raw', 'blame', 'edit']);
 
 /**
- * A link to a file of this repository that repositoryFileLink does not read, so nothing here could
- * check it: a raw file, ?raw=true, HEAD, a short hash, another branch, or the name in other case.
+ * Whether a parsed URL goes to a file or folder of this repository on GitHub, in any form: under
+ * one of FILE_VIEWS or the history of a path under /commits/, on github.com or www.github.com,
+ * with the owner and name in any letter case, with .git or without; or any file on
+ * raw.githubusercontent.com. Call it only for a URL repositoryFileLink did not match: what is left
+ * is a form nothing here can check, so the link is refused. The repository's other pages, such as
+ * a commit, an issue or a run, are ordinary external links.
  */
-const uncheckableFileLink = (url) => /^https:\/\/(?:github\.com\/jesselpalmer\/codepail\/(?:blob|tree|raw)\/|raw\.githubusercontent\.com\/jesselpalmer\/codepail\/)/i.test(url);
-const UNCHECKABLE = "links to a file of this repository in a form this check can't follow. Link to /blob/ or /tree/ at main or at the commit the site describes";
+function isRepositoryFileForm(resolved) {
+  const host = resolved.hostname.toLowerCase();
+  const [owner = '', name = '', view = '', , ...rest] = resolved.pathname.split('/').slice(1).map((part) => part.toLowerCase());
+  const ours = owner === 'jesselpalmer' && name.replace(/\.git$/, '') === 'codepail';
+  if (host === 'raw.githubusercontent.com') return ours;
+  if (host !== 'github.com' && host !== 'www.github.com') return false;
+  return ours && (FILE_VIEWS.has(view) || (view === 'commits' && rest.some((part) => part !== '')));
+}
+const UNCHECKABLE =
+  "links to the repository's files in a form this check can't follow. Write https://github.com/jesselpalmer/codepail/blob/ or /tree/, then main or the full hash of the commit the site describes, then the path, with no query other than ?plain=1";
 
-function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
+/** Percent-decoded text, or null when an escape in it does not decode, which the caller reports as BAD_ESCAPE. */
+function decoded(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+const BAD_ESCAPE = 'has a % escape that does not decode';
+
+/** A link parsed against a base URL, or null when it is no URL at all, which the caller reports as NOT_A_URL. */
+function parsed(url, base) {
+  return URL.canParse(url, base) ? new URL(url, base) : null;
+}
+const NOT_A_URL = 'is not a valid URL';
+
+function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment) {
+  const repoPath = decoded(encodedPath ?? '');
+  const fragment = encodedFragment === undefined ? undefined : decoded(encodedFragment);
+  if (repoPath === null || fragment === null) return fail(`${page}: ${url} ${BAD_ESCAPE}`);
   if (ref !== 'main') {
     const expected = siteCommit();
     if (ref !== expected && kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
     if (expected === null) fail(`${page}: ${url} is pinned to a commit, and the repository's commit is unknown (git: ${unknownCommit}). Set CODEPAIL_COMMIT.`);
     else if (ref !== expected) fail(`${page}: ${url} is pinned to ${ref.slice(0, 7)}, not ${expected.slice(0, 7)}, the commit the site describes`);
   }
-  if (!builtFrom(decodeURIComponent(repoPath))) {
-    return fail(`${page}: ${url} points to ${repoPath}, which is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again`);
-  }
-  const target = path.join(repoRoot, decodeURIComponent(repoPath));
+  const refused = unlinkable(repoPath);
+  if (refused !== null) return fail(`${page}: ${url} points to ${repoPath}, but ${refused}`);
+  const target = path.join(repoRoot, repoPath);
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);
   const isFolder = statSync(target).isDirectory();
   if (isFolder !== (kind === 'tree')) {
@@ -293,13 +332,17 @@ let external = 0;
 
 for (const [page, { links }] of pages) {
   for (const { url } of links) {
-    const resolved = new URL(url, new URL(page, site));
+    const resolved = parsed(url, new URL(page, site));
+    if (resolved === null) {
+      fail(`${page}: ${url} ${NOT_A_URL}`);
+      continue;
+    }
     if (resolved.origin !== site.origin) {
       const match = repositoryFileLink.exec(url);
       if (match) {
         repository++;
         checkRepositoryLink(page, url, match[1], match[2], match[3], match[4]);
-      } else if (uncheckableFileLink(url)) {
+      } else if (isRepositoryFileForm(resolved)) {
         fail(`${page}: ${url} ${UNCHECKABLE}`);
       } else if (/^https?:/.test(resolved.protocol)) {
         external++;
@@ -307,7 +350,12 @@ for (const [page, { links }] of pages) {
       continue;
     }
     internal++;
-    const target = decodeURIComponent(resolved.pathname);
+    const target = decoded(resolved.pathname);
+    const fragment = decoded(resolved.hash.slice(1));
+    if (target === null || fragment === null) {
+      fail(`${page}: ${url} ${BAD_ESCAPE}`);
+      continue;
+    }
     if (target !== '/' && target.endsWith('/')) fail(`${page}: ${url} has a trailing slash; the site serves ${target.slice(0, -1)}`);
     if (target.endsWith('.html')) fail(`${page}: ${url} ends in .html; the site serves clean URLs`);
     const targetPage = pages.get(target);
@@ -315,7 +363,6 @@ for (const [page, { links }] of pages) {
       if (!staticFiles.has(target)) fail(`${page}: ${url} points to ${target}, which the build does not have`);
       continue;
     }
-    const fragment = decodeURIComponent(resolved.hash.slice(1));
     if (fragment && !targetPage.ids.has(fragment)) fail(`${page}: ${url} points to #${fragment}, which ${target} has no id for`);
   }
 }
@@ -353,24 +400,35 @@ for (const file of textFiles) {
     if (url.startsWith('#')) {
       // A link within the page the copy was made from.
       const page = pages.get(copies.get(where) ?? '');
+      const id = decoded(url.slice(1));
       if (page === undefined) fail(`${where}: ${url} is a link within a page, in a file that is no page's copy`);
-      else if (!page.ids.has(decodeURIComponent(url.slice(1)))) fail(`${where}: ${url} points to an id that ${copies.get(where)} does not have`);
+      else if (id === null) fail(`${where}: ${url} ${BAD_ESCAPE}`);
+      else if (!page.ids.has(id)) fail(`${where}: ${url} points to an id that ${copies.get(where)} does not have`);
       continue;
     }
-    const resolved = new URL(url, site);
+    const resolved = parsed(url, site);
+    if (resolved === null) {
+      fail(`${where}: ${url} ${NOT_A_URL}`);
+      continue;
+    }
     if (resolved.origin !== site.origin) {
       const match = repositoryFileLink.exec(url);
       if (match) checkRepositoryLink(where, url, match[1], match[2], match[3], match[4]);
-      else if (uncheckableFileLink(url)) fail(`${where}: ${url} ${UNCHECKABLE}`);
+      else if (isRepositoryFileForm(resolved)) fail(`${where}: ${url} ${UNCHECKABLE}`);
       else if (!/^https?:$/.test(resolved.protocol)) fail(`${where}: ${url} is not a web link`);
       continue;
     }
     if (url !== resolved.href) fail(`${where}: ${url} should be an absolute URL on ${site.origin}, so it works wherever the file is read`);
-    const target = decodeURIComponent(resolved.pathname);
+    const target = decoded(resolved.pathname);
+    const id = decoded(resolved.hash.slice(1));
+    if (target === null || id === null) {
+      fail(`${where}: ${url} ${BAD_ESCAPE}`);
+      continue;
+    }
     if (target.endsWith('.md')) {
       const page = copies.get(target);
       if (page === undefined || !staticFiles.has(target)) fail(`${where}: ${url} points to ${target}, which is no page's Markdown copy`);
-      else if (resolved.hash !== '' && !pages.get(page).ids.has(decodeURIComponent(resolved.hash.slice(1)))) fail(`${where}: ${url} points to an id that ${page} does not have`);
+      else if (id !== '' && !pages.get(page).ids.has(id)) fail(`${where}: ${url} points to an id that ${page} does not have`);
     } else if (!pages.has(target) && !staticFiles.has(target)) {
       fail(`${where}: ${url} points to ${target}, which the build does not have`);
     }
