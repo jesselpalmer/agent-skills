@@ -55,7 +55,7 @@ jobs:
           if ! out=$(gh release view "$TAG" 2>&1 >/dev/null); then
             if grep -qi 'not found' <<<"$out"; then
               gh release create "$TAG" --target "$GITHUB_SHA" --title "Latest skills" \
-                --notes "Building..." --latest=false
+                --notes "Building..." --latest=false --prerelease
             else
               echo "::error::gh release view failed: $out"
               exit 1
@@ -93,4 +93,4 @@ jobs:
 
           readme="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}#claude-apps-and-cloud-sessions"
           notes="One ZIP per skill, built from ${GITHUB_SHA::7} on main, so it may hold changes that are not in a versioned release yet. Upload a skill together with the skills it needs, as listed under **Also installs** in the [README]($readme), and upload them all again after an update."
-          gh release edit "$TAG" --title "Latest skills" --notes "$notes" --latest=false
+          gh release edit "$TAG" --title "Latest skills" --notes "$notes" --latest=false --prerelease

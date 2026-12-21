@@ -5,6 +5,12 @@ set -euo pipefail
 shopt -s nullglob
 
 cd "$(dirname "$0")/.."
+# zip follows links, so a link in skills/ would publish whatever it points to.
+links=$(find skills -type l)
+if [ -n "$links" ]; then
+  echo "::error::skills/ holds symbolic links, which the ZIPs would follow: $links"
+  exit 1
+fi
 rm -rf dist
 mkdir -p dist
 cd skills

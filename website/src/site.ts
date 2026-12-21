@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { reportProblems } from './lib/problems.ts';
-import { exists, repoRoot } from './lib/repo/files.ts';
+import { exists, readText, repoRoot } from './lib/repo/files.ts';
 import { resolveCommit } from './lib/repo/commit.ts';
 
 /**
@@ -49,11 +49,15 @@ export type IssueForm = '1-bug.yml' | '2-skill-misfire.yml' | '3-agent-compatibi
 
 /**
  * A link that opens one issue form, with fields filled in by their ids. The build stops when the
- * form's file is missing, so a renamed form can't leave a link that opens nothing.
+ * form's file or a filled-in field's id is missing, so renaming either can't break a link quietly.
  */
 export function issueFormUrl(template: IssueForm, fields: Record<string, string> = {}): string {
-  if (!exists(repoRoot(), `.github/ISSUE_TEMPLATE/${template}`)) {
-    throw new Error(`The site links to the issue form .github/ISSUE_TEMPLATE/${template}, which no longer exists.`);
+  const file = `.github/ISSUE_TEMPLATE/${template}`;
+  if (!exists(repoRoot(), file)) throw new Error(`The site links to the issue form ${file}, which no longer exists.`);
+  // GitHub ignores a field it doesn't know, so a renamed id would quietly stop filling it in.
+  const ids = new Set([...readText(repoRoot(), file).matchAll(/^\s+id:\s*(\S+)\s*$/gm)].map((match) => match[1]));
+  for (const field of Object.keys(fields)) {
+    if (!ids.has(field)) throw new Error(`The site fills in "${field}" on ${file}, which has no field with that id.`);
   }
   const query = new URLSearchParams({ template, ...fields });
   return `${repoUrl}/issues/new?${query.toString()}`;

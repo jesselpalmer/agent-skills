@@ -22,13 +22,19 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
     steps:
+      - name: Check that the workflow runs on main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are published from main only, not $GITHUB_REF."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check that this is main's newest commit
@@ -47,12 +53,19 @@ jobs:
       - name: Check that the version is new
         run: |
           tag="v$VERSION"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+          # Go on only when GitHub says there is no such tag or release; stop on any other error.
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
             echo "::error::Tag $tag already exists. Add a new version to CHANGELOG.md."
             exit 1
+          elif ! grep -q 'HTTP 404' <<<"$out"; then
+            echo "::error::Could not check for tag $tag: $out"
+            exit 1
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::A release named $tag already exists, perhaps a draft from a failed run. Delete it, then run this again."
+          if out=$(gh release view "$tag" 2>&1 >/dev/null); then
+            echo "::error::A release named $tag already exists. Delete it if it is a draft, then run this again."
+            exit 1
+          elif ! grep -qi 'not found' <<<"$out"; then
+            echo "::error::Could not check for release $tag: $out"
             exit 1
           fi
 
@@ -60,6 +73,7 @@ jobs:
         run: scripts/zip_skills.sh
 
       - name: Create the release
+        id: release
         run: |
           tag="v$VERSION"
           # A draft creates no tag, so a failed upload leaves nothing public behind.
@@ -69,9 +83,22 @@ jobs:
           gh release edit "$tag" --draft=false --latest
           echo "::notice::Published $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
 
+      - name: Remove a draft left by a failed run
+        if: failure() && steps.release.conclusion == 'failure'
+        run: |
+          tag="v$VERSION"
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "$tag" --yes
+            echo "::notice::Deleted the draft $tag. Run the workflow again."
+          fi
+
       - name: Mark skills-latest as a pre-release
         run: |
           # Keeps GitHub's Latest badge, and /releases/latest, on the versioned release.
-          if gh release view skills-latest >/dev/null 2>&1; then
+          # release.yml also sets this on every run, so a failure here is fixed by its next run.
+          if out=$(gh release view skills-latest 2>&1 >/dev/null); then
             gh release edit skills-latest --prerelease --latest=false
+          elif ! grep -qi 'not found' <<<"$out"; then
+            echo "::error::v$VERSION is published, but skills-latest could not be checked: $out. Run release.yml by hand to mark it a pre-release."
+            exit 1
           fi

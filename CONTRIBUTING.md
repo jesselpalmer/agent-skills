@@ -115,8 +115,9 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 [CHANGELOG.md](CHANGELOG.md) is the only place release notes are written. It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): one section per version, newest first, with entries grouped under Breaking, Added, Changed, Removed and Fixed, and each entry naming its skill in bold, such as `- **triage:** ...`. Leave out changes a user wouldn't notice, and anything scoped to `website`, which deploys from `main` on its own. There is no `[Unreleased]` section, so pull requests don't edit the changelog.
 
 1. In a checkout of `main`, run the `release` skill to propose the version and draft its section from the commits since the last tag.
-2. Open a pull request titled `chore: release vX.Y.Z` that adds the section as `## [X.Y.Z] - YYYY-MM-DD`, adds its link at the foot of the file, and sets `release` in `website/src/site.ts` to `'vX.Y.Z'`. Edit the notes there until they read well, then merge it with a merge commit.
+2. Open a pull request titled `chore: release vX.Y.Z` that adds the section as `## [X.Y.Z] - YYYY-MM-DD`, and adds its link at the foot of the file. Edit the notes there until they read well, then merge it with a merge commit.
 3. Run the **Publish a release** workflow (`.github/workflows/publish.yml`) on `main` with the version. It checks that the version is the newest section in `CHANGELOG.md`, creates the tag and the GitHub Release with that section as its body and one ZIP per skill, and marks the rolling `skills-latest` release as a pre-release. Never edit a release's notes on GitHub: fix `CHANGELOG.md` instead.
+4. Open a pull request titled `chore(website): show release vX.Y.Z` that sets `release` in `website/src/site.ts` to `'vX.Y.Z'`. Until it merges, website builds that can see the new tag stop and ask for it, so the site never names a release before it exists.
 
 ## Repository layout
 
