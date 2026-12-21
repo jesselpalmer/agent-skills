@@ -308,6 +308,9 @@ describe('check-links', () => {
       // Other characters that are not shown: a combining grapheme joiner, and a byte order mark at the end.
       'mailto:someone@exa%CD%8Fmple.com',
       'mailto:someone@example.com%EF%BB%BF',
+      // And before the @: a zero-width space, and a soft hyphen.
+      'mailto:%E2%80%8Bsomeone@example.com',
+      'mailto:some%C2%ADone@example.com',
       'javascript:void(0)',
     ];
     const output = problems({
@@ -325,12 +328,15 @@ describe('check-links', () => {
     expect(output).toContain('/skills: mailto:someone@%CC%81.com has "someone@\u0301.com" where an email address goes');
     expect(output).toContain('/skills: mailto:someone@-example.com has "someone@-example.com" where an email address goes');
     expect(output).toContain('/skills: mailto:someone@example-.com has "someone@example-.com" where an email address goes');
-    expect(output).toContain('/skills: mailto:team@example.com%E2%80%8D has "team@example.com\u200d" where an email address goes');
-    expect(output).toContain('/skills: mailto:someone@exa%CD%8Fmple.com has "someone@exa\u034fmple.com" where an email address goes');
-    expect(output).toContain('/skills: mailto:someone@example.com%EF%BB%BF has "someone@example.com\ufeff" where an email address goes');
+    // Characters that are not shown are written out, so the message shows where they are.
+    expect(output).toContain('/skills: mailto:team@example.com%E2%80%8D has "team@example.com\\u{200D}" where an email address goes');
+    expect(output).toContain('/skills: mailto:someone@exa%CD%8Fmple.com has "someone@exa\\u{34F}mple.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:someone@example.com%EF%BB%BF has "someone@example.com\\u{FEFF}" where an email address goes');
+    expect(output).toContain('/skills: mailto:%E2%80%8Bsomeone@example.com has "\\u{200B}someone@example.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:some%C2%ADone@example.com has "some\\u{AD}one@example.com" where an email address goes');
     expect(output).toContain('/skills: javascript:void(0) is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.');
     expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not an http, https or mailto: link');
-    expect(output).toContain('16 link problems:');
+    expect(output).toContain('18 link problems:');
   });
 
   test('stops when there is no build', () => {

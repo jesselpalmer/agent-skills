@@ -366,12 +366,16 @@ const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto
  * One address from a mailto: link's list, the part before any ?: a dot in its domain, and each of
  * the domain's parts letters, digits, hyphens and the marks some scripts write on letters, in any
  * script, starting with a letter or digit and ending with no hyphen. Characters that are not shown
- * (Default_Ignorable_Code_Point), such as joiners and variation selectors, are refused: a domain
- * may hold them only in certain places, if at all. someone@example.com, someone@bücher.example and
- * someone@उदाहरण.भारत, not someone@localhost, someone@-example.com or a part that starts with a mark.
+ * (Default_Ignorable_Code_Point), such as joiners, soft hyphens and variation selectors, are
+ * refused anywhere in it: a domain may hold them only in certain places, if at all.
+ * someone@example.com, someone@bücher.example and someone@उदाहरण.भारत, not someone@localhost,
+ * someone@-example.com or a part that starts with a mark.
  */
 const MAIL_LABEL = String.raw`[[\p{L}\p{N}]--\p{DI}](?:[[\p{L}\p{M}\p{N}\-]--\p{DI}]*[[\p{L}\p{M}\p{N}]--\p{DI}])?`;
-const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'v');
+const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>\p{DI}]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'v');
+
+/** Text with each character that is not shown written as \u{...}, so a message shows where it is. */
+const visible = (text) => text.replace(/\p{DI}/gv, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`);
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it
@@ -390,7 +394,7 @@ function otherLinkProblem(resolved) {
     .map((part) => part.replace(/^ +| +$/g, ''))
     .find((part) => !MAIL_ADDRESS.test(part));
   if (wrong === undefined) return null;
-  return wrong === '' ? 'has an empty place in its list of addresses. Separate them with one comma, as in mailto:one@example.com,two@example.com.' : `has "${wrong}" where an email address goes, as in mailto:someone@example.com.`;
+  return wrong === '' ? 'has an empty place in its list of addresses. Separate them with one comma, as in mailto:one@example.com,two@example.com.' : `has "${visible(wrong)}" where an email address goes, as in mailto:someone@example.com.`;
 }
 
 function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment) {
