@@ -23,9 +23,10 @@ describe('the client script', () => {
 
   /**
    * Whether a call passes enhancing's signal: `signal` written alone in the options it ends with,
-   * such as `{ signal }` or `{ capture: true, signal }`, not `{ signal: other }`.
+   * such as `{ signal }` or `{ capture: true, signal }`, not `{ signal: other }`. A trailing comma
+   * may follow the options, as when each argument has a line of its own.
    */
-  const hasSignal = (call: string) => /[{,]\s*signal\s*[,}]/.test(/\{[^{}]*\}\s*\)$/.exec(call)?.[0] ?? '');
+  const hasSignal = (call: string) => /[{,]\s*signal\s*[,}]/.test(/\{[^{}]*\}\s*,?\s*\)$/.exec(call)?.[0] ?? '');
 
   test('adds every listener with the signal that fallBack aborts', () => {
     const calls = listenerCalls(source);
@@ -41,8 +42,9 @@ describe('the client script', () => {
         'doc.addEventListener("c", f, { signals });',
         'doc.addEventListener("d", f, { signal });',
         'doc.addEventListener("e", () => { go(); }, { capture: true, signal });',
+        'doc.addEventListener(\n  "f",\n  f,\n  { signal },\n);',
       ].join('\n'),
     );
-    expect(calls.map(hasSignal)).toEqual([false, false, false, true, true]);
+    expect(calls.map(hasSignal)).toEqual([false, false, false, true, true, true]);
   });
 });

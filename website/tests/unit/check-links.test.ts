@@ -48,7 +48,7 @@ function cleanFiles(): Record<string, string> {
         `<a href="${repo}/tree/main">Repository</a>`,
         '<a href="https://example.com/">Elsewhere</a>',
         '<a href="mailto:someone@example.invalid?subject=Codepail">Mail</a>',
-        '<a href="mailto:one@example.invalid,two@example.invalid">Mail both</a>',
+        '<a href="mailto:one@example.invalid, two@example.invalid">Mail both</a>',
       ].join(''),
     ),
     'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="/">Home</a>'),
@@ -178,6 +178,17 @@ describe('check-links', () => {
     expect(output).toContain('4 link problems:');
   });
 
+  test('reports a path that is not written as GitHub shows it', () => {
+    const links = [`${repo}/blob/main/skills//ci/SKILL.md`, `${repo}/blob/main/README.md/`, `${repo}/tree/main/skills/./ci`, `${repo}/blob/main/skills/ci/../ci/SKILL.md`, `${repo}/tree/main/.`];
+    const output = problems({ 'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2>${links.map((link) => `<a href="${link}">x</a>`).join('')}`) });
+    expect(output).toContain(`${repo}/blob/main/skills//ci/SKILL.md points to skills//ci/SKILL.md, which should be written skills/ci/SKILL.md`);
+    expect(output).toContain(`${repo}/blob/main/README.md/ points to README.md/, which should be written README.md`);
+    expect(output).toContain(`${repo}/tree/main/skills/./ci points to skills/./ci, which should be written skills/ci`);
+    expect(output).toContain(`${repo}/blob/main/skills/ci/../ci/SKILL.md points to skills/ci/../ci/SKILL.md, which should be written skills/ci/SKILL.md`);
+    expect(output).toContain(`${repo}/tree/main/. points to ., which is the repository's root. Leave the path out.`);
+    expect(output).toContain('5 link problems:');
+  });
+
   test('reports a link to an input reached through a symbolic link, and names the file to link to, since GitHub shows only the link', () => {
     const links = ['skills/ci/README.md', 'skills/ci/shared/notes.md', 'skills/ci/shared/GONE.md'].map((file) => `${repo}/blob/main/${file}`);
     const root = fixture({
@@ -263,17 +274,30 @@ describe('check-links', () => {
   });
 
   test('reports a link on a page that is no web link, or a mailto: link with no address, which nothing would check', () => {
-    const links = ['mailto:nobody', 'mailto:?subject=Hi', 'mailto:someone@localhost', 'mailto:a%ZZ@example.invalid', 'javascript:void(0)'];
+    const links = [
+      'mailto:nobody',
+      'mailto:?subject=Hi',
+      'mailto:someone@localhost',
+      'mailto:a%ZZ@example.invalid',
+      'mailto:one@example.invalid,nobody',
+      'mailto:one@example.invalid,',
+      'mailto:%3Ca@example.invalid%3E',
+      'javascript:void(0)',
+    ];
     const output = problems({
       'dist/skills.html': page('/skills', `<h2 id="ci">ci</h2>${links.map((link) => `<a href="${link}">x</a>`).join('')}<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">`),
     });
-    expect(output).toContain('/skills: mailto:nobody names no email address. Write it after mailto:, as in mailto:someone@example.com.');
-    expect(output).toContain('/skills: mailto:?subject=Hi names no email address.');
-    expect(output).toContain('/skills: mailto:someone@localhost names no email address.');
+    expect(output).toContain('/skills: mailto:nobody has "nobody" where an email address goes, as in mailto:someone@example.com.');
+    expect(output).toContain('/skills: mailto:?subject=Hi names no email address. Write it after mailto:, as in mailto:someone@example.com.');
+    expect(output).toContain('/skills: mailto:someone@localhost has "someone@localhost" where an email address goes');
     expect(output).toContain('/skills: mailto:a%ZZ@example.invalid has a % escape that does not decode');
+    // Each address in a list is checked, not only one of them.
+    expect(output).toContain('/skills: mailto:one@example.invalid,nobody has "nobody" where an email address goes');
+    expect(output).toContain('/skills: mailto:one@example.invalid, has an empty place in its list of addresses. Separate them with one comma');
+    expect(output).toContain('/skills: mailto:%3Ca@example.invalid%3E has "<a@example.invalid>" where an email address goes');
     expect(output).toContain('/skills: javascript:void(0) is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.');
     expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not an http, https or mailto: link');
-    expect(output).toContain('6 link problems:');
+    expect(output).toContain('9 link problems:');
   });
 
   test('stops when there is no build', () => {
@@ -365,8 +389,9 @@ describe('check-links', () => {
 describe("check-links on links to the recorded runs' commit, in a repository with history", () => {
   /**
    * The fixture's repository with two commits: the one the runs ran on, whose install.py has three
-   * lines and which has an AGENTS.md, a folder notes/ with a symbolic link in it, and a submodule
-   * at vendor/lib; then the site's, where install.py has one. Returns the fixture and both commits.
+   * lines and can be run, as the real one can, and which has an AGENTS.md, a folder notes/ with a
+   * symbolic link in it, and a submodule at vendor/lib; then the site's, where install.py has one.
+   * Returns the fixture and both commits.
    */
   function history(): { root: string; recorded: string; head: string } {
     const root = fixture();
@@ -376,6 +401,7 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     write(folder, { 'install.py': 'one\ntwo\nthree\n', 'AGENTS.md': '# Agents\n', 'notes/a.md': 'a\n' });
     symlinkSync('a.md', path.join(folder, 'notes', 'link.md'));
     git('add', '-A');
+    git('update-index', '--chmod=+x', 'install.py');
     // A submodule is an entry naming another repository's commit, which need not be here.
     git('update-index', '--add', '--cacheinfo', `160000,${'c'.repeat(40)},vendor/lib`);
     git('commit', '-q', '-m', 'the runs ran here');
@@ -409,7 +435,7 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     const short = recorded.slice(0, 7);
     const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/install.py#L3-L4`, `${repo}/blob/${recorded}/missing.py#L1`, `${repo}/blob/${recorded}/install.py`]);
     expect(status).toBe(1);
-    expect(output).toContain(`install.py#L3-L4 links to lines 3-4, which install.py does not have at ${short}`);
+    expect(output).toContain(`install.py#L3-L4 links to lines 3-4, which install.py does not have at commit ${short}`);
     expect(output).toMatch(new RegExp(`points to missing\\.py, which commit ${short} doesn't have$`, 'm'));
     expect(output).toContain("links to the recorded runs' commit without line numbers");
   });
@@ -417,13 +443,31 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
   test('reports a link there to a folder, or to no file at all, which git would show as a list of files', () => {
     const { root, recorded, head } = history();
     const short = recorded.slice(0, 7);
-    const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/notes#L1`, `${repo}/blob/${recorded}/notes/#L1`, `${repo}/blob/${recorded}/#L1`, `${repo}/blob/${recorded}`]);
+    const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/notes#L1`, `${repo}/blob/${recorded}/#L1`, `${repo}/blob/${recorded}`]);
     expect(status).toBe(1);
     expect(output).toContain(`${repo}/blob/${recorded}/notes#L1 points to notes, which is a folder at commit ${short}, not a file`);
-    expect(output).toContain(`${repo}/blob/${recorded}/notes/#L1 points to notes/, which is a folder at commit ${short}, not a file`);
     expect(output).toContain(`${repo}/blob/${recorded}/#L1 links to the recorded runs' commit without naming a file`);
     expect(output).toContain(`${repo}/blob/${recorded} links to the recorded runs' commit without naming a file`);
-    expect(output).toContain('4 link problems:');
+    expect(output).toContain('3 link problems:');
+  });
+
+  test('reports a path there that is not in normal form, leads outside, or reads as a pattern, and goes on checking', () => {
+    const { root, recorded, head } = history();
+    const short = recorded.slice(0, 7);
+    const at = `${repo}/blob/${recorded}`;
+    const links = ['install.py/#L1', 'notes//a.md#L1', 'notes/../install.py#L1', './#L1', '../AGENTS.md#L1', ':(top)AGENTS.md#L1', 'install.py%00#L1', 'missing.py#L1'];
+    const { status, output } = linking(root, head, links.map((link) => `${at}/${link}`));
+    expect(status).toBe(1);
+    expect(output).toContain(`${at}/install.py/#L1 points to install.py/, which should be written install.py`);
+    expect(output).toContain(`${at}/notes//a.md#L1 points to notes//a.md, which should be written notes/a.md`);
+    expect(output).toContain(`${at}/notes/../install.py#L1 points to notes/../install.py, which should be written install.py`);
+    expect(output).toContain(`${at}/./#L1 points to ./, which is the repository's root. Leave the path out.`);
+    expect(output).toContain(`${at}/../AGENTS.md#L1 points to ../AGENTS.md, which is outside the repository`);
+    // git reads it as a name, not as pathspec magic for the top of the repository.
+    expect(output).toContain(`${at}/:(top)AGENTS.md#L1 points to :(top)AGENTS.md, which commit ${short} doesn't have`);
+    expect(output).toContain(`${at}/install.py%00#L1 has a NUL character in its path, which no path can have`);
+    expect(output).toContain(`${at}/missing.py#L1 points to missing.py, which commit ${short} doesn't have`);
+    expect(output).toContain(`${links.length} link problems:`);
   });
 
   test('reports a link there to a symbolic link or a submodule, which GitHub would not show as lines of a file', () => {
@@ -479,7 +523,7 @@ describe('check-links on the Markdown copies', () => {
     expect(output).toContain('/index.md: /skills.md should be an absolute URL');
     expect(output).toContain('/index.md: https://github.com/jesselpalmer/codepail/blob/main/skills/missing.md points to skills/missing.md, which is not in the repository');
     expect(output).toContain('/index.md: javascript:alert(1) is not an http, https or mailto: link');
-    expect(output).toContain('/index.md: mailto:nobody names no email address.');
+    expect(output).toContain('/index.md: mailto:nobody has "nobody" where an email address goes');
     expect(output).toContain('/llms.txt: https://codepail.dev/runs/gone.md points to /runs/gone.md');
     expect(output).toContain('/llms.txt: https://codepail.dev/nowhere points to /nowhere, which the build does not have');
   });

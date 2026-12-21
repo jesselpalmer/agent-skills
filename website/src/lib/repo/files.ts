@@ -54,7 +54,8 @@ function brokenLink(full: string): string | null {
 
 /**
  * The path from the repository's root that a path reaches once every symbolic link on the way is
- * followed, with a missing end kept as written, or what stops it: a link that leads nowhere.
+ * followed, with a missing end kept as it is, in normal form, or what stops it: a link that leads
+ * nowhere.
  */
 function follow(root: string, relative: string): { readonly target: string } | { readonly broken: string } {
   const base = path.resolve(root);

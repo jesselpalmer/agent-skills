@@ -275,12 +275,12 @@ export function caveatNotes(readmeText: string): string[] | null {
 interface EntryRange {
   readonly from: number;
   readonly to: number;
-  readonly text: string;
+  readonly written: string;
 }
 
 /** The ranges of log entries a text names, such as "entries 3 to 5", "Entries 3-5" or "entry 3 through 5". */
 function entryRanges(text: string): EntryRange[] {
-  return [...text.matchAll(/\bentr(?:y|ies)\s+(\d+)\s*(?:to|through|[-\u2013\u2014])\s*(\d+)\b/gi)].map((m) => ({ from: Number(m[1]), to: Number(m[2]), text: m[0] }));
+  return [...text.matchAll(/\bentr(?:y|ies)\s+(\d+)\s*(?:to|through|[-\u2013\u2014])\s*(\d+)\b/gi)].map((m) => ({ from: Number(m[1]), to: Number(m[2]), written: m[0] }));
 }
 
 /** A note under CAVEATS_HEADING split at its head: "**ci.** Some words." is about ci, and its body is "Some words.". */
@@ -487,19 +487,18 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
   // logSpans marks a run's log only from the first note headed with its folder. Ranges in a second
   // note on the same run, or in a note on no run, would go unmarked.
   const folders = data.demos.map((entry) => entry.folder);
-  const heads = (notes ?? []).map(noteHead);
+  const headed = (notes ?? []).map((note) => ({ note, about: noteHead(note)?.folder }));
   for (const folder of new Set(folders)) {
-    const count = heads.filter((head) => head?.folder === folder).length;
+    const count = headed.filter(({ about }) => about === folder).length;
     if (count > 1) problems.push(`src/data/demos/README.md has ${count} notes headed **${folder}.**, and the site reads only the first. Make them one note.`);
   }
-  (notes ?? []).forEach((note, i) => {
-    const about = heads[i]?.folder;
-    if (about !== undefined && folders.includes(about)) return;
+  for (const { note, about } of headed) {
+    if (about !== undefined && folders.includes(about)) continue;
     const which = about === undefined ? `a note under "${CAVEATS_HEADING}" with no **<folder>.** head` : `the note headed **${about}.**`;
     for (const range of entryRanges(note)) {
-      problems.push(`src/data/demos/README.md: ${which} names ${range.text}, but the site marks entries only from the note headed with the folder of one of its runs (${folders.join(', ')}).`);
+      problems.push(`src/data/demos/README.md: ${which} names ${range.written}, but the site marks entries only from the note headed with the folder of one of its runs (${folders.join(', ')}).`);
     }
-  });
+  }
   if (!readme.includes(normalize(`**${data.recording.platform} only.**`))) {
     problems.push(`src/data/demos.yaml: src/data/demos/README.md doesn't say "**${data.recording.platform} only.**"`);
   }

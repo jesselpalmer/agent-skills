@@ -48,6 +48,7 @@ describe('git for the tests', () => {
     const reading = gitEnv();
     delete reading['GIT_CONFIG_GLOBAL'];
     expect(execFileSync('git', ['-C', folder, 'config', '--get', 'codepail.decoy'], { encoding: 'utf8', env: reading }).trim()).toBe('global');
-    expect(() => gitIn(folder, 'config', '--get', 'codepail.decoy')).toThrow();
+    // git config --get exits with 1 when no config it reads sets the key.
+    expect(() => gitIn(folder, 'config', '--get', 'codepail.decoy')).toThrow(expect.objectContaining({ status: 1 }));
   });
 });

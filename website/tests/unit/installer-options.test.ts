@@ -77,12 +77,16 @@ describe("the installer's options", () => {
     ]);
     // A backslash before a newline goes on with the string, so its "(" is no code; the site still can't read it.
     expect(() => installerOptions(`parser.add_argument("--z", ${SWITCH}, help="Use (this \\\none.")\n`)).toThrow(/could not read the help text of --z/);
+    // A single-quoted string goes on past one too.
+    expect(installerOptions(`parser.add_argument("--s", ${SWITCH}, default='a (\\\nb', help="S.")\n`)).toEqual([{ flag: '--s', metavar: null, help: 'S.' }]);
+    // Quotes inside a triple-quoted string are its text, not strings of their own.
+    expect(installerOptions(`parser.add_argument("--q", ${SWITCH}, help="""Say ""hi"" now.""")\n`)).toEqual([{ flag: '--q', metavar: null, help: 'Say ""hi"" now.' }]);
     expect(() => installerOptions(`x = 1\nparser.add_argument("--w", ${SWITCH}, help="Open."\n`)).toThrow(/^install\.py line 2: the website found no "\)" that closes this add_argument call\./);
   });
 
   test("read only the call's own arguments, not those of a call, a list or a tuple inside it", () => {
     expect(installerOptions(`parser.add_argument("--x", type=make(a, help="Fake.", metavar="NOPE"), ${SWITCH}, help="Real.")\n`)).toEqual([{ flag: '--x', metavar: null, help: 'Real.' }]);
-    expect(installerOptions(`parser.add_argument("--y", default=["a", {"help": "Fake."}], ${SWITCH}, help="Real.")\n`)).toEqual([{ flag: '--y', metavar: null, help: 'Real.' }]);
+    expect(installerOptions(`parser.add_argument("--y", default=[lambda a, help="Fake.": a], ${SWITCH}, help="Real.")\n`)).toEqual([{ flag: '--y', metavar: null, help: 'Real.' }]);
   });
 
   test('refuse an option with no help text, and read help written with spaces around =', () => {
@@ -126,17 +130,57 @@ describe("the installer's options", () => {
     expect(() => installerOptions('parser.add_argument("--c", action=Custom, help="Its own.")\n')).toThrow(
       /can't tell whether --c takes a value from its action \(action=Custom\)\. It reads argparse's own actions written as strings, and BooleanOptionalAction\./,
     );
+    expect(() => installerOptions('parser.add_argument("--b", action=MyBooleanOptionalAction, help="Its own.")\n')).toThrow(/can't tell whether --b takes a value from its action \(action=MyBooleanOptionalAction\)/);
   });
 
-  test('or unless it takes one of its choices, written as strings that its help text names as words', () => {
+  test('or unless it takes one of its choices, every one of which its help text names as a word', () => {
     expect(installerOptions('parser.add_argument("--mode", choices=["fast", "slow"], help="Either fast or slow.")\n')).toEqual([{ flag: '--mode', metavar: null, help: 'Either fast or slow.' }]);
-    expect(installerOptions('parser.add_argument("--agent", action="append", choices=(*AGENTS, "all"), help="An agent, or all of them.")\n')).toEqual([{ flag: '--agent', metavar: null, help: 'An agent, or all of them.' }]);
     expect(() => installerOptions('parser.add_argument("--mode", choices=["fast", "slow"], help="How to run.")\n')).toThrow(
       /--mode takes one of its choices and has no metavar, so the website shows its help text alone, which must name each choice\. It does not name "fast", "slow"\./,
     );
-    // "all" inside "install" is no name for it.
-    expect(() => installerOptions(`parser.add_argument("--a", choices=('all',), help="Install.")\n`)).toThrow(/It does not name "all"/);
-    expect(() => installerOptions('parser.add_argument("--agent", choices=AGENTS, help="One agent.")\n')).toThrow(/--agent takes one of its choices \(choices=AGENTS\), which the website can't read, and has no metavar/);
+    // A choice is named as a whole word: not inside "install", "faster" or "all-in-one".
+    for (const [choice, help] of [['all', 'Install.'], ['fast', 'Runs faster.'], ['all', 'An all-in-one setup.']]) {
+      expect(() => installerOptions(`parser.add_argument("--a", choices=("${choice}",), help="${help}")\n`), help).toThrow(`It does not name "${choice}".`);
+    }
+    // And as it is written, though a pattern would read its + otherwise.
+    expect(installerOptions('parser.add_argument("--lang", choices=["c++"], help="Use c++ here.")\n')).toEqual([{ flag: '--lang', metavar: null, help: 'Use c++ here.' }]);
+  });
+
+  test("read choices from a name that install.py's top level gives a dict, list or tuple of strings", () => {
+    const names = 'AGENTS = {\n    "claude": Agent(".claude", ("a", "b")),  # the first, with commas: of its own\n    "codex": Agent(".codex", ()),\n}\nMODES = ("fast", "slow")\n';
+    const option = (choices: string, help: string) => `${names}parser.add_argument("--agent", action="append", choices=${choices}, help="${help}")\n`;
+    expect(installerOptions(option('(*AGENTS, "all")', 'claude, codex, or all.'))).toEqual([{ flag: '--agent', metavar: null, help: 'claude, codex, or all.' }]);
+    expect(installerOptions(option('AGENTS', 'claude or codex.'))[0]?.help).toBe('claude or codex.');
+    expect(installerOptions(option('[*MODES]', 'fast or slow.'))[0]?.help).toBe('fast or slow.');
+    // An agent added to AGENTS that the help text leaves out stops the build.
+    expect(() => installerOptions(option('(*AGENTS, "all")', 'claude, or all.'))).toThrow(/It does not name "codex"\./);
+  });
+
+  test("refuse choices written in a way the website can't read, though some of them are strings", () => {
+    const agents = 'AGENTS = {"claude": 1, "codex": 2}\n';
+    for (const choices of ['sorted(AGENTS) + ["all"]', '[a for a in AGENTS if a != "x"]', '(*GONE, "all")', '("all", AGENTS)', '{"a": 1}', '("a") + ("b")']) {
+      expect(() => installerOptions(`${agents}parser.add_argument("--agent", choices=${choices}, help="a, b, all, x, claude, codex.")\n`), choices).toThrow(
+        `--agent takes one of its choices (choices=${choices}), which the website can't read, and has no metavar.`,
+      );
+    }
+    // Nor a name assigned twice, or as anything but strings.
+    for (const assigned of ['AGENTS = {"claude": 1}\nAGENTS = {"codex": 2}\n', 'AGENTS = {NAME: 1}\n', 'AGENTS = make()\n']) {
+      expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(/\(choices=AGENTS\), which the website can't read/);
+    }
+  });
+
+  test('refuse nargs on an option, which --help shows in a way the site does not', () => {
+    expect(() => installerOptions('parser.add_argument("--into", nargs="?", metavar="FOLDER", help="A folder.")\n')).toThrow(
+      /the website shows one value after --into, and its nargs="\?" makes --help show it another way\. Remove nargs/,
+    );
+  });
+
+  test('refuse a call whose names it cannot read, rather than take it for a positional argument', () => {
+    for (const names of ["'--force'", '*FORCE', 'f"--{name}"']) {
+      expect(() => installerOptions(`x = 1\nparser.add_argument(${names}, ${SWITCH}, help="Force.")\n`), names).toThrow(
+        /^install\.py line 2: the website can't read the names of this add_argument call\. Write them first, as double-quoted strings, such as "--force"\./,
+      );
+    }
   });
 
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {

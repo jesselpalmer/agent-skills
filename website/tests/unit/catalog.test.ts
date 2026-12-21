@@ -73,8 +73,8 @@ describe('the catalog check', () => {
   test("reports a claim that cites a symbolic link, to a file outside, to nothing, to the site's own text or to an input, since GitHub shows only where it points", () => {
     const tmp = mkdtempSync(path.join(tmpdir(), 'codepail-cite-links-'));
     try {
-      // In tests/, where a real build would meet them: in a skill's folder, listing the skill would
-      // stop first on a link to nothing or outside.
+      // In tests/, where a real build would meet them: in a skill's folder, the skill's fingerprint
+      // would stop first, listFiles on a link to nothing and readBytes on a link outside.
       mkdirSync(path.join(tmp, 'tests'));
       mkdirSync(path.join(tmp, 'website'));
       writeFileSync(path.join(tmp, 'AGENTS.md'), '# Agents\n');
@@ -112,7 +112,7 @@ describe('the catalog check', () => {
     }
   });
 
-  test('reports a path that is not written in normal form, though only the schema lets one through', () => {
+  test('reports a path that is not written in normal form, which only a caller that skips the schema could pass', () => {
     for (const [written, normal] of [['./README.md', 'README.md'], ['skills//ci/SKILL.md', 'skills/ci/SKILL.md'], ['skills/ci/../ci/SKILL.md', 'skills/ci/SKILL.md']]) {
       expect(uncitable(root, written ?? ''), written).toBe(`cites ${written}, which should be written ${normal}, from the repository's root.`);
     }
