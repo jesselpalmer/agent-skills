@@ -1,0 +1,81 @@
+name: A skill misfired
+description: A skill didn't load, loaded when it shouldn't, or made the wrong call.
+title: "misfire: "
+labels: [misfire, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Each confirmed misfire becomes an eval case, so the prompt exactly as you typed it matters most.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - A skill should have loaded and didn't
+        - A skill loaded and shouldn't have
+        - The wrong skill loaded
+        - The skill loaded but made the wrong decision
+        - The skill did more than I asked (wrote, pushed, merged or published)
+        - The skill stopped too early
+    validations:
+      required: true
+  - type: input
+    id: skill
+    attributes:
+      label: Skill you expected, or the one that misfired
+      placeholder: triage
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI, Antigravity CLI, Antigravity IDE, Grok Build, Claude apps or claude.ai, Other]
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version and model
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Your prompt, exactly as typed
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant context
+      description: Anything the agent knew that changes the right answer, such as a protected branch, an open PR, or a dirty worktree.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+      description: One claim per sentence, if you can. Each becomes a graded expectation.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Which skill loaded, what it did, and the transcript or output that shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: repeat
+    attributes:
+      label: How often does it happen?
+      options: [Every time, Sometimes, Once so far]
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed credentials, tokens and private project details.
+          required: true
+        - label: The prompt and expected behavior may be copied into Codepail's public evals.

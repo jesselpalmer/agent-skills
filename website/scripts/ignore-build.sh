@@ -22,7 +22,7 @@ if ! said=$(git cat-file -e "$previous^{commit}" 2>&1); then
   echo "ignore-build: building, because git can't find $previous, the last successful deployment's commit, in this clone. git: ${said:-no message}"
   exit 1
 fi
-git diff --quiet "$previous" HEAD -- . ../skills ../tests ../README.md ../CONTRIBUTING.md ../install.py ../LICENSE ../brand ../.github/workflows
+git diff --quiet "$previous" HEAD -- . ../skills ../tests ../README.md ../CONTRIBUTING.md ../CHANGELOG.md ../SECURITY.md ../install.py ../LICENSE ../brand ../.github/workflows ../.github/ISSUE_TEMPLATE
 case $? in
   0)
     echo "ignore-build: skipping, because nothing the site is built from has changed since $previous."

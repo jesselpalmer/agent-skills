@@ -4,7 +4,14 @@ Thanks for helping improve Codepail. This guide covers how to set up the reposit
 
 ## Report a bug or ask for a change
 
-[Open an issue](https://github.com/jesselpalmer/codepail/issues). For a bug in a skill, include the prompt, the agent you used, the expected behavior, the observed result, and relevant constraints. Remove credentials and private project details first.
+[Open an issue](https://github.com/jesselpalmer/codepail/issues/new/choose) and pick one of four forms:
+
+- **Something is broken:** the installer, plugin, skill ZIPs, website or docs fail, or a skill errors.
+- **A skill misfired:** a skill didn't load, loaded when it shouldn't, or made the wrong call. A confirmed misfire becomes an eval case.
+- **Agent compatibility report:** how Codepail ran in one agent and version, whether it worked or not.
+- **Request a skill or a change:** a new skill, or a change to a skill, the installer or the docs.
+
+For a bug in a skill, include the prompt, the agent you used, the expected behavior, the observed result, and relevant constraints. Remove credentials and private project details first. Report a security problem privately instead, as [SECURITY.md](SECURITY.md) explains.
 
 ## Set up
 
@@ -103,14 +110,24 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 - Merge pull requests with a merge commit, not a squash or rebase, so every commit on the branch lands on `main`. Make each one a clean conventional commit, and keep formatting-only commits separate so they can go in `.git-blame-ignore-revs`. GitHub writes the merge commit's message, and the check skips it.
 - Update the README and the tests when behavior changes.
 
+## Releases
+
+[CHANGELOG.md](CHANGELOG.md) is the only place release notes are written. It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): one section per version, newest first, with entries grouped under Breaking, Added, Changed, Removed and Fixed, and each entry naming its skill in bold, such as `- **triage:** ...`. Leave out changes a user wouldn't notice, and anything scoped to `website`, which deploys from `main` on its own. There is no `[Unreleased]` section, so pull requests don't edit the changelog.
+
+1. In a checkout of `main`, run the `release` skill to propose the version and draft its section from the commits since the last tag.
+2. Open a pull request titled `chore: release vX.Y.Z` that adds the section as `## [X.Y.Z] - YYYY-MM-DD`, and adds its link at the foot of the file. Edit the notes there until they read well, then merge it with a merge commit.
+3. Run the **Publish a release** workflow (`.github/workflows/publish.yml`) on `main` with the version. It checks that the version is the newest section in `CHANGELOG.md`, creates the tag and the GitHub Release with that section as its body and one ZIP per skill, and marks the rolling `skills-latest` release as a pre-release. Never edit a release's notes on GitHub: fix `CHANGELOG.md` instead.
+4. Open a pull request titled `chore(website): show release vX.Y.Z` that sets `release` in `website/src/site.ts` to `'vX.Y.Z'`. Until it merges, website builds that can see the new tag stop and ask for it, so the site never names a release before it exists.
+
 ## Repository layout
 
 - `skills/` holds one folder per skill, each with a `SKILL.md`. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 - `install.py` is the standalone installer. It uses only the standard library.
 - `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
 - `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md). `brand/tokens.css` and `brand/tokens.json` state the same colors, and `tokens.json` and the tables in the brand README state the same roles and hex values. Nothing in the repository generates one from another, so change them together.
-- `scripts/` holds repository tooling: the commit message check and the skill-validator wrapper.
+- `scripts/` holds repository tooling: the commit message check, the skill-validator wrapper, the skill ZIP builder, and the script that copies a changelog section into a release.
 - `tests/` holds the unit tests and the agent test cases.
+- `.github/ISSUE_TEMPLATE/` holds the issue forms. Their agent lists match the README's compatibility table, so add a new agent in both places. codepail.dev links to the forms by file name, and its build stops if one is missing.
 
 Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification and Claude's extra rules (no `anthropic` or `claude` in names, no angle brackets in names or descriptions), require `license: MIT` in the frontmatter so that a skill copied on its own still names its license, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, this guide, `AGENTS.md`, `brand/README.md`, the skills and the test cases resolve. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. `tests/test_brand.py` checks that `brand/tokens.css` and `brand/tokens.json` state the same colors, that every color role names a defined color for light and for dark, that the brand README's role table and the hex values in its color table match `tokens.json`, that the README shows no hex value `tokens.json` lacks, and that text keeps the 4.5:1 contrast the brand README requires. It does not read the uses, the comments or the contrast figures stated in prose. The [workflow scenarios](tests/workflows.md) and the individual skill cases linked there describe the decisions each skill should lead to. [`evals/`](evals/README.md) runs those cases against Claude Code and grades the responses, and runs trigger queries that check each description picks the right skill, following Anthropic's skill-creator method. `tests/test_evals.py` checks that every skill has enough cases and queries.
 

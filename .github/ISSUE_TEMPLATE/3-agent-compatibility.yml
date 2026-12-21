@@ -1,0 +1,71 @@
+name: Agent compatibility report
+description: Tell us how Codepail ran in an agent, whether it worked or not.
+title: "compat: "
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results feed the compatibility table in the README. A report that everything worked helps too.
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI, Antigravity CLI, Antigravity IDE, Grok Build, Claude apps or claude.ai, Other]
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version, and the agent's name if Other
+      placeholder: Gemini CLI 0.73.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed
+      options: [install.py, npx skills, Claude Code plugin, Uploaded ZIPs, Copied by hand or committed to the repo]
+    validations:
+      required: true
+  - type: input
+    id: codepail-version
+    attributes:
+      label: Codepail version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: listed
+    attributes:
+      label: After a restart, does the agent list the skills?
+      options: [All of them, Some, None]
+    validations:
+      required: true
+  - type: dropdown
+    id: prune
+    attributes:
+      label: Does `prune` in a Git repo return a read-only inventory?
+      options: ["Yes", "Partly", "No", "Didn't try"]  # quoted: YAML can read Yes and No as true and false
+    validations:
+      required: true
+  - type: input
+    id: subagents
+    attributes:
+      label: Subagent tool the agent used, if you saw one
+      placeholder: Agent, spawn_agent, task
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+  - type: textarea
+    id: notes
+    attributes:
+      label: What else happened
+      description: Errors, workarounds, or skills that behaved differently here.
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed credentials, tokens and private project details.
+          required: true

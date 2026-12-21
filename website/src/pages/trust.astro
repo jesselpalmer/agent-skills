@@ -25,7 +25,7 @@ import { deliveryWarningHtml, guideCommands, guideSentences, guideSentencesHtml,
 import { getRepository, type Skill } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
 import { about, capitalize, numberWord, plural } from '../lib/text.ts';
-import { commitUrl, issuesUrl, linesUrl, newIssueUrl, releaseStatus, repoUrl, securityUrl, shortCommit, site, sourceUrl } from '../site.ts';
+import { commitUrl, issueChooserUrl, linesUrl, releaseStatus, repoUrl, securityReportUrl, shortCommit, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const order = partsOrder(repo);
@@ -293,7 +293,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
 
   <Section id="report" label="Problems" heading="Reporting a problem">
     <div class="flow">
-      <p>Problems go to the repository’s <Ext href={issuesUrl}>issues</Ext>. For a bug in a skill, the contributing guide asks for {numberWord(asks.length)} things:</p>
+      <p>Problems go to the repository’s <Ext href={issueChooserUrl}>issue forms</Ext>: something broken, a skill that misfired, how the skills ran in an agent, or a request. For a bug in a skill, the contributing guide asks for {numberWord(asks.length)} things:</p>
       <ul class="marks">{asks.map((item) => <li>{item}</li>)}</ul>
       <p>It also helps to say:</p>
       <ul class="marks">
@@ -302,8 +302,8 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
         <li>the {site.name} commit you have, which <code>git rev-parse --short HEAD</code> prints in your clone</li>
         <li>the part of the transcript where it went wrong</li>
       </ul>
-      <p><b>Remove credentials and private project details</b> before <Ext href={newIssueUrl}>opening an issue</Ext>. An issue can be read by anyone who can see the repository.</p>
-      <p>For a security problem that should not be public, don’t open an issue. Report it privately with <b>Report a vulnerability</b> on the repository’s <Ext href={securityUrl}>security page</Ext>.</p>
+      <p><b>Remove credentials and private project details</b> before <Ext href={issueChooserUrl}>opening an issue</Ext>. An issue can be read by anyone who can see the repository.</p>
+      <p>For a security problem that should not be public, don’t open an issue. Report it privately with GitHub’s <Ext href={securityReportUrl}>Report a vulnerability</Ext> form. The <Ext href={sourceUrl('SECURITY.md')}>security policy</Ext> says what counts, including a skill that writes, pushes, merges or publishes beyond what it was asked to do.</p>
       <p>To propose a change, open a pull request. CI runs the lint checks and the tests on each one, and checks its commit messages. <Ext href={`${sourceUrl('CONTRIBUTING.md')}#run-the-checks`}>How to run the checks, in the contributing guide</Ext></p>
     </div>
   </Section>

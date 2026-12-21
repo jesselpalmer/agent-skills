@@ -1,0 +1,82 @@
+name: Something is broken
+description: The installer, plugin, skill ZIPs, website or docs fail, or a skill errors.
+title: "bug: "
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A skill that picked the wrong path or never loaded is a misfire: use "A skill misfired" instead.
+        Found a security problem? Don't open an issue. Use "Report a vulnerability" on the Security tab.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - A skill
+        - install.py
+        - npx skills
+        - Claude Code plugin
+        - Skill ZIPs on the release page
+        - codepail.dev
+        - README or other docs
+    validations:
+      required: true
+  - type: input
+    id: skill
+    attributes:
+      label: Skill, if any
+      placeholder: deliver
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI, Antigravity CLI, Antigravity IDE, Grok Build, Claude apps or claude.ai, Other, None (installer or website only)]
+    validations:
+      required: true
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version and model
+      placeholder: Claude Code 2.1.336, claude-opus-5-5
+  - type: input
+    id: codepail-version
+    attributes:
+      label: Codepail version or commit
+      description: The release tag, or `git rev-parse --short HEAD` in your checkout.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you ran
+      description: The command or prompt, exactly as typed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Paste output or errors.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and Python version
+      placeholder: macOS 26.2, Python 3.13
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed credentials, tokens and private project details.
+          required: true

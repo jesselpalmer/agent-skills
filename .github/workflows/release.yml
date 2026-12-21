@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "skills/**"
+      - "scripts/zip_skills.sh"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -43,26 +44,7 @@ jobs:
 
       - name: Build one ZIP per skill
         if: steps.current.outputs.publish == 'true'
-        run: |
-          shopt -s nullglob
-          mkdir -p dist
-          cd skills
-          for dir in */; do
-            s="${dir%/}"
-            if [ ! -f "$s/SKILL.md" ]; then
-              echo "::error::skills/$s has no SKILL.md"
-              exit 1
-            fi
-            # Each ZIP holds the skill's folder, whose name must match the skill's name.
-            zip -r -X -q "../dist/$s.zip" "$s" \
-              -x '*.DS_Store' '*/__pycache__/*' '*.pyc' '*/.git/*'
-          done
-          cd ..
-          if [ -z "$(ls dist)" ]; then
-            echo "::error::No skills found to zip"
-            exit 1
-          fi
-          ls -l dist
+        run: scripts/zip_skills.sh
 
       - name: Publish the ZIPs
         if: steps.current.outputs.publish == 'true'
@@ -73,7 +55,7 @@ jobs:
           if ! out=$(gh release view "$TAG" 2>&1 >/dev/null); then
             if grep -qi 'not found' <<<"$out"; then
               gh release create "$TAG" --target "$GITHUB_SHA" --title "Latest skills" \
-                --notes "Building..." --latest=false
+                --notes "Building..." --latest=false --prerelease
             else
               echo "::error::gh release view failed: $out"
               exit 1
@@ -110,5 +92,5 @@ jobs:
           fi
 
           readme="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}#claude-apps-and-cloud-sessions"
-          notes="One ZIP per skill, built from ${GITHUB_SHA::7}. Upload a skill together with the skills it needs, as listed under **Also installs** in the [README]($readme), and upload them all again after an update."
-          gh release edit "$TAG" --title "Latest skills" --notes "$notes" --latest=false
+          notes="One ZIP per skill, built from ${GITHUB_SHA::7} on main, so it may hold changes that are not in a versioned release yet. Upload a skill together with the skills it needs, as listed under **Also installs** in the [README]($readme), and upload them all again after an update."
+          gh release edit "$TAG" --title "Latest skills" --notes "$notes" --latest=false --prerelease

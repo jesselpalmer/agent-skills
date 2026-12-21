@@ -15,7 +15,7 @@ import { readmeSentences } from '../lib/readme-content.ts';
 import { getRepository } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
 import { capitalize, numberWord } from '../lib/text.ts';
-import { issuesUrl, releaseStatus, site, sourceUrl } from '../site.ts';
+import { changelogUrl, issueChooserUrl, issueFormUrl, releaseStatus, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const { author } = site;
@@ -123,7 +123,7 @@ if (!readText(repo.root, 'LICENSE').startsWith(`${site.license} License`)) {
   <Section id="part" label="Issues and changes" heading="Taking part">
     <div class="flow">
       <dl class="sheet">
-        <div><dt>Report</dt><dd><p>Open an <Ext href={issuesUrl}>issue</Ext> for a bug, or to say how the skills ran in an agent that is not yet checked. <a href="/trust#report">What to include in a report</a></p></dd></div>
+        <div><dt>Report</dt><dd><p><Ext href={issueChooserUrl}>Report a problem</Ext> with the installer, a skill or this site, and see <a href="/trust#report">what to include in a report</a>. <Ext href={issueFormUrl('2-skill-misfire.yml')}>Report a misfire</Ext> when a skill didn’t load, loaded when it shouldn’t, or made the wrong call. <Ext href={issueFormUrl('3-agent-compatibility.yml')}>Report how the skills ran</Ext> in your agent, whether they worked or not. <Ext href={changelogUrl}>See what changed</Ext> in each release.</p></dd></div>
         <div><dt>Change</dt><dd><p>Propose a change as a pull request. CI runs the lint checks and the tests on each one, and checks its commit messages. <Ext href={sourceUrl('CONTRIBUTING.md')}>How to set up, run the checks and write commits, in the contributing guide</Ext></p></dd></div>
         <div><dt>This site</dt><dd><p>Built from the repository: each skill’s page from that skill’s files, the install steps and compatibility notes from the README. Its own code is in the <Ext href={sourceUrl('website', 'tree')}><code>website</code></Ext> folder.</p><p>For agents, every page is also served as Markdown at its address plus <code>.md</code>, made from the page itself. <a href="/llms.txt"><code>llms.txt</code></a> lists those copies, and <a href={DISCOVERY_PATH}><Code text={DISCOVERY_PATH} /></a> lists every skill for installers that read the Agent Skills discovery format.</p></dd></div>
       </dl>

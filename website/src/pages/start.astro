@@ -29,7 +29,7 @@ import type { CheckStatus } from '../lib/repo/readme.ts';
 import { readmeSection } from '../lib/repo/readme.ts';
 import { codeSpans, findTable, parseTables } from '../lib/repo/tables.ts';
 import { capitalize, listJoin, lowerFirst, numberWord } from '../lib/text.ts';
-import { issuesUrl, site, sourceUrl } from '../site.ts';
+import { issueFormUrl, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const names = new Set(repo.skills.map((skill) => skill.name));
@@ -260,7 +260,7 @@ const option = (flag: string) => installerOption(flag);
         <li>Restart it and ask it to list its skills.</li>
         <li set:html={html.missing} />
         <li>Run <code>{prune.name}</code> in a Git repository and confirm it returns a read-only inventory.</li>
-        <li>Report the result in an <Ext href={issuesUrl}>issue</Ext>.</li>
+        <li>Report the result, good or bad, with the <Ext href={issueFormUrl('3-agent-compatibility.yml')}>agent compatibility form</Ext>.</li>
       </ol>
     </div>
   </Section>

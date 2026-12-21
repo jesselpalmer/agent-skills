@@ -23,7 +23,7 @@ import { getDemos } from '../../lib/demos.ts';
 import { installerCommand } from '../../lib/readme-content.ts';
 import { countWords, getRepository, skillByName } from '../../lib/repo/index.ts';
 import { capitalize, listJoin, lowerFirst, numberWord, plural } from '../../lib/text.ts';
-import { commitUrl, shortCommit, site, sourceUrl } from '../../site.ts';
+import { changelogUrl, commitUrl, issueFormUrl, shortCommit, site, sourceUrl } from '../../site.ts';
 
 export const getStaticPaths = (() => getRepository().skills.map((skill) => ({ params: { name: skill.name }, props: { name: skill.name } }))) satisfies GetStaticPaths;
 
@@ -244,6 +244,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
           <p>{capitalize(numberWord(skill.files.length))} {skill.files.length === 1 ? 'file' : 'files'} in <code>skills/{skill.name}/</code>. Your agent follows <code>SKILL.md</code>. Every link is pinned to commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>.</p>
           <ul class="plain files">{skill.files.map((file) => <li><Ext href={sourceUrl(file.path)}><Code text={file.name} /></Ext> <span class="quiet">{plural(file.lines, 'line')}{file.name === 'SKILL.md' && `, ${plural(skill.words, 'word')}`}</span></li>)}</ul>
           {skill.checks !== null && <p class="quiet"><Ext href={sourceUrl(skill.checks.file)}><Code text={skill.checks.file} /></Ext> holds {plural(skill.checks.scenarios.length, 'case')} that are run by hand when the skill’s instructions change. They aren’t automated tests.</p>}
+          <ul class="plain links"><li><Ext href={issueFormUrl('2-skill-misfire.yml', { skill: skill.name })}>Report a misfire</Ext> <span class="quiet">if <code>{skill.name}</code> didn’t load, loaded when it shouldn’t, or made the wrong call</span></li><li><Ext href={changelogUrl}>Changes to this skill</Ext> <span class="quiet">in the changelog, under <b>{skill.name}</b></span></li></ul>
         </section>
       </div>
     </div>
