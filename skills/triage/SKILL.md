@@ -1,6 +1,7 @@
 ---
 name: triage
 description: Prioritize a software backlog against a goal. Use to group duplicate issues, rank ready work, compare with a prior triage, identify decisions and blockers, pick one ticket, or propose parallel work. Read-only. Skip implementation and audits of whether tracker status matches the code.
+license: MIT
 metadata:
   workflow-version: "3"
 ---

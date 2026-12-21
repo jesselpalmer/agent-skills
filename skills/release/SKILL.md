@@ -1,6 +1,7 @@
 ---
 name: release
 description: Plan and prepare a software release. Use when choosing the next version, drafting a changelog, or deciding what must land before a tag. Prepares reviewed changes and checks readiness, and publishes tags, releases or packages only when specifically authorized. A bare invocation plans in chat. Skip ordinary PR delivery and standalone deployment.
+license: MIT
 metadata:
   workflow-version: "3"
 ---

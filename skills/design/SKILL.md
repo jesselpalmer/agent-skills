@@ -1,6 +1,7 @@
 ---
 name: design
 description: Develop or refine a software product, interface, or technical design proposal with independent review. Use when deciding how a feature or system should work before implementation, including UX handoffs with responsive mockups and interactive prototypes. Skip critique alone, visual asset generation, and routine coding.
+license: MIT
 metadata:
   workflow-version: "3"
 ---
