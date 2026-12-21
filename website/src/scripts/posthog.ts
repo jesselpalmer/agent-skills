@@ -9,7 +9,7 @@ import type { PostHogSettings } from '../lib/analytics.ts';
  * PostHog's slim build with its web analytics parts: page views and leaves, clicks, heatmaps, dead
  * clicks and web vitals. Everything is bundled with the site, because the Content-Security-Policy
  * doesn't allow scripts from PostHog's servers. It keeps its visitor ID in a first-party cookie, as
- * PostHog normally does, with no consent banner (Jesse's choice, 2026-12-21: a small, low-traffic site).
+ * PostHog normally does.
  */
 export function startPostHog({ token, host }: PostHogSettings): void {
   posthog.init(token, {
