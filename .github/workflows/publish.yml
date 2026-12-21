@@ -1,0 +1,77 @@
+name: Publish a release
+
+# Run by hand after the release pull request that adds the version's section to CHANGELOG.md
+# has merged. Tags main's head through the GitHub API, creates the GitHub Release with that
+# section as its body and one ZIP per skill, and marks the rolling skills-latest release as a
+# pre-release. CHANGELOG.md is the only place release notes are written: never edit the
+# release body by hand. CONTRIBUTING.md lists the release steps.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, without the v, such as 0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that this is main's newest commit
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main is at $head, not $GITHUB_SHA. Start the workflow again."
+            exit 1
+          fi
+
+      - name: Read the release notes from CHANGELOG.md
+        run: |
+          python3 scripts/changelog_section.py "$VERSION" > notes.md
+          cat notes.md
+
+      - name: Check that the version is new
+        run: |
+          tag="v$VERSION"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "::error::Tag $tag already exists. Add a new version to CHANGELOG.md."
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::A release named $tag already exists, perhaps a draft from a failed run. Delete it, then run this again."
+            exit 1
+          fi
+
+      - name: Build one ZIP per skill
+        run: scripts/zip_skills.sh
+
+      - name: Create the release
+        run: |
+          tag="v$VERSION"
+          # A draft creates no tag, so a failed upload leaves nothing public behind.
+          gh release create "$tag" dist/*.zip --draft --target "$GITHUB_SHA" \
+            --title "$tag" --notes-file notes.md
+          # Publishing the draft creates the tag on $GITHUB_SHA through the API.
+          gh release edit "$tag" --draft=false --latest
+          echo "::notice::Published $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+      - name: Mark skills-latest as a pre-release
+        run: |
+          # Keeps GitHub's Latest badge, and /releases/latest, on the versioned release.
+          if gh release view skills-latest >/dev/null 2>&1; then
+            gh release edit skills-latest --prerelease --latest=false
+          fi
