@@ -190,7 +190,7 @@ publishWarning:
   source: README.md
 skills:
   triage:
-    reviewed: '7e63d6566104'
+    reviewed: '361e61de98ab'
     job: decide
     line: 'Rank ready work, decisions and blockers.'
     reach: reads
@@ -276,7 +276,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   reconcile:
-    reviewed: '96d4a0b26663'
+    reviewed: 'c41031372260'
     job: decide
     line: 'Check the tracker against what the code actually delivers.'
     reach: asks
@@ -364,7 +364,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   backlog:
-    reviewed: 'ba959b22c900'
+    reviewed: 'fd91c94391d7'
     job: decide
     line: 'Draft issues and organize a launch tracker.'
     reach: asks
@@ -437,7 +437,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   design:
-    reviewed: '56cde41337d2'
+    reviewed: '995b0091eee1'
     job: decide
     line: 'Develop a proposal and have it reviewed before building.'
     reach: asks
@@ -534,7 +534,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   ready:
-    reviewed: '4ef222085157'
+    reviewed: '067a3ceafaae'
     job: decide
     line: 'Go or no-go for a milestone, with blockers and unknowns.'
     reach: reads
@@ -613,7 +613,7 @@ skills:
     - skill: release
       basis: paired in the README
   start-task:
-    reviewed: 'ab710024cb83'
+    reviewed: 'eff6ee6759b2'
     job: build
     line: 'Set up an isolated branch and worktree for a task.'
     reach: local
@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '4d87503e2693'
+    reviewed: '8e9662749c86'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -816,7 +816,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '780b9f1c058e'
+    reviewed: '3ad286e007e6'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -953,7 +953,7 @@ skills:
     - skill: panel
       basis: prerequisite
   do-the-things:
-    reviewed: '67bc00f780bb'
+    reviewed: 'f81b5788f3c4'
     job: build
     line: 'Check the backlog, pick the work, deliver it, hand off.'
     reach: publishes
@@ -1071,7 +1071,7 @@ skills:
     - skill: wrap
       basis: prerequisite
   panel:
-    reviewed: 'c06c2b2b8adf'
+    reviewed: 'ac75240f47eb'
     job: check
     line: 'Independent, read-only reviews from several angles.'
     reach: reads
@@ -1171,7 +1171,7 @@ skills:
     - skill: release
       basis: installs this skill
   coverage:
-    reviewed: 'f4aadaeb765c'
+    reviewed: '3933292af574'
     job: check
     line: 'Find what the tests miss and add focused tests.'
     reach: local
@@ -1285,7 +1285,7 @@ skills:
     - skill: triage
       basis: prerequisite
   ci:
-    reviewed: 'be79e41bb519'
+    reviewed: '2822ec768489'
     job: check
     line: 'Trace failing, missing or stuck checks to a cause.'
     reach: asks
@@ -1410,7 +1410,7 @@ skills:
     - skill: panel
       basis: prerequisite
   deps:
-    reviewed: 'ad4bb4dad50b'
+    reviewed: '2a8e96fef136'
     job: ship
     line: 'Audit dependencies, or fix, review and merge updates.'
     reach: publishes
@@ -1546,7 +1546,7 @@ skills:
     - skill: panel
       basis: prerequisite
   release:
-    reviewed: '2cada85b7ab7'
+    reviewed: 'd3c46cdd2230'
     job: ship
     line: 'Plan a release, draft notes, publish what you authorize.'
     reach: asks
@@ -1658,7 +1658,7 @@ skills:
     - skill: panel
       basis: prerequisite
   wrap:
-    reviewed: '1e2ba0aaa597'
+    reviewed: 'c8170a25b4ca'
     job: tidy
     line: 'Summarize the session and where to resume.'
     reach: asks
@@ -1745,7 +1745,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '81bfeb19b367'
+    reviewed: '6abb85f91abe'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
@@ -1866,7 +1866,7 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: '136f75bfe540'
+    reviewed: '4820a74ea9d8'
     job: tidy
     line: 'Find reusable improvements to the skills from this chat.'
     reach: reads

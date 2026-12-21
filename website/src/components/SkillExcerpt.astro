@@ -5,7 +5,7 @@
  */
 import Ext from './Ext.astro';
 import { readText } from '../lib/repo/files.ts';
-import { countLines, getRepository, skillByName } from '../lib/repo/index.ts';
+import { countLines, getRepository, openingLines, skillByName } from '../lib/repo/index.ts';
 import { linesUrl } from '../site.ts';
 import { plural } from '../lib/text.ts';
 
@@ -20,7 +20,7 @@ const repo = getRepository();
 const skill = skillByName(repo, name);
 const text = readText(repo.root, skill.path);
 const total = countLines(text);
-const shown = text.split('\n').slice(0, Math.min(count, total));
+const shown = openingLines(text, count, skill.path);
 ---
 
 <div class="block excerpt" id={id}>
