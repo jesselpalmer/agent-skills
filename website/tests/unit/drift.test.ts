@@ -44,6 +44,12 @@ describe('the repository check catches', () => {
     expect(repositoryProblems((f) => f.edit('install.py', (text) => text.replace(/\n/g, '\r\n')))).toBe('');
   });
 
+  test('a carriage return alone in install.py, which Python reads as a line end and the site would not', () => {
+    const f = copy();
+    f.edit('install.py', (text) => text.replace('\n', '\r'));
+    expect(() => loadRepository(f.root, f.website)).toThrow('install.py line 1 has a carriage return with no newline after it');
+  });
+
   const cases: [string, (f: Fixture) => void, RegExp][] = [
     [
       'a skill missing from install.py',

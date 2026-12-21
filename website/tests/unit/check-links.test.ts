@@ -305,6 +305,9 @@ describe('check-links', () => {
       'mailto:someone@-example.com',
       'mailto:someone@example-.com',
       'mailto:team@example.com%E2%80%8D',
+      // Other characters that are not shown: a combining grapheme joiner, and a byte order mark at the end.
+      'mailto:someone@exa%CD%8Fmple.com',
+      'mailto:someone@example.com%EF%BB%BF',
       'javascript:void(0)',
     ];
     const output = problems({
@@ -323,9 +326,11 @@ describe('check-links', () => {
     expect(output).toContain('/skills: mailto:someone@-example.com has "someone@-example.com" where an email address goes');
     expect(output).toContain('/skills: mailto:someone@example-.com has "someone@example-.com" where an email address goes');
     expect(output).toContain('/skills: mailto:team@example.com%E2%80%8D has "team@example.com\u200d" where an email address goes');
+    expect(output).toContain('/skills: mailto:someone@exa%CD%8Fmple.com has "someone@exa\u034fmple.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:someone@example.com%EF%BB%BF has "someone@example.com\ufeff" where an email address goes');
     expect(output).toContain('/skills: javascript:void(0) is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.');
     expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not an http, https or mailto: link');
-    expect(output).toContain('14 link problems:');
+    expect(output).toContain('16 link problems:');
   });
 
   test('stops when there is no build', () => {

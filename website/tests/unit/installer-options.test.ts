@@ -102,6 +102,13 @@ describe("the installer's options", () => {
     expect(installerOptions(source.replace(/\n/g, '\r\n'))).toEqual(installerOptions());
   });
 
+  test('refuse a carriage return with no newline after it, which Python reads as a line end and the website would not', () => {
+    // Read as a comment to the next \n, it would hide the second statement that names AGENTS.
+    expect(() => installerOptions(`AGENTS = {"claude": 1}\n# note\rAGENTS["codex"] = 2\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude or all.")\n`)).toThrow(
+      'install.py line 2 has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.',
+    );
+  });
+
   test('read \" and \\ in help text, and refuse any other escape, which only Python could read', () => {
     expect(installerOptions(`parser.add_argument("--q", ${SWITCH}, help="Say \\"hi\\" or \\\\.")\n`)).toEqual([{ flag: '--q', metavar: null, help: 'Say "hi" or \\.' }]);
     expect(() => installerOptions(`parser.add_argument("--n", ${SWITCH}, help="Two\\nlines.")\n`)).toThrow(/could not read the help text of --n \(help="Two\\nlines\."\)\. Keep it a plain string/);
@@ -250,8 +257,9 @@ describe("the installer's options", () => {
       ['AGENTS = {"claude": 1}\nAGENTS["codex"] = 2\n', 'AGENTS is named by 2 statements'],
       ['AGENTS = {"claude": 1}\nAGENTS |= {"codex": 2}\n', 'AGENTS is named by 2 statements'],
       ['AGENTS = {"claude": 1}\nAGENTS.update(codex=2)\n', 'AGENTS is named by 2 statements'],
-      ['AGENTS = make()\n', 'the one statement that names AGENTS, on line 1, is not AGENTS = and a dict, list, tuple or set, which is all the website reads.'],
-      ['AGENTS: dict[str, int] = {"claude": 1}\n', 'the one statement that names AGENTS, on line 1, is not AGENTS = and a dict'],
+      ['AGENTS = make()\n', 'the one statement that names AGENTS, on line 1, does not start AGENTS = and then (, [ or {, which is all the website reads.'],
+      ['AGENTS: dict[str, int] = {"claude": 1}\n', 'the one statement that names AGENTS, on line 1, does not start AGENTS = and then (, [ or {'],
+      ['AGENTS = \\\n    {"claude": 1}\n', 'the one statement that names AGENTS, on line 1, does not start AGENTS = and then (, [ or {'],
       ['AGENTS = {"claude": 1} | EXTRA\n', 'the value of AGENTS goes on after its brackets (line 1).'],
       ['AGENTS = ["claude"] + MORE\n', 'the value of AGENTS goes on after its brackets'],
       ['AGENTS = ("claude")\n', 'AGENTS is given one string in parentheses, "claude", which is no tuple. Add a comma after it.'],

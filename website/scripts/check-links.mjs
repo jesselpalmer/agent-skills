@@ -365,12 +365,13 @@ const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto
 /**
  * One address from a mailto: link's list, the part before any ?: a dot in its domain, and each of
  * the domain's parts letters, digits, hyphens and the marks some scripts write on letters, in any
- * script, starting with a letter or digit and ending with no hyphen. someone@example.com,
- * someone@bücher.example and someone@उदाहरण.भारत, not someone@localhost, someone@-example.com or a
- * part that starts with a mark. Joiners, which domains may hold only in certain places, are refused.
+ * script, starting with a letter or digit and ending with no hyphen. Characters that are not shown
+ * (Default_Ignorable_Code_Point), such as joiners and variation selectors, are refused: a domain
+ * may hold them only in certain places, if at all. someone@example.com, someone@bücher.example and
+ * someone@उदाहरण.भारत, not someone@localhost, someone@-example.com or a part that starts with a mark.
  */
-const MAIL_LABEL = String.raw`[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?`;
-const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'u');
+const MAIL_LABEL = String.raw`[[\p{L}\p{N}]--\p{DI}](?:[[\p{L}\p{M}\p{N}\-]--\p{DI}]*[[\p{L}\p{M}\p{N}]--\p{DI}])?`;
+const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'v');
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it
@@ -385,7 +386,8 @@ function otherLinkProblem(resolved) {
   if (to.trim() === '') return NO_ADDRESS;
   const wrong = to
     .split(',')
-    .map((part) => part.trim())
+    // Only spaces, as after a comma, so a character that is not shown, at either end, is checked.
+    .map((part) => part.replace(/^ +| +$/g, ''))
     .find((part) => !MAIL_ADDRESS.test(part));
   if (wrong === undefined) return null;
   return wrong === '' ? 'has an empty place in its list of addresses. Separate them with one comma, as in mailto:one@example.com,two@example.com.' : `has "${wrong}" where an email address goes, as in mailto:someone@example.com.`;

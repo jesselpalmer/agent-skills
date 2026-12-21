@@ -4,6 +4,20 @@
  */
 export type Requirements = ReadonlyMap<string, readonly string[]>;
 
+/**
+ * install.py's text with each \r\n, which Git on Windows may write, made \n, as Python reads it.
+ * Throws at a \r with no \n after it, which Python reads as a line end too and the readers here
+ * don't, so a comment before it would hide the code after it.
+ */
+export function withNewlines(text: string): string {
+  const source = text.replace(/\r\n/g, '\n');
+  const at = source.indexOf('\r');
+  if (at !== -1) {
+    throw new Error(`install.py line ${source.slice(0, at).split('\n').length} has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.`);
+  }
+  return source;
+}
+
 const BLOCK = /^REQUIRES\s*=\s*\{\n([\s\S]*?)\n\}/m;
 const ENTRY = /"([a-z0-9-]+)"\s*:\s*\(([^)]*)\)/g;
 const NAME = /"([a-z0-9-]+)"/g;
