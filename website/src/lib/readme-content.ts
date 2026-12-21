@@ -29,7 +29,7 @@ export const readmeAnchors: Readonly<Record<string, string>> = {
 
 /**
  * The README subsection about install.py. Its first shell block is the clone and the installer
- * run, and its text before its own subsections names the systems and Python it needs.
+ * run, and its first sentence names the systems and Python it needs.
  */
 export const INSTALLER_HEADING = 'Install with the installer script';
 
@@ -108,14 +108,14 @@ export function readmeCommandLines(heading: string): string[] {
 
 /**
  * The installer run as the README runs it, with skill names or options added, such as
- * `python3 install.py --dry-run`. The README's install block ends with that command and documents
+ * `python3 install.py --dry-run`. The README's installer-script block ends with that command and documents
  * adding names and options to it, so the build stops if the block ends any other way: the site
  * never shows an invocation the README has dropped.
  */
 export function installerCommand(...args: string[]): string {
   const last = readmeCommandLines(INSTALLER_HEADING).at(-1);
   if (last !== INSTALLER) {
-    throw new Error(`README.md's install block should end with "${INSTALLER}" so the site can add skill names and options to it. It ends with "${last}".`);
+    throw new Error(`README.md's installer-script block should end with "${INSTALLER}" so the site can add skill names and options to it. It ends with "${last}".`);
   }
   return [INSTALLER, ...args].join(' ');
 }
@@ -123,14 +123,14 @@ export function installerCommand(...args: string[]): string {
 const INSTALLER = 'python3 install.py';
 
 /**
- * What installing needs, in a few words, from the first sentence of the README's Install section
+ * What installing needs, in a few words, from the first sentence of the README's installer section
  * ("On macOS or Linux, use Python 3.9 or later."), with Git, which the clone needs.
  */
 export function requirementsLine(): string {
   const install = readmeSection(source().readme, INSTALLER_HEADING, { subsections: false });
   const match = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(install);
   if (match?.[1] === undefined || match[2] === undefined) {
-    throw new Error('README.md\'s Install section should start "On <systems>, use Python <version> or later." The site shows it as what installing needs.');
+    throw new Error(`README.md's "${INSTALLER_HEADING}" section should start "On <systems>, use Python <version> or later." The site shows it as what installing needs.`);
   }
   return `${match[1]}, Git, ${match[2]}`;
 }

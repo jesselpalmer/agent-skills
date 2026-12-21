@@ -1,8 +1,9 @@
 ---
 /**
- * Get started: the ways to install, by agent, then three steps to a first run with the installer, how to check it worked, the installer's options, what
- * lands on disk, how to set a stopping point, then reference: compatibility, Claude apps, the
- * plugins, Gemini CLI, the skills CLI, the GitHub CLI, updating and removing. Sentences in the README's words are quoted from it, so the
+ * Get started: the ways to install, by agent, then three steps to a first run with the installer,
+ * how to check it worked, the installer's options, what lands on disk, how to set a stopping
+ * point, then reference: compatibility, Claude apps, the plugins, Gemini CLI, the skills CLI, the
+ * GitHub CLI, updating and removing. Sentences in the README's words are quoted from it, so the
  * build stops if the README changes them.
  */
 import Code from '../components/Code.astro';
@@ -43,7 +44,7 @@ const quote = readmeSentencesHtml;
 
 // What you need
 const platforms = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(readmeSection(readme, INSTALLER_HEADING, { subsections: false }));
-if (platforms?.[1] === undefined || platforms[2] === undefined) throw new Error('README.md\'s Install section should start "On <systems>, use Python <version> or later."');
+if (platforms?.[1] === undefined || platforms[2] === undefined) throw new Error(`README.md's "${INSTALLER_HEADING}" section should start "On <systems>, use Python <version> or later."`);
 const windows = /windows/i.test(readme);
 const rows = repo.readme.compatibility;
 const byStatus = (status: CheckStatus) => rows.filter((row) => row.status === status);
@@ -311,6 +312,9 @@ const option = (flag: string) => installerOption(flag);
   </Section>
 
   <Section id="uninstall" label="Removing" heading="Removing" lead="For the installer, delete the links. There is nothing else to stop or unregister.">
-    <div class="flow md" set:html={html.uninstall} />
+    <div class="flow">
+      <div class="md" set:html={html.uninstall} />
+      <p class="quiet">Installed another way? <a href="#ways">Each way’s section</a> gives its own commands to update and remove.</p>
+    </div>
   </Section>
 </Base>
