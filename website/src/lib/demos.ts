@@ -231,34 +231,67 @@ export function typedPrompt(prompt: string): TypedPrompt | null {
   return { prefix: match[1] === '$' ? '$' : '/', skill: match[2] ?? '', text: match[3] ?? '' };
 }
 
-/**
- * The stretches of a log that the recording's README describes in its note on that folder: entries
- * written from the session record afterwards, and entries that re-check numbers. Found by the
- * README's words, so a changed note never shows a wrong label: a range it names in words the site
- * does not read is a problem, and so is a caveat that names a range the log does not mark
- * (loadDemos).
- */
 /** The heading of the recordings' README over the notes the site must show, one bullet each. */
 export const CAVEATS_HEADING = 'Caveats to keep visible on the site';
 
 /**
- * The notes under CAVEATS_HEADING in the recordings' README, one per bullet, with a bullet's
- * wrapped lines joined by a space. Null when the README has no such section.
+ * The notes under CAVEATS_HEADING in the recordings' README, one per bullet (-, * or +). A bullet's
+ * wrapped lines, and lines set in under it, are joined to it with a space. Text after a blank line
+ * that is not set in, and a smaller heading, belong to no note. The section ends at the next
+ * heading of its level or above. Null when the README has no such section.
  */
 export function caveatNotes(readmeText: string): string[] | null {
-  const section = new RegExp(String.raw`^## ${CAVEATS_HEADING}[ \t]*$([\s\S]*?)(?=^## |(?![\s\S]))`, 'm').exec(readmeText);
-  if (section === null) return null;
+  const lines = readmeText.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trimEnd() === `## ${CAVEATS_HEADING}`);
+  if (start === -1) return null;
   const notes: string[] = [];
-  for (const line of (section[1] ?? '').split('\n')) {
-    if (line.startsWith('- ')) notes.push(line.slice(2).trim());
-    else if (line.trim() !== '' && notes.length > 0) notes[notes.length - 1] += ` ${line.trim()}`;
+  // Whether the next line can continue the last note, and whether a blank line came before it.
+  let open = false;
+  let blank = false;
+  for (const line of lines.slice(start + 1)) {
+    const heading = /^(#{1,6})(?:[ \t]|$)/.exec(line);
+    if (heading !== null) {
+      if ((heading[1] ?? '').length <= 2) break;
+      open = false;
+    } else if (line.trim() === '') {
+      blank = true;
+      continue;
+    } else {
+      const bullet = /^[-*+][ \t]+(.*)$/.exec(line);
+      if (bullet !== null) {
+        notes.push((bullet[1] ?? '').trim());
+        open = true;
+      } else {
+        if (blank && !/^[ \t]/.test(line)) open = false;
+        if (open) notes[notes.length - 1] += ` ${line.trim()}`;
+      }
+    }
+    blank = false;
   }
   return notes;
 }
 
+/**
+ * A range of log entries as a note or a caveat may name it, such as "entries 3 to 5", "Entries
+ * 3-5" or "entry 3 through 5".
+ */
+const ENTRY_RANGE = /\bentr(?:y|ies)\s+(\d+)\s*(?:to|through|[-\u2013\u2014])\s*(\d+)\b/gi;
+
+/** The folder a note under CAVEATS_HEADING is about, from its head: "**ci.** ..." is about ci. */
+function noteFolder(note: string): string | undefined {
+  return /^\*\*(.+?)\.\*\*(?:\s|$)/.exec(note)?.[1];
+}
+
+/**
+ * The stretches of a log that the recording's README describes in its note on that folder (the
+ * bullet under CAVEATS_HEADING that starts with **<folder>.**): entries written from the session
+ * record afterwards, and entries that re-check numbers. Found by the README's words, so a changed
+ * note never shows a wrong label: a range it names in words the site does not read is a problem,
+ * and so is a caveat that names a range the log does not mark (loadDemos).
+ */
 export function logSpans(readmeText: string, folder: string, steps: number): { spans: LogSpan[]; problems: string[] } {
   const head = `**${folder}.** `;
-  const note = (caveatNotes(readmeText) ?? []).find((n) => n.startsWith(head))?.slice(head.length) ?? '';
+  const note = (caveatNotes(readmeText) ?? []).find((n) => noteFolder(n) === folder)?.slice(head.length) ?? '';
   const spans: LogSpan[] = [];
   const afterwards = /entries (\d+) to (\d+) of its log were written from its session record after they ran/.exec(note);
   if (afterwards !== null) {
@@ -270,7 +303,7 @@ export function logSpans(readmeText: string, folder: string, steps: number): { s
   }
   spans.sort((a, b) => a.from - b.from);
   // A range named in a sentence the site does not read would otherwise go unmarked, with no warning.
-  const named = [...note.matchAll(/\bentries (\d+) to (\d+)\b/gi)].map((m) => `${m[1]} to ${m[2]}`);
+  const named = [...note.matchAll(ENTRY_RANGE)].map((m) => `${m[1]} to ${m[2]}`);
   const unread = named.filter((range) => !spans.some((span) => `${span.from} to ${span.to}` === range));
   const problems = unread.map((range) => `src/data/demos/README.md: the note on ${folder} names entries ${range} in words the site does not read, so they would not be marked.`);
   problems.push(...spans.flatMap((span, i) => {
@@ -446,6 +479,21 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
   const problems: string[] = [];
   const notes = caveatNotes(rawReadme);
   if (notes === null) problems.push(`src/data/demos/README.md has no section "${CAVEATS_HEADING}", which the caveats quote.`);
+  // The site reads one note per run, the first headed with its folder (logSpans). A second note on
+  // the same run would go unread, and so would the entries a note on no run names.
+  const folders = data.demos.map((entry) => entry.folder);
+  for (const folder of new Set(folders)) {
+    const count = (notes ?? []).filter((note) => noteFolder(note) === folder).length;
+    if (count > 1) problems.push(`src/data/demos/README.md has ${count} notes headed **${folder}.**, and the site reads only the first. Make them one note.`);
+  }
+  for (const note of notes ?? []) {
+    const about = noteFolder(note);
+    if (about !== undefined && folders.includes(about)) continue;
+    const which = about === undefined ? `a note under "${CAVEATS_HEADING}" with no **<folder>.** head` : `the note headed **${about}.**`;
+    for (const [range] of note.matchAll(ENTRY_RANGE)) {
+      problems.push(`src/data/demos/README.md: ${which} names ${range}, but the site marks entries only from the note headed with the folder of one of its runs (${folders.join(', ')}).`);
+    }
+  }
   if (!readme.includes(normalize(`**${data.recording.platform} only.**`))) {
     problems.push(`src/data/demos.yaml: src/data/demos/README.md doesn't say "**${data.recording.platform} only.**"`);
   }
@@ -522,7 +570,7 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     // Each range of entries a caveat names must be a marked span. If one is not, the README's note
     // on this run is missing or names other entries.
     for (const { quote } of entry.caveats) {
-      for (const [, from, to] of quote.matchAll(/\bentries (\d+) to (\d+)\b/gi)) {
+      for (const [, from, to] of quote.matchAll(ENTRY_RANGE)) {
         if (!marked.spans.some((span) => span.from === Number(from) && span.to === Number(to))) {
           problems.push(`${where}: a caveat names entries ${from} to ${to}, which the log does not mark. Does src/data/demos/README.md still have its note headed **${entry.folder}.**?`);
         }

@@ -10,11 +10,12 @@
  *
  * Every link to a file in the repository must point into website/ or one of the inputs in
  * src/lib/repo/inputs.ts, read as src/lib/repo/files.ts reads files (refusal), since a change
- * anywhere else would not build the site again. Links to lines at the commit the recorded runs
- * ran on are the exception, since what a commit holds never changes. A link to the repository's
- * files that this check can't read, such as a raw file, HEAD, a short hash, or a file's history
- * or blame, is refused (isRepositoryFileForm). The repository's other GitHub pages, such as a
- * commit, an issue or a run, are external links.
+ * anywhere else would not build the site again. It must name the file itself, not a symbolic
+ * link to it, since GitHub shows only where a link points. Links to lines at the commit the
+ * recorded runs ran on are the exception, since what a commit holds never changes. A link to the
+ * repository's files that this check can't read, such as a raw file, HEAD, a short hash, or a
+ * file's history or blame, is refused (isRepositoryFileForm). The repository's other GitHub
+ * pages, such as a commit, an issue or a run, are external links.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
@@ -28,7 +29,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
-import { refusal } from '../src/lib/repo/files.ts';
+import { realPath, refusal } from '../src/lib/repo/files.ts';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -235,12 +236,16 @@ function missingCommit(ref) {
 function checkRecordingLink(page, url, ref, repoPath, fragment) {
   const missing = missingCommit(ref);
   if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, ${missing}`);
-  let text;
+  if (repoPath === '') return fail(`${page}: ${url} links to the recorded runs' commit without naming a file`);
+  let kind;
   try {
-    text = git(['show', `${ref}:${repoPath}`]);
+    kind = git(['cat-file', '-t', `${ref}:${repoPath}`]).trim();
   } catch (error) {
     return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have. git: ${gitSaid(error)}`);
   }
+  // git show prints a folder as a list of its files, which has lines too.
+  if (kind !== 'blob') return fail(`${page}: ${url} points to ${repoPath}, which is a ${kind === 'tree' ? 'folder' : kind} at commit ${ref.slice(0, 7)}, not a file`);
+  const text = git(['show', `${ref}:${repoPath}`]);
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
   const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
@@ -250,10 +255,20 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
 
 /**
  * Why a link may not point to a path in the repository, or null when it may: the reasons in
- * refusal (src/lib/repo/files.ts). The empty path is the repository's root (/tree/main/), which a
- * link may name although the root is not an input.
+ * refusal (src/lib/repo/files.ts). The empty path is the repository's root (/tree/main, with or
+ * without a trailing slash), which a link may name although the root is not an input.
  */
 const unlinkable = (repoPath) => (repoPath === '' ? null : refusal(repoRoot, repoPath));
+
+/**
+ * The file a path the site may link to reads through a symbolic link on the way, or null when it
+ * has none (realPath in src/lib/repo/files.ts). GitHub shows a link as the path it points to.
+ */
+function throughLink(repoPath) {
+  if (repoPath === '') return null;
+  const real = realPath(repoRoot, repoPath);
+  return real === path.posix.normalize(repoPath).replace(/\/$/, '') ? null : real;
+}
 
 /** GitHub's views of a repository's files. A link to one must be in the form repositoryFileLink reads. */
 const FILE_VIEWS = new Set(['blob', 'tree', 'raw', 'blame', 'edit']);
@@ -261,7 +276,7 @@ const FILE_VIEWS = new Set(['blob', 'tree', 'raw', 'blame', 'edit']);
 /**
  * Whether a parsed URL goes to a file or folder of this repository on GitHub, in any form: under
  * one of FILE_VIEWS or the history of a path under /commits/, on github.com or www.github.com,
- * with the owner and name in any letter case, with .git or without; or any file on
+ * with the owner and name in any letter case, with .git or without; or any of its files on
  * raw.githubusercontent.com. Call it only for a URL repositoryFileLink did not match: what is left
  * is a form nothing here can check, so the link is refused. The repository's other pages, such as
  * a commit, an issue or a run, are ordinary external links.
@@ -305,6 +320,8 @@ function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment)
   }
   const refused = unlinkable(repoPath);
   if (refused !== null) return fail(`${page}: ${url} points to ${repoPath}, but ${refused}`);
+  const linked = throughLink(repoPath);
+  if (linked !== null) return fail(`${page}: ${url} points to ${repoPath}, which is read through a symbolic link as ${linked}. Link to ${linked} itself, which GitHub shows.`);
   const target = path.join(repoRoot, repoPath);
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);
   const isFolder = statSync(target).isDirectory();
@@ -344,7 +361,9 @@ for (const [page, { links }] of pages) {
         checkRepositoryLink(page, url, match[1], match[2], match[3], match[4]);
       } else if (isRepositoryFileForm(resolved)) {
         fail(`${page}: ${url} ${UNCHECKABLE}`);
-      } else if (/^https?:/.test(resolved.protocol)) {
+      } else if (!/^https?:$/.test(resolved.protocol)) {
+        fail(`${page}: ${url} is not a web link`);
+      } else {
         external++;
       }
       continue;

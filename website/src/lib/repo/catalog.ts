@@ -3,21 +3,45 @@ import path from 'node:path';
 import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
 import { DIGEST_LENGTH, skillDigest } from './digest.ts';
-import { exists, isFile, readText, refusal } from './files.ts';
+import { exists, isFile, readText, realPath, refusal } from './files.ts';
 import { isBuiltFrom, isInput } from './inputs.ts';
 
 /**
- * A file's path from the repository's root, written the one way every reader agrees on: no `./`,
- * `..`, doubled slash, leading slash or trailing slash. Whether a claim may cite it is
- * checkCatalog's question, so a dev server still renders while one is fixed.
+ * A file's path from the repository's root, written the one way every reader agrees on: forward
+ * slashes, and no `./`, `..`, doubled slash, leading slash or trailing slash. Whether a claim may
+ * cite it is checkCatalog's question (uncitable), so a dev server still renders while one is fixed.
  */
 const repoPath = z
   .string()
   .min(1)
   .refine(
-    (p) => p === path.posix.normalize(p) && !p.startsWith('/') && !p.endsWith('/') && !p.split('/').some((part) => part === '.' || part === '..'),
+    (p) =>
+      p === path.posix.normalize(p) && !p.includes('\\') && !p.startsWith('/') && !p.endsWith('/') && !p.split('/').some((part) => part === '.' || part === '..'),
     'should be a path from the repository root, such as skills/ci/SKILL.md',
   );
+
+/**
+ * Why a file can't back a claim on the site, or null when it can. A claim cites an input, never
+ * the site's own text in website/, which would let a claim quote itself. The site must be able to
+ * read it (refusal in files.ts), it must be a file, and not a symbolic link: GitHub shows a link's
+ * target path, not the text it leads to, so the claim cites the file the link leads to instead.
+ */
+export function uncitable(root: string, file: string): string | null {
+  if (!isInput(file)) {
+    return isBuiltFrom(file)
+      ? `cites ${file}, which is the site's own text. Cite the file in the inputs (src/lib/repo/inputs.ts) that says it, such as the skill's SKILL.md, the README or a test.`
+      : `cites ${file}, which is not one of the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`;
+  }
+  const refused = refusal(root, file);
+  if (refused !== null) return `cites ${file}, but ${refused}`;
+  if (!exists(root, file)) return `cites ${file}, which does not exist.`;
+  if (!isFile(root, file)) return `cites ${file}, which is a folder. Cite a file in it.`;
+  const real = realPath(root, file);
+  if (real === file) return null;
+  return isInput(real)
+    ? `cites ${file}, which is read through a symbolic link as ${real}. Cite ${real} itself, the file GitHub shows.`
+    : `cites ${file}, which is read through a symbolic link as ${real}, the site's own text. Cite the file in the inputs that says it.`;
+}
 
 const evidence = z.strictObject({ quote: z.string().min(1), source: repoPath });
 
@@ -53,13 +77,19 @@ const skill = z.strictObject({
   canModify: z.array(z.strictObject({ what: z.string(), when: z.string(), evidence })).default([]),
   never: z.array(evidence).default([]),
   modifiers: z.array(
-    z.strictObject({
-      say: z.string().min(1),
-      sayIsVerbatim: z.literal(false).optional(),
-      sayIn: repoPath.optional(),
-      effect: z.string().min(1),
-      evidence,
-    }),
+    z
+      .strictObject({
+        say: z.string().min(1),
+        sayIsVerbatim: z.literal(false).optional(),
+        /** The file that says `say` word for word, when it is not the evidence's file. */
+        sayIn: repoPath.optional(),
+        effect: z.string().min(1),
+        evidence,
+      })
+      .refine((m) => m.sayIsVerbatim !== false || m.sayIn === undefined, {
+        message: 'sayIn names the file that says it word for word, so it has no use with sayIsVerbatim: false',
+        path: ['sayIn'],
+      }),
   ).default([]),
   needs: z.array(z.string()).default([]),
   needsEvidence: z.array(evidence).default([]),
@@ -236,26 +266,10 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   const names = new Set(skillNames);
   // Each cited file is read and prepared once per way of matching, however many quotes cite it.
   const prepared = new Map<string, string | null>();
-  /**
-   * Why a cited file can't back a claim, or null when it can. A claim cites an input, never the
-   * site's own text in website/, which would let a claim quote itself; then the site must be able
-   * to read it (refusal in files.ts), and it must be a file.
-   */
-  const unreadable = (file: string): string | null => {
-    if (!isInput(file)) {
-      return isBuiltFrom(file)
-        ? `cites ${file}, which is the site's own text. Cite the file in the inputs (src/lib/repo/inputs.ts) that says it, such as the skill's SKILL.md, the README or a test.`
-        : `cites ${file}, which is not one of the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`;
-    }
-    const refused = refusal(root, file);
-    if (refused !== null) return `cites ${file}, but ${refused}`;
-    if (!exists(root, file)) return `cites ${file}, which does not exist.`;
-    return isFile(root, file) ? null : `cites ${file}, which is a folder. Cite a file in it.`;
-  };
   const textOf = (file: string, match: 'exact' | 'case' | 'loose'): string | null => {
     const key = `${match}\0${file}`;
     if (!prepared.has(key)) {
-      const text = unreadable(file) === null ? normalize(readText(root, file)) : null;
+      const text = uncitable(root, file) === null ? normalize(readText(root, file)) : null;
       prepared.set(key, text === null ? null : match === 'loose' ? loose(text) : match === 'case' ? text.toLowerCase() : text);
     }
     return prepared.get(key) ?? null;
@@ -264,7 +278,7 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     const match = hyphens ? 'loose' : ignoreCase ? 'case' : 'exact';
     const text = textOf(file, match);
     if (text === null) {
-      problems.push(`${where}: ${unreadable(file)}`);
+      problems.push(`${where}: ${uncitable(root, file)}`);
       return;
     }
     const wanted = match === 'loose' ? loose(quote) : match === 'case' ? normalize(quote).toLowerCase() : normalize(quote);
@@ -278,7 +292,7 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   // also start with a skill's name, because pages show it as /name and split the name off.
   const wholes = new Map<string, ReadonlySet<string>>();
   const checkPrompt = (where: string, prompt: string, file: string, skill?: string) => {
-    const why = unreadable(file);
+    const why = uncitable(root, file);
     if (why !== null) {
       problems.push(`${where}: ${why}`);
       return;
@@ -336,9 +350,9 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     cases.forEach((c, j) => check(`mergeRules.${key}[${j}].evidence`, c.evidence.quote, c.evidence.source));
   }
   check('mergeRules.strict.evidence', rules.strict.evidence.quote, rules.strict.evidence.source);
-  const rulesUnreadable = unreadable(rules.source);
-  if (rulesUnreadable !== null) {
-    problems.push(`mergeRules.source: ${rulesUnreadable}`);
+  const rulesUncitable = uncitable(root, rules.source);
+  if (rulesUncitable !== null) {
+    problems.push(`mergeRules.source: ${rulesUncitable}`);
   } else if (!readText(root, rules.source).split('\n').some((line) => line.replace(/^#+\s*/, '') === rules.heading && line.startsWith('#'))) {
     problems.push(`mergeRules.heading: "${rules.heading}" is not a heading in ${rules.source}.`);
   }

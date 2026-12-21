@@ -602,6 +602,12 @@ test.describe('when the scripts fail to load', () => {
       // does nothing, so the one failure is the only error.
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       expect(problems, problems.join('\n')).toHaveLength(1);
+      // The listeners the steps before had added are off: the agent choice switches the prompts
+      // as it does without scripts, and saves nothing.
+      await page.locator('.proc .syn-in[value="name"]').check();
+      await expect(page.locator('#cover-first')).toHaveText(/^Use the prune skill: /, { useInnerText: true });
+      expect(await page.evaluate(() => localStorage.getItem('codepail-syntax'))).toBeNull();
+      await expect(page.locator('html')).not.toHaveAttribute('data-syn');
     });
   }
 
@@ -670,8 +676,8 @@ test.describe('a touch screen as wide as a tablet', () => {
 });
 
 // A code chip inside a sentence is drawn on a color of its own. Where the box under it has that
-// color too, the chip disappears, which shows only in one theme or inside one kind of box. Code in
-// a link is drawn as the link, with no chip.
+// color too, or it has no color at all, the chip disappears, which shows only in one theme or
+// inside one kind of box. Code in a link is drawn as the link, with no chip.
 test.describe('code chips', () => {
   for (const path of pages) {
     test(`${path} shows every code chip against the box under it, in both themes, with every disclosure open`, async ({ page }) => {
@@ -679,13 +685,23 @@ test.describe('code chips', () => {
       await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
-        const { chips, lost, linked } = await page.evaluate(() => {
+        const { chips, sentences, bare, lost, linked } = await page.evaluate(() => {
           const none = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
           const named = (code: HTMLElement) => `${code.textContent} in .${code.parentElement?.className ?? ''}`;
-          const result = { chips: 0, lost: [] as string[], linked: [] as string[] };
+          const result = { chips: 0, sentences: 0, bare: [] as string[], lost: [] as string[], linked: [] as string[] };
           for (const code of document.querySelectorAll<HTMLElement>('code')) {
+            if (code.getClientRects().length === 0) continue;
             const own = getComputedStyle(code).backgroundColor;
-            if (code.getClientRects().length === 0 || none(own)) continue;
+            // Code in a sentence or a table cell, where site.css gives code a chip, apart from code
+            // set without one on purpose: in a block, a link or a prompt, and as a name in Fig. 1's
+            // key, the band of stopping points, a quote's source line and the reach table.
+            const inSentence =
+              code.matches('p code, li code, dd code, figcaption code, td code') && code.closest('pre, a, .prompt, .key-skill, .band, .say-src, .reach-skills') === null;
+            if (inSentence) result.sentences += 1;
+            if (none(own)) {
+              if (inSentence) result.bare.push(named(code));
+              continue;
+            }
             if (code.closest('a') !== null) result.linked.push(named(code));
             result.chips += 1;
             let under = code.parentElement;
@@ -694,21 +710,22 @@ test.describe('code chips', () => {
           }
           return result;
         });
+        expect(bare, colorScheme).toEqual([]);
         expect(lost, colorScheme).toEqual([]);
         expect(linked, colorScheme).toEqual([]);
-        // So the test can't pass by finding no chips at all.
-        expect(chips, colorScheme).toBeGreaterThan(0);
+        // So the test can't pass by finding no chips on a page that has code in its sentences.
+        if (sentences > 0) expect(chips, colorScheme).toBeGreaterThan(0);
       }
     });
   }
+});
 
-  test('a filter count is dimmed, and full strength for readers who ask for more contrast', async ({ page }) => {
-    await page.goto('/');
-    const count = page.locator('.chip-n').first();
-    await expect(count).toHaveCSS('opacity', '0.8');
-    await page.emulateMedia({ contrast: 'more' });
-    await expect(count).toHaveCSS('opacity', '1');
-  });
+test('a filter count is dimmed, and full strength for readers who ask for more contrast', async ({ page }) => {
+  await page.goto('/');
+  const count = page.locator('.chip-n').first();
+  await expect(count).toHaveCSS('opacity', '0.8');
+  await page.emulateMedia({ contrast: 'more' });
+  await expect(count).toHaveCSS('opacity', '1');
 });
 
 test("the About page's logo sits on enamel in the light theme and on the page's own iron in the dark one", async ({ page }) => {
@@ -732,11 +749,17 @@ test("the About page's logo sits on enamel in the light theme and on the page's 
   expect(await computed('var(--surface)')).not.toBe(await computed('var(--iron)'));
 });
 
-test('a prompt keeps a hyphenated word on one line in each form an agent takes it in', async ({ page }) => {
+test('a prompt keeps its flags and hyphenated words on one line in each form an agent takes it in', async ({ page }) => {
   await page.goto('/skills/coverage');
-  const forms = page.locator('code.prompt').filter({ hasText: 'highest-risk' }).first().locator('.syn');
+  const prompt = page.locator('code.prompt').filter({ has: page.locator('.syn-slash .nw') }).first();
+  const forms = prompt.locator('.syn');
   await expect(forms).toHaveCount(3);
-  for (const form of await forms.all()) await expect(form.locator('.nw')).toHaveText(['highest-risk']);
+  const kept = await forms.first().locator('.nw').allTextContents();
+  expect(kept.length).toBeGreaterThan(0);
+  for (const form of await forms.all()) {
+    await expect(form.locator('.nw')).toHaveText(kept);
+    for (const word of await form.locator('.nw').all()) await expect(word).toHaveCSS('white-space', 'nowrap');
+  }
 });
 
 test.describe('small screens', () => {

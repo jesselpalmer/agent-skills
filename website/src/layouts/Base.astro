@@ -76,7 +76,7 @@ const { author } = site;
             <li><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext></li>
             <li><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext></li>
           </ul>
-          <p class="foot-note">Shown at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>. {releaseStatus()} Warranty: none. <Ext href={sourceUrl('LICENSE')}>MIT licensed</Ext>. For agents: <a href="/llms.txt"><code>llms.txt</code></a>.</p>
+          <p class="foot-note">Shown at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>. {releaseStatus()} Warranty: none. <Ext href={sourceUrl('LICENSE')}>{site.license} licensed</Ext>. For agents: <a href="/llms.txt"><code>llms.txt</code></a>.</p>
           {counters.length > 0 && <p class="foot-note">Visits are counted by {listJoin(counters)}, without cookies.</p>}
         </div>
       </div>

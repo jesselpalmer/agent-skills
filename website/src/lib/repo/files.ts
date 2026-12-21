@@ -26,28 +26,77 @@ function entryAt(full: string) {
   try {
     return lstatSync(full, { throwIfNoEntry: false });
   } catch (error) {
-    // A path through a file, such as README.md/x, names nothing either.
-    if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') return undefined;
+    // A path through a file, such as README.md/x, or through a link that loops, names nothing either.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOTDIR' || code === 'ELOOP') return undefined;
     throw error;
   }
 }
 
+const slashed = (relative: string) => relative.split(path.sep).join('/');
+
+/**
+ * What a symbolic link that existsSync can't follow is, such as "a symbolic link to missing.md,
+ * which does not exist", or null when the path is no link.
+ */
+function brokenLink(full: string): string | null {
+  if (entryAt(full)?.isSymbolicLink() !== true) return null;
+  const to = readlinkSync(full);
+  try {
+    statSync(full);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return `a symbolic link to ${to}, which leads back to itself in a loop`;
+  }
+  // A link to another link that leads nowhere exists itself, so say where the chain ends instead.
+  return `a symbolic link to ${to}, which ${entryAt(path.resolve(path.dirname(full), to)) === undefined ? 'does not exist' : 'leads nowhere'}`;
+}
+
+/**
+ * The path from the repository's root that a path reaches once every symbolic link on the way is
+ * followed, with a missing end kept as written, or what stops it: a link that leads nowhere.
+ */
+function follow(root: string, relative: string): { readonly target: string } | { readonly broken: string } {
+  const base = path.resolve(root);
+  const full = path.join(base, relative);
+  // existsSync follows links, so the deepest part that exists is reached through any links on the way.
+  let existing = full;
+  while (existing !== base && !existsSync(existing)) existing = path.dirname(existing);
+  if (!existsSync(existing)) return { target: relative };
+  const rest = path.relative(existing, full);
+  if (rest !== '') {
+    // The first part that does not exist is either missing, which the caller finds, or a link that leads nowhere.
+    const next = path.join(existing, rest.split(path.sep)[0] ?? '');
+    const broken = brokenLink(next);
+    if (broken !== null) return { broken: next === full ? `${relative} is ${broken}.` : `${relative} is in ${slashed(path.relative(base, next))}, ${broken}.` };
+  }
+  return { target: slashed(path.relative(realpathSync(base), path.join(realpathSync(existing), rest))) };
+}
+
 /**
  * Why the site may not read a path from the repository's root, or null when it may. It may read a
- * path that isBuiltFrom accepts (inputs.ts), unless a symbolic link on the way, the file's own or a
- * linked folder's, leads outside website/ and the inputs, or leads nowhere. A path that is simply
- * missing is not refused: whether a file exists is the caller's question.
+ * path that isBuiltFrom accepts (inputs.ts), unless following the symbolic links on the way, the
+ * file's own or a folder's, ends outside website/ and the inputs, or at a link that leads nowhere.
+ * A path that is simply missing is not refused: whether a file exists is the caller's question.
  */
 export function refusal(root: string, relative: string): string | null {
+  if (relative.includes('\0')) return `${JSON.stringify(relative)} has a NUL character, which no path can have.`;
   if (!isBuiltFrom(relative)) return `${relative} ${OUTSIDE}. Add it to inputs.ts if the site needs it.`;
-  const full = path.join(root, relative);
-  if (!existsSync(full)) {
-    // existsSync follows links, so a link to nothing looks missing. Say what it is instead.
-    return entryAt(full)?.isSymbolicLink() === true ? `${relative} is a symbolic link to ${readlinkSync(full)}, which does not exist.` : null;
-  }
-  const target = path.relative(realpathSync(root), realpathSync(full)).split(path.sep).join('/');
-  if (isBuiltFrom(target)) return null;
-  return `${relative} is read through a symbolic link as ${target === '' ? "the repository's root" : target}, which ${OUTSIDE}.`;
+  const reached = follow(root, relative);
+  if ('broken' in reached) return reached.broken;
+  if (isBuiltFrom(reached.target)) return null;
+  return `${relative} is read through a symbolic link as ${reached.target === '' ? "the repository's root" : reached.target}, which ${OUTSIDE}.`;
+}
+
+/**
+ * The path from the repository's root that a path reads once every symbolic link on the way is
+ * followed: skills/x/LICENSE linked to the root's LICENSE reads LICENSE. A path with no link on
+ * the way reads itself, written in normal form. Throws the refusal for a path the site may not read.
+ */
+export function realPath(root: string, relative: string): string {
+  const refused = refusal(root, relative);
+  if (refused !== null) throw new Error(refused);
+  const reached = follow(root, relative);
+  return 'target' in reached ? reached.target : relative;
 }
 
 /** A path the site may read, joined to the root. Every reader below goes through this, and throws the refusal. */
@@ -88,19 +137,28 @@ export function isExecutable(root: string, relative: string): boolean {
  * depend on the machine, or a link to nothing.
  */
 function refuseLinkedFolder(where: string, full: string): void {
-  if (!existsSync(full)) throw new Error(`${where} is a symbolic link to ${readlinkSync(full)}, which does not exist.`);
+  if (!existsSync(full)) throw new Error(`${where} is ${brokenLink(full) ?? 'missing'}.`);
   if (statSync(full).isDirectory()) throw new Error(`${where} links to a folder. Copy its files in instead.`);
 }
 
-/** Folder names directly inside a folder, sorted. A link to a folder or to nothing stops with an error, as in listFiles. */
+/** A folder's entries in name order, so a listing stops at the same link on every machine. */
+function entriesOf(folder: string) {
+  return readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/**
+ * Folder names directly inside a folder, sorted, leftovers aside (isLeftover). A link to a folder
+ * or to nothing stops with an error, as in listFiles.
+ */
 export function listFolders(root: string, relative: string): string[] {
   const base = builtFrom(root, relative);
   const folders: string[] = [];
-  for (const entry of readdirSync(base, { withFileTypes: true })) {
+  for (const entry of entriesOf(base)) {
+    if (isLeftover(entry.name)) continue;
     if (entry.isDirectory()) folders.push(entry.name);
     else if (entry.isSymbolicLink()) refuseLinkedFolder(`${relative}/${entry.name}`, path.join(base, entry.name));
   }
-  return folders.sort();
+  return folders;
 }
 
 /**
@@ -121,7 +179,7 @@ export function listFiles(root: string, relative: string): string[] {
   const base = builtFrom(root, relative);
   const found: string[] = [];
   const walk = (folder: string) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    for (const entry of entriesOf(folder)) {
       if (isLeftover(entry.name)) continue;
       const full = path.join(folder, entry.name);
       const where = path.relative(base, full).split(path.sep).join('/');

@@ -184,9 +184,22 @@ interface TabSet {
   select(index: number, focus: boolean): void;
 }
 const tabSets: TabSet[] = [];
-/** What enableTabs changes on a panel: fallBack gives each panel these back as they were. */
-const PANEL_ATTRIBUTES = ['role', 'aria-labelledby', 'hidden'] as const;
-const panelsBefore = new Map<HTMLElement, ReadonlyMap<(typeof PANEL_ATTRIBUTES)[number], string | null>>();
+/** What enableTabs changes on a panel, only through setPanelAttribute, so fallBack can give it back. */
+type PanelAttribute = 'role' | 'aria-labelledby' | 'hidden';
+/** Each panel's attributes as the page was built, recorded before the first change to each. */
+const panelsBefore = new Map<HTMLElement, Map<PanelAttribute, string | null>>();
+
+/** Sets an attribute of a run's panel, or removes it (null), after recording what the page was built with. */
+function setPanelAttribute(panel: HTMLElement, name: PanelAttribute, value: string | null) {
+  let before = panelsBefore.get(panel);
+  if (before === undefined) {
+    before = new Map();
+    panelsBefore.set(panel, before);
+  }
+  if (!before.has(name)) before.set(name, panel.getAttribute(name));
+  if (value === null) panel.removeAttribute(name);
+  else panel.setAttribute(name, value);
+}
 
 function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
@@ -200,17 +213,15 @@ function enableTabs() {
         tab.setAttribute('aria-selected', String(on));
         tab.tabIndex = on ? 0 : -1;
         const panel = shown[i];
-        if (panel !== undefined) panel.hidden = !on;
+        if (panel !== undefined) setPanelAttribute(panel, 'hidden', on ? null : '');
       });
       if (focus) tabs[index]?.focus();
       queueFit();
     };
     shown.forEach((panel, i) => {
-      // Only the first record holds what the page was built with.
-      if (!panelsBefore.has(panel)) panelsBefore.set(panel, new Map(PANEL_ATTRIBUTES.map((name) => [name, panel.getAttribute(name)])));
-      panel.setAttribute('role', 'tabpanel');
+      setPanelAttribute(panel, 'role', 'tabpanel');
       const tab = tabs[i];
-      if (tab !== undefined) panel.setAttribute('aria-labelledby', tab.id);
+      if (tab !== undefined) setPanelAttribute(panel, 'aria-labelledby', tab.id);
     });
     tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i, false), { signal }));
     list.addEventListener('keydown', (event) => {
