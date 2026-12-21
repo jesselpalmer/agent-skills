@@ -215,7 +215,14 @@ describe('the recorded runs check catches', () => {
     ['two runs with one id', (f) => f.edit(yaml, (t) => replaceOnce(t, '  - id: coverage\n', '  - id: ci\n')), /more than one demo has the id ci/],
     ['a long output with no lines named', (f) => f.edit(yaml, (t) => replaceOnce(t, '        lines: [[30, 35]]\n', '')), /\(ci\) step 12: the output has \d+ lines, more than the 12/],
     ['lines named for a step with no output', (f) => f.edit(yaml, (t) => replaceOnce(t, "only test (macos-latest, 3.9) failed.'\n", "only test (macos-latest, 3.9) failed.'\n        lines: [[1, 1]]\n")), /\(ci\) step 9: names lines, but the step has no output/],
-    ['a note on a run the site no longer finds', (f) => f.edit('website/src/data/demos/README.md', (t) => replaceOnce(t, '- **coverage-installer.** ', '- **coverage.** ')), /\(coverage\): a caveat names entries 1 to 66, which the log does not mark/],
+    ['a note on a run the site no longer finds', (f) => f.edit(readme, (t) => replaceOnce(t, '- **coverage-installer.** ', '- **coverage.** ')), /\(coverage\): a caveat names entries 1 to 66, which the log does not mark/],
+    [
+      'a range of entries in a note on no run of the site',
+      (f) => f.edit(readme, (t) => replaceOnce(t, '- **coverage-installer.** ', '- **coverage.** ')),
+      /the note headed \*\*coverage\.\*\* names entries 1 to 66, but the site marks entries only from the note headed with the folder of one of its runs \(coverage-installer, panel, ci\)/,
+    ],
+    ['two notes on one run', (f) => f.edit(readme, (t) => replaceOnce(t, '- **Linux only.**', '- **panel.** Another note.\n- **Linux only.**')), /has 2 notes headed \*\*panel\.\*\*, and the site reads only the first/],
+    ['a README without the caveats heading', (f) => f.edit(readme, (t) => replaceOnce(t, '## Caveats to keep visible on the site\n', '## Caveats\n')), /has no section "Caveats to keep visible on the site", which the caveats quote/],
     ['a platform the notes do not name', (f) => f.edit(yaml, (t) => replaceOnce(t, '  platform: Linux\n', '  platform: macOS\n')), /doesn't say "\*\*macOS only\.\*\*"/],
   ];
 

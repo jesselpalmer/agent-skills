@@ -1,9 +1,9 @@
 #!/bin/sh
 # Vercel's "Ignored Build Step" (vercel.json runs it from website/): exit 0 skips the build, exit
-# 1 builds. It skips only when nothing the site is built from has changed since the last
-# successful deployment: website/ itself and every input in src/lib/repo/inputs.ts. When it can't
-# tell, it builds. Either way it says why in the build log. A change to an environment variable,
-# such as an analytics ID, changes no file, so redeploy by hand after one.
+# 1 builds. It skips only when nothing the site is built from, website/ itself and every input in
+# src/lib/repo/inputs.ts, has changed since this branch's last successful deployment. When it
+# can't tell, it builds. Either way it says why in the build log. A change to an environment
+# variable, such as a visit counter's ID, changes no file, so redeploy by hand after one.
 # tests/unit/inputs.test.ts runs this script in a throwaway repository, changing each input in turn.
 previous="$VERCEL_GIT_PREVIOUS_SHA"
 if [ -z "$previous" ]; then

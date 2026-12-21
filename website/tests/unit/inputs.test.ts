@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
-import { exists, isExecutable, isFile, listFiles, listFolders, readBytes, readText, refusal } from '../../src/lib/repo/files.ts';
+import { exists, isExecutable, isFile, listFiles, listFolders, readBytes, readText, realPath, refusal } from '../../src/lib/repo/files.ts';
 import { isBuiltFrom, isInput, REPOSITORY_INPUTS } from '../../src/lib/repo/inputs.ts';
 import { gitEnv, gitIn } from './git.ts';
 
@@ -128,6 +128,45 @@ describe('what the site may read: website/ and the inputs, nothing else', () => 
     });
   });
 
+  test('and a missing path is refused too when a link on the way leads outside, or nowhere', () => {
+    inTemporaryFolder('codepail-ways-', (root) => {
+      for (const folder of ['skills', 'evals']) mkdirSync(path.join(root, folder));
+      symlinkSync(path.join('..', 'evals'), path.join(root, 'skills', 'out'));
+      symlinkSync('gone', path.join(root, 'skills', 'nowhere'));
+      symlinkSync('nowhere', path.join(root, 'skills', 'chain'));
+      symlinkSync('loop', path.join(root, 'skills', 'loop'));
+      // A file added there later would be outside what starts a build.
+      expect(refusal(root, 'skills/out/new.md')).toMatch(/^skills\/out\/new\.md is read through a symbolic link as evals\/new\.md, which is outside/);
+      expect(refusal(root, 'skills/nowhere/SKILL.md')).toBe('skills/nowhere/SKILL.md is in skills/nowhere, a symbolic link to gone, which does not exist.');
+      expect(refusal(root, 'skills/chain/SKILL.md')).toBe('skills/chain/SKILL.md is in skills/chain, a symbolic link to nowhere, which leads nowhere.');
+      expect(refusal(root, 'skills/loop')).toBe('skills/loop is a symbolic link to loop, which leads back to itself in a loop.');
+      // A listing names the first such link by name, the same on every machine.
+      expect(() => listFolders(root, 'skills')).toThrow(/^skills\/chain is a symbolic link to nowhere, which leads nowhere\.$/);
+      // Refused before the disk is asked, which would throw a less useful error.
+      expect(refusal(root, 'skills/x\0.md')).toBe('"skills/x\\u0000.md" has a NUL character, which no path can have.');
+    });
+  });
+
+  test('and realPath names the file a path reads once links are followed', () => {
+    inTemporaryFolder('codepail-real-', (root) => {
+      mkdirSync(path.join(root, 'skills', 'x'), { recursive: true });
+      writeFileSync(path.join(root, 'LICENSE'), 'MIT License\n');
+      writeFileSync(path.join(root, 'skills', 'x', 'SKILL.md'), '# x\n');
+      symlinkSync(path.join('..', '..', 'LICENSE'), path.join(root, 'skills', 'x', 'LICENSE'));
+      const paths = ['skills/x/LICENSE', 'skills/x/SKILL.md', 'skills/x/../x/SKILL.md', 'skills/x/missing.md'];
+      expect(paths.map((p) => realPath(root, p))).toEqual(['LICENSE', 'skills/x/SKILL.md', 'skills/x/SKILL.md', 'skills/x/missing.md']);
+      expect(() => realPath(root, 'AGENTS.md')).toThrow(/^AGENTS\.md is outside website\//);
+    });
+  });
+
+  test('and a folder list leaves out what a checkout, an editor or a run leaves behind', () => {
+    inTemporaryFolder('codepail-leftovers-', (root) => {
+      for (const folder of ['ci', '__pycache__', '.cache']) mkdirSync(path.join(root, 'skills', folder), { recursive: true });
+      symlinkSync('gone', path.join(root, 'skills', '.old'));
+      expect(listFolders(root, 'skills')).toEqual(['ci']);
+    });
+  });
+
   test('and an executable bit is read as the checkout has it, from the file a link points to', () => {
     inTemporaryFolder('codepail-modes-', (root) => {
       const scripts = path.join(root, 'skills', 'x', 'scripts');
@@ -141,7 +180,8 @@ describe('what the site may read: website/ and the inputs, nothing else', () => 
         writeFileSync(path.join(scripts, name), '#!/bin/sh\n');
         chmodSync(path.join(scripts, name), mode);
       }
-      // The link itself has every bit set; the file it points to has none.
+      // The link's own mode has the executable bits set (a link is rwxrwxrwx on Linux); the file
+      // it points to has none of them.
       symlinkSync('plain.sh', path.join(scripts, 'linked.sh'));
       const names = ['plain.sh', 'everyone.sh', 'owner.sh', 'linked.sh'];
       expect(names.map((name) => isExecutable(root, `skills/x/scripts/${name}`))).toEqual([false, true, true, false]);
@@ -157,31 +197,47 @@ describe('the code in src/', () => {
   const read = (file: string) => readFileSync(file, 'utf8');
 
   test('imports nothing outside website/ and the inputs, read as files.ts reads them', () => {
-    // import ... from '…', export ... from '…', import '…', import('…'), @import '…' or url('…'),
-    // and import.meta.glob('…'). A package's name doesn't start with . or /, and is in website/.
-    const specifiers = /(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\(\s*)?|import\.meta\.glob\(\s*\[?\s*)(['"])([^'"]+)\1/g;
+    // Every way a file in src/ can pull in another: import … from '…', export … from '…',
+    // import '…', import('…'), import.meta.glob('…') or import.meta.glob(['…', …]),
+    // new URL('…', import.meta.url), and in styles @import '…' and url(…), quoted or not. A
+    // package's name doesn't start with . or /, and is in website/. A path that starts with one /
+    // is from website/, as Vite reads it.
+    const quoted = [/(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\(\s*)?)(['"`])([^'"`]+)\1/g, /\bnew\s+URL\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url\s*\)/g];
+    const styleUrl = /\burl\(\s*(['"]?)([^'"()\s]+)\1\s*\)/g;
+    const globs = /\bimport\.meta\.glob\(\s*(\[[^\]]*\]|(['"`])[^'"`]*\2)/g;
+    const specifiersIn = (file: string): string[] => {
+      const text = read(file);
+      const patterns = /\.(?:css|astro)$/.test(file) ? [...quoted, styleUrl] : quoted;
+      return [
+        ...patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[2] ?? '')),
+        ...[...text.matchAll(globs)].flatMap(([, list = '']) => [...list.matchAll(/(['"`])([^'"`]+)\1/g)].map((match) => (match[2] ?? '').replace(/^!/, ''))),
+      ];
+    };
     const refused: string[] = [];
     const outsideWebsite: string[] = [];
     let relative = 0;
     for (const file of sources) {
-      for (const [, , specifier = ''] of read(file).matchAll(specifiers)) {
-        if (!/^[./]/.test(specifier)) continue;
+      for (const specifier of specifiersIn(file)) {
+        if (!/^(?:\.|\/(?!\/))/.test(specifier)) continue;
         relative += 1;
-        const target = path.relative(repo, path.resolve(path.dirname(file), specifier.replace(/[?#].*$/, ''))).split(path.sep).join('/');
+        const bare = specifier.replace(/[?#].*$/, '');
+        const full = bare.startsWith('/') ? path.resolve(bare.slice(1)) : path.resolve(path.dirname(file), bare);
+        const target = path.relative(repo, full).split(path.sep).join('/');
         const why = refusal(repo, target);
         if (why !== null) refused.push(`${file} imports ${specifier}: ${why}`);
-        if (!target.startsWith('website/')) outsideWebsite.push(`${file}: ${specifier}`);
+        if (!target.startsWith('website/')) outsideWebsite.push(target);
       }
     }
     expect(relative).toBeGreaterThan(100);
     expect(refused).toEqual([]);
-    // So the pattern above finds an import that leaves website/.
-    expect(outsideWebsite).toContain('src/layouts/Base.astro: ../../../brand/tokens.css');
+    // So the patterns above find an import that leaves website/ (Base.astro imports the brand's tokens).
+    expect(outsideWebsite).toContain('brand/tokens.css');
   });
 
-  test('reaches the disk and git only from the files that read website/ itself, and files.ts', () => {
-    const using = (module: RegExp) => sources.filter((file) => module.test(read(file)));
-    expect(using(/from\s+['"](?:node:)?fs(?:\/promises)?['"]/)).toEqual([
+  test('reads the disk only through files.ts or for website/ itself, and runs git only for the commit and its release tags', () => {
+    // import … from 'fs', import('fs') or require('fs'), with or without node: and /promises.
+    const using = (module: string) => sources.filter((file) => new RegExp(String.raw`(?:\bfrom\s*|\bimport\(\s*|\brequire\(\s*)['"](?:node:)?${module}['"]`).test(read(file)));
+    expect(using(String.raw`fs(?:\/promises)?`)).toEqual([
       'src/components/Head.astro',
       'src/lib/agents/copies.ts',
       'src/lib/brand.ts',
@@ -191,8 +247,8 @@ describe('the code in src/', () => {
       'src/lib/repo/catalog.ts',
       'src/lib/repo/files.ts',
     ]);
-    // Only for the commit's hash, never a file's content.
-    expect(using(/from\s+['"](?:node:)?child_process['"]/)).toEqual(['src/lib/repo/commit.ts', 'src/site.ts']);
+    // commit.ts for the commit's hash, and site.ts for the release tags (versionTags), never a file's content.
+    expect(using('child_process')).toEqual(['src/lib/repo/commit.ts', 'src/site.ts']);
   });
 });
 

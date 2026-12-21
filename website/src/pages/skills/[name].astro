@@ -79,7 +79,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
       url: `${site.url}/skills/${skill.name}`,
       codeRepository: sourceUrl(`skills/${skill.name}`, 'tree'),
       programmingLanguage: 'Markdown',
-      license: 'https://opensource.org/licenses/MIT',
+      license: `https://opensource.org/licenses/${site.license}`,
       isPartOf: { '@type': 'SoftwareSourceCode', name: site.name, url: `${site.url}/` },
       author: { '@type': 'Person', name: site.author.name, url: site.author.github },
     },

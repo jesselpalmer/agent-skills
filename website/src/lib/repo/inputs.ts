@@ -15,7 +15,7 @@ import path from 'node:path';
  * commit holds never changes. So read files outside website/ through files.ts, never with
  * node:fs. An import may reach an input, as src/layouts/Base.astro imports brand/tokens.css:
  * tests/unit/inputs.test.ts fails on an import in src/ that reaches anything else, and names the
- * files in src/ that may use node:fs, each only for files in website/.
+ * files in src/ that may use node:fs: files.ts, and others that use it only for files in website/.
  */
 export const REPOSITORY_INPUTS = ['skills', 'tests', 'README.md', 'CONTRIBUTING.md', 'install.py', 'LICENSE', 'brand', '.github/workflows'] as const;
 

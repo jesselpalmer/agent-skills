@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -70,9 +70,30 @@ describe('the catalog check', () => {
     expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci, which is a folder\. Cite a file in it\./);
   });
 
+  test('reports a claim that cites a symbolic link, wherever it leads, since GitHub shows only where it points', () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'codepail-cite-links-'));
+    try {
+      // In tests/, not in a skill's folder, where a link stops the skill's fingerprint first.
+      mkdirSync(path.join(tmp, 'tests'));
+      writeFileSync(path.join(tmp, 'AGENTS.md'), '# Agents\n');
+      writeFileSync(path.join(tmp, 'LICENSE'), 'MIT License\n');
+      symlinkSync(path.join('..', 'AGENTS.md'), path.join(tmp, 'tests', 'linked.md'));
+      symlinkSync('missing.md', path.join(tmp, 'tests', 'gone.md'));
+      symlinkSync(path.join('..', 'LICENSE'), path.join(tmp, 'tests', 'license.md'));
+      // No skill names, so nothing is fingerprinted: only the citations are checked against tmp.
+      const cite = (source: string) => checkCatalog(withSkill('ci', (e) => (e.reachEvidence = { quote: 'MIT License', source })), tmp, []).join('\n');
+      expect(cite('tests/linked.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/linked\.md, but tests\/linked\.md is read through a symbolic link as AGENTS\.md, which is outside/);
+      expect(cite('tests/gone.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/gone\.md, but tests\/gone\.md is a symbolic link to missing\.md, which does not exist\./);
+      expect(cite('tests/license.md')).toMatch(/skills\.ci\.reachEvidence: cites tests\/license\.md, which is read through a symbolic link as LICENSE\. Cite LICENSE itself, the file GitHub shows\./);
+      expect(cite('LICENSE')).not.toMatch(/skills\.ci\.reachEvidence/);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test('stops on a source written any other way than from the repository root', () => {
     const text = readFileSync(path.join('src', 'data', 'skills.yaml'), 'utf8');
-    for (const written of ['./README.md', 'skills/../README.md', '/README.md', 'skills//ci/SKILL.md', 'skills/ci/']) {
+    for (const written of ['./README.md', 'skills/../README.md', '../README.md', '.', '/README.md', 'skills//ci/SKILL.md', 'skills/ci/', 'skills\\ci\\SKILL.md']) {
       const website = mkdtempSync(path.join(tmpdir(), 'codepail-catalog-'));
       try {
         mkdirSync(path.join(website, 'src', 'data'), { recursive: true });
@@ -83,6 +104,20 @@ describe('the catalog check', () => {
       } finally {
         rmSync(website, { recursive: true, force: true });
       }
+    }
+  });
+
+  test('stops on a phrase marked as not verbatim that still names a file that says it', () => {
+    const text = readFileSync(path.join('src', 'data', 'skills.yaml'), 'utf8');
+    const website = mkdtempSync(path.join(tmpdir(), 'codepail-catalog-'));
+    try {
+      mkdirSync(path.join(website, 'src', 'data'), { recursive: true });
+      const changed = text.replace(/^(\s+)sayIsVerbatim: false\n/m, '$1sayIsVerbatim: false\n$1sayIn: README.md\n');
+      expect(changed).not.toBe(text);
+      writeFileSync(path.join(website, 'src', 'data', 'skills.yaml'), changed);
+      expect(() => loadCatalog(website)).toThrow(/sayIn names the file that says it word for word, so it has no use with sayIsVerbatim: false/);
+    } finally {
+      rmSync(website, { recursive: true, force: true });
     }
   });
 

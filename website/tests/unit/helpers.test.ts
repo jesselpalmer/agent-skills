@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -160,10 +160,16 @@ describe('the link beside a quote', () => {
     expect(quoteLink(root, { quote: 'Anything.', source: 'skills/gone/SKILL.md' })).toEqual({ href: sourceUrl('skills/gone/SKILL.md'), where: undefined });
   });
 
-  test('goes to the whole file, without reading it, when a claim may not cite it', () => {
+  test('goes to the whole file, without reading it, when a claim may not cite it, even a file that holds the quote', () => {
     // checkCatalog reports these; the link only has to keep a dev server rendering.
-    for (const source of ['AGENTS.md', 'website/README.md', 'skills/ci']) {
-      expect(quoteLink(root, { quote: 'Anything.', source }), source).toEqual({ href: sourceUrl(source), where: undefined });
+    const cited: [string, string][] = [
+      ['AGENTS.md', 'Merge pull requests with a merge commit'],
+      ['website/README.md', 'The Codepail website.'],
+      ['skills/ci', 'Anything.'],
+    ];
+    for (const [source, quote] of cited) {
+      if (!source.startsWith('skills/')) expect(readFileSync(path.join(root, source), 'utf8'), source).toContain(quote);
+      expect(quoteLink(root, { quote, source }), source).toEqual({ href: sourceUrl(source), where: undefined });
     }
   });
 });

@@ -144,6 +144,14 @@ describe('site.css colors', () => {
     expect(colorsOutsideTokens(readFileSync(new URL('../../src/styles/site.css', import.meta.url), 'utf8'))).toEqual([]);
   });
 
+  test('every code chip has a color to fall back on, for a box that sets no --code-chip', () => {
+    const text = stripComments(readFileSync(new URL('../../src/styles/site.css', import.meta.url), 'utf8'));
+    const uses = [...text.matchAll(/var\(\s*--code-chip\s*([,)])/g)];
+    expect(uses.length).toBeGreaterThan(1);
+    const bare = uses.filter((use) => use[1] === ')').map((use) => `site.css line ${text.slice(0, use.index).split('\n').length}`);
+    expect(bare).toEqual([]);
+  });
+
   test('the check catches a brand color, a raw color, a color word and light-dark() below the block', () => {
     const problems = colorsOutsideTokens(
       `${TOKENS}.a { color: var(--oxide); }\n.b { border-color: #6B2B20; }\n.c { background: rgb(0 0 0); }\n.d { color: white; }\n.e { color: light-dark(red, blue); }\n.f { color: var(--gray-3); }\n@media (min-width: 9px) { .g { outline-color: oklch(50% 0 0); } }\n.h { fill: var(--surface-dark); }\n`,

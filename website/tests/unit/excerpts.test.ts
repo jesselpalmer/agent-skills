@@ -80,6 +80,15 @@ describe('the notes under the caveats heading of the recordings README', () => {
   test('are missing, not empty, when the heading is gone', () => {
     expect(caveatNotes('# Runs\n\n- **ci.** A note.\n')).toBeNull();
   });
+
+  test('are bullets marked with -, * or +, with Windows line endings too', () => {
+    expect(caveatNotes(`## ${CAVEATS_HEADING}\r\n\r\n- One.\r\n* Two,\r\n  wrapped.\r\n+ Three.\r\n`)).toEqual(['One.', 'Two, wrapped.', 'Three.']);
+  });
+
+  test('keep a paragraph set in under a bullet, and leave out one after the list and a smaller heading', () => {
+    const text = `## ${CAVEATS_HEADING}\n\n- One.\n\n  More of one.\n\nNot a note,\nnor this.\n\n### Smaller\nNor this.\n\n- Two.\n\n## Later\n\n- Not a caveat.\n`;
+    expect(caveatNotes(text)).toEqual(['One. More of one.', 'Two.']);
+  });
 });
 
 describe("the labeled stretches of a run's log", () => {
@@ -101,6 +110,16 @@ describe("the labeled stretches of a run's log", () => {
     const { spans, problems } = logSpans(readme('Entries 3 to 5 re-check\n  the numbers against saved files.'), 'ci', 10);
     expect(problems).toEqual([]);
     expect(spans).toEqual([expect.objectContaining({ from: 3, to: 5 })]);
+  });
+
+  test('named with a dash or with "through" are read as ranges too', () => {
+    for (const words of ['Entries 3-5 were checked again by hand.', 'Entries 3 \u2013 5 were checked again by hand.', 'Entry 3 through 5 was checked again by hand.']) {
+      expect(logSpans(readme(words), 'ci', 10).problems).toEqual([expect.stringMatching(/names entries 3 to 5 in words the site does not read/)]);
+    }
+  });
+
+  test('come only from the note headed with the folder', () => {
+    expect(logSpans(`## ${CAVEATS_HEADING}\n\n- **cid.** Entries 3 to 5 re-check the numbers against saved files.\n`, 'ci', 10)).toEqual({ spans: [], problems: [] });
   });
 
   test('outside the log are a problem', () => {

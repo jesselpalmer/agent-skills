@@ -153,7 +153,7 @@ describe('check-links', () => {
   });
 
   test('reports a repository link to a file the site is not built from, which would not rebuild it when it changed', () => {
-    const links = ['AGENTS.md', 'README.md.bak', 'website/package.json', 'skills/ci/NOTES.md', 'skills/ci/GONE.md'].map((file) => `${repo}/blob/main/${file}`);
+    const links = ['AGENTS.md', 'README.md.bak', 'website/package.json', 'skills/ci/NOTES.md', 'skills/ci/GONE.md', 'skills/ci/README.md'].map((file) => `${repo}/blob/main/${file}`);
     const root = fixture({
       'repo/AGENTS.md': '# Agents\n',
       'repo/README.md.bak': '# Old\n',
@@ -163,6 +163,8 @@ describe('check-links', () => {
     // A link in an input is read as the file it points to, as files.ts reads it.
     symlinkSync(path.join('..', '..', 'AGENTS.md'), path.join(root, 'repo', 'skills', 'ci', 'NOTES.md'));
     symlinkSync('missing.md', path.join(root, 'repo', 'skills', 'ci', 'GONE.md'));
+    // And a link to an input is still a link: GitHub shows the path it points to, not the file.
+    symlinkSync(path.join('..', '..', 'README.md'), path.join(root, 'repo', 'skills', 'ci', 'README.md'));
     const { status, output } = check(root);
     expect(status, output).toBe(1);
     expect(output).toContain(`${repo}/blob/main/AGENTS.md points to AGENTS.md, but AGENTS.md is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`);
@@ -170,8 +172,9 @@ describe('check-links', () => {
     expect(output).toContain(`${repo}/blob/main/README.md.bak points to README.md.bak, but README.md.bak is outside website/`);
     expect(output).toContain(`${repo}/blob/main/skills/ci/NOTES.md points to skills/ci/NOTES.md, but skills/ci/NOTES.md is read through a symbolic link as AGENTS.md, which is outside website/`);
     expect(output).toContain(`${repo}/blob/main/skills/ci/GONE.md points to skills/ci/GONE.md, but skills/ci/GONE.md is a symbolic link to missing.md, which does not exist.`);
+    expect(output).toContain(`${repo}/blob/main/skills/ci/README.md points to skills/ci/README.md, which is read through a symbolic link as README.md. Link to README.md itself, which GitHub shows.`);
     expect(output).not.toContain('website/package.json, but');
-    expect(output).toContain('4 link problems:');
+    expect(output).toContain('5 link problems:');
   });
 
   test('and the same when the link is pinned to the commit the site describes, as the built pages link', () => {
@@ -198,6 +201,9 @@ describe('check-links', () => {
       `${repo}/commits/main/README.md`,
       `${repo}/blob/HEAD/README.md`,
       `${repo}/blob/abc1234/README.md`,
+      `${repo}/tree/HEAD/skills`,
+      `${repo}/tree/abc1234/skills`,
+      `${repo}/tree/main/skills?tab=readme`,
       'http://github.com/jesselpalmer/codepail/blob/main/README.md',
       'https://www.github.com/jesselpalmer/codepail/blob/main/README.md',
       '//github.com/jesselpalmer/codepail/blob/main/README.md',
@@ -222,17 +228,29 @@ describe('check-links', () => {
     const output = problems({
       'dist/skills.html': page(
         '/skills',
-        `<h2 id="ci">ci</h2><a href="${repo}/blob/main/skills/%E0%A4%A">x</a><a href="${repo}/blob/main/README.md#%E0">x</a><a href="/skills%E0">x</a><a href="https://exa mple.com/">x</a><a href="/install">x</a>`,
+        `<h2 id="ci">ci</h2><a href="${repo}/blob/main/skills/%E0%A4%A">x</a><a href="${repo}/blob/main/README.md#%E0">x</a><a href="/skills%E0">x</a><a href="/skills#%E0">x</a><a href="https://exa mple.com/">x</a><a href="/install">x</a>`,
       ),
-      'dist/index.md': '# Home\n\n[Bad](https://codepail.dev/skills.md#%E0)\n',
+      'dist/index.md': '# Home\n\n[Bad](https://codepail.dev/skills.md#%E0) and [no URL](<https://exa mple.com/>)\n',
     });
     expect(output).toContain(`/skills: ${repo}/blob/main/skills/%E0%A4%A has a % escape that does not decode`);
     expect(output).toContain(`/skills: ${repo}/blob/main/README.md#%E0 has a % escape that does not decode`);
     expect(output).toContain('/skills: /skills%E0 has a % escape that does not decode');
+    expect(output).toContain('/skills: /skills#%E0 has a % escape that does not decode');
     expect(output).toContain('/skills: https://exa mple.com/ is not a valid URL');
     expect(output).toContain('/index.md: https://codepail.dev/skills.md#%E0 has a % escape that does not decode');
+    expect(output).toContain('/index.md: https://exa mple.com/ is not a valid URL');
     expect(output).toContain('/skills: /install points to /install, which the build does not have');
-    expect(output).toContain('6 link problems:');
+    expect(output).toContain('8 link problems:');
+  });
+
+  test('reports a link on a page that is no web link, which nothing would check', () => {
+    const output = problems({
+      'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="mailto:someone@example.invalid">x</a><a href="javascript:void(0)">x</a><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">'),
+    });
+    expect(output).toContain('/skills: mailto:someone@example.invalid is not a web link');
+    expect(output).toContain('/skills: javascript:void(0) is not a web link');
+    expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not a web link');
+    expect(output).toContain('3 link problems:');
   });
 
   test('stops when there is no build', () => {
@@ -332,7 +350,7 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     const folder = path.join(root, 'repo');
     const git = (...args: string[]) => gitIn(folder, ...args);
     git('init', '-q');
-    write(folder, { 'install.py': 'one\ntwo\nthree\n', 'AGENTS.md': '# Agents\n' });
+    write(folder, { 'install.py': 'one\ntwo\nthree\n', 'AGENTS.md': '# Agents\n', 'notes/a.md': 'a\n' });
     git('add', '-A');
     git('commit', '-q', '-m', 'the runs ran here');
     const recorded = git('rev-parse', 'HEAD');
@@ -368,6 +386,17 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     expect(output).toContain(`install.py#L3-L4 links to lines 3-4, which install.py does not have at ${short}`);
     expect(output).toContain(`points to missing.py, which commit ${short} doesn't have. git: fatal:`);
     expect(output).toContain("links to the recorded runs' commit without line numbers");
+  });
+
+  test('reports a link there to a folder, or to no file at all, which git would show as a list of files', () => {
+    const { root, recorded, head } = history();
+    const short = recorded.slice(0, 7);
+    const { status, output } = linking(root, head, [`${repo}/blob/${recorded}/notes#L1`, `${repo}/blob/${recorded}/#L1`, `${repo}/blob/${recorded}`]);
+    expect(status).toBe(1);
+    expect(output).toContain(`${repo}/blob/${recorded}/notes#L1 points to notes, which is a folder at commit ${short}, not a file`);
+    expect(output).toContain(`${repo}/blob/${recorded}/#L1 links to the recorded runs' commit without naming a file`);
+    expect(output).toContain(`${repo}/blob/${recorded} links to the recorded runs' commit without naming a file`);
+    expect(output).toContain('3 link problems:');
   });
 
   test('reports a recording commit the clone does not have, as a shallow clone would', () => {

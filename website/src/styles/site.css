@@ -83,11 +83,12 @@
    panels are iron with about a third of oxide mixed in, the pieces of
    Fig. 1 and the numbered balloons are oxide drawn in enamel, and the band
    stays oxide in both themes. The plate a logo is shown on is iron, so the
-   oxide logo tile never sits on an oxide tint, a tile inside a tile. Links
-   and labels are oxide-300, the brand's link color on dark. Signal stays a
-   small solid shape. Everything that changes with the theme is
-   inside this one @supports block, the logo included, so a browser takes
-   all of it or none of it. */
+   oxide logo tile never sits on an oxide tint, a tile inside a tile. Links,
+   labels, a prompt's skill name and step numbers (--accent) are oxide-300,
+   the brand's link color on dark. Signal stays a small solid shape: Fig. 1's
+   grip, which in dark sits on the oxide bail, as it does on the dark logo.
+   Everything that changes with the theme is inside this one @supports
+   block, the logo included, so a browser takes all of it or none of it. */
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
@@ -188,10 +189,11 @@ code, pre, kbd, .prompt, .block-cmd, .listing, .step-cmd {
   font-feature-settings: "liga" 0, "calt" 0;
 }
 code { font-size: max(var(--s-14), .875em); font-weight: 500; }
-/* A chip is the surface color, unless the box it sits in sets --chip: a box
-   drawn in the surface color sets the page color, so its chips still show. */
+/* A chip is the surface color, unless the box it sits in sets --code-chip:
+   a box drawn in the surface color sets the page color, so its chips still
+   show. */
 p code, li code, dd code, figcaption code {
-  background: var(--chip, var(--surface));
+  background: var(--code-chip, var(--surface));
   padding: .08em .32em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -202,11 +204,12 @@ a code { color: inherit; }
 pre code { font-size: inherit; font-weight: inherit; }
 /* Inline code never breaks inside a word: a browser would split a flag such as
    --dry-run at its hyphen. Code that may not fit a line is split at build time
-   into unbreakable pieces (.code-breaks, from Code.astro and the Markdown
-   renderer), with breaks allowed between words and after a path's slashes; a
-   piece longer than any line (.nw-long) may break anywhere. A prompt is a
-   sentence, so it wraps between words, but its skill name (.prompt b) and
-   its flags and hyphenated words (.nw, from KeepWhole.astro) stay whole. */
+   into unbreakable pieces (.nw inside .code-breaks, from Code.astro and the
+   Markdown renderer), with breaks allowed between words and after a path's
+   slashes; a piece longer than any line (.nw-long) may break anywhere. A
+   prompt is a sentence, so it wraps between words, but its skill name
+   (.prompt b) and its flags and hyphenated words (.nw too, from
+   KeepWhole.astro) stay whole. */
 :not(pre) > code { white-space: nowrap; }
 code.code-breaks, code.prompt { white-space: normal; }
 .prompt b { white-space: nowrap; }
@@ -436,7 +439,7 @@ pre:focus-visible { outline-offset: -3px; }
   border-top: 1px solid var(--rule);
   font-size: var(--s-14); line-height: 1.5; color: var(--ink-2);
   /* the note sits on the panel, so its chips take the page color */
-  --chip: var(--bg);
+  --code-chip: var(--bg);
 }
 .block.one { display: flex; align-items: flex-start; gap: 8px; padding: 5px; }
 .block.one pre { flex: 1 1 auto; min-width: 0; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -597,7 +600,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .proc-prompt { margin-top: 4px; font-size: var(--s-14); line-height: 1.7; }
-.proc-note { margin-top: 4px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 44em; --chip: var(--bg); }
+.proc-note { margin-top: 4px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 44em; --code-chip: var(--bg); }
 .proc .seg { margin-top: 12px; }
 @media (max-width: 479px) {
   /* the Copy button moves under the step so the commands keep the full width */
@@ -741,7 +744,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   .run-grid > .result { grid-column: span 7; order: 2; }
 }
 
-.result { background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --chip: var(--bg); }
+.result { background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --code-chip: var(--bg); }
 .result > .label { color: var(--accent); }
 .result-head { font-size: var(--s-24); line-height: 1.2; margin: 8px 0; }
 .result-sum { margin-bottom: 16px; max-width: 40em; }
@@ -878,12 +881,12 @@ html:not(.js) .parts-count { display: none; }
 .c-reach { font-size: var(--s-14); color: var(--ink-2); }
 .c-reach .reach-glyph { color: var(--ink); }
 
-.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule); --chip: var(--bg); }
+.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule); --code-chip: var(--bg); }
 .row-cols { display: grid; gap: 12px; }
 .row-sheet .block, .row-sheet .prompt-line { background: var(--bg); }
-.row-sheet code { background: var(--chip); }
+.row-sheet code { background: var(--code-chip, var(--surface)); }
 /* a note inside the open row is the page color again, so its chips go back to the panel color */
-.row-sheet .note { --chip: var(--surface); }
+.row-sheet .note { --code-chip: var(--surface); }
 .row-sheet pre code, .row-sheet .prompt, .row-sheet a code { background: none; }
 .row-sheet .sheet > div { border-top-color: var(--rule-2); }
 .row-sheet .row-cols > .sheet + .sheet > div:first-child { border-top: 1px solid var(--rule-2); padding-top: 12px; }
@@ -1229,13 +1232,16 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .md-th { display: none; }
 .md-table tr:last-child td { border-bottom: 1px solid var(--rule); }
 .md-table td:last-child, .md-table th:last-child { padding-right: 0; }
-/* the chip rule near the top leaves out table cells, so code in a cell gets its chip here; code in a link gets none, as everywhere */
+/* The chip rule near the top (p code, li code, dd code, figcaption code)
+   leaves out table cells, so code in a cell gets its chip here. Code in a
+   link gets none, as everywhere. */
 .md-table code { background: var(--surface); padding: .08em .32em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .md-table a code { background: none; padding: 0; }
 .md code { overflow-wrap: anywhere; }
 .md-nw { white-space: nowrap; }
-/* A table with more columns than the layout in rows of named cells reads
-   well with scrolls sideways inside its labeled region (lib/markdown.ts). */
+/* A table with too many columns to read well as rows of named cells (more
+   than NAMED_COLUMNS in lib/markdown.ts) scrolls sideways inside its labeled
+   region. */
 .table-scroll { overflow-x: auto; }
 .table-scroll > table { border-collapse: collapse; font-size: var(--s-14); line-height: 1.5; }
 .table-scroll th, .table-scroll td { padding: 8px 16px 8px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
@@ -1318,7 +1324,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .sp-h { font-size: var(--s-24); font-stretch: 106%; letter-spacing: -.018em; line-height: 1.2; }
 .sp-sub { margin-top: 24px; margin-bottom: 8px; }
 
-.sp-do { min-width: 0; background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --chip: var(--bg); }
+.sp-do { min-width: 0; background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --code-chip: var(--bg); }
 .sp-do > .sp-h { margin-bottom: 12px; }
 .sp-do .prompt-line { background: var(--bg); }
 .sp-do .seg { margin-top: 12px; }

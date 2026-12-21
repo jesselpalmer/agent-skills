@@ -40,12 +40,14 @@ const brandSays = (text: string) => {
 const named = brandSays('Codepail is named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs. The mark is a stacked pail, a lid and two tiers under one wire handle with a grip.');
 const written = brandSays('Write the name as Codepail, one word with a capital C. The logo sets it in lowercase.');
 brandSays('Both families are free under the SIL Open Font License 1.1');
-if (!readText(repo.root, 'LICENSE').startsWith('MIT License')) throw new Error('The About page says the project is MIT licensed, and LICENSE no longer starts "MIT License".');
+if (!readText(repo.root, 'LICENSE').startsWith(`${site.license} License`)) {
+  throw new Error(`The site says the project is ${site.license} licensed (site.license in src/site.ts), and LICENSE no longer starts "${site.license} License".`);
+}
 ---
 
 <Base
   title={`About ${site.name}`}
-  description={`${site.name} is a toolbox of ${repo.skills.length} open-source agent skills for software engineers, made and maintained by ${author.name}. MIT licensed.`}
+  description={`${site.name} is a toolbox of ${repo.skills.length} open-source agent skills for software engineers, made and maintained by ${author.name}. ${site.license} licensed.`}
   class="page-about"
   jsonLd={[
     {
@@ -113,7 +115,7 @@ if (!readText(repo.root, 'LICENSE').startsWith('MIT License')) throw new Error('
   <Section id="credits" label="Credits" heading="License and credits">
     <div class="flow">
       <dl class="sheet">
-        <div><dt>License</dt><dd><p>The skills, the installer and this site are MIT licensed. Warranty: none. <Ext href={sourceUrl('LICENSE')}>Read the license</Ext></p></dd></div>
+        <div><dt>License</dt><dd><p>The skills, the installer and this site are {site.license} licensed. Warranty: none. <Ext href={sourceUrl('LICENSE')}>Read the license</Ext></p></dd></div>
         <div><dt>Independence</dt><dd><p>{site.name} is an independent open-source project. It is not affiliated with any agent vendor.</p></dd></div>
         <div><dt>Typefaces</dt><dd><p>Set in <Ext href="https://github.com/Omnibus-Type/Archivo">Archivo</Ext> and <Ext href="https://github.com/JetBrains/JetBrainsMono">JetBrains Mono</Ext>, both under the SIL Open Font License 1.1.</p></dd></div>
       </dl>

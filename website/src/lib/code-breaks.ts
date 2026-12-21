@@ -3,8 +3,9 @@
  * Browsers break text after a hyphen, which splits a flag such as --dry-run into "--dry-" and
  * "run", and CSS can only turn that off for a whole element. So the page sets inline code
  * unbreakable, and code that may be too long for a line is split here into pieces: each piece
- * unbreakable, with a break allowed between them. The text itself never changes, so copying it
- * gives exactly the command.
+ * unbreakable, with a break allowed between them. A prompt is a sentence, so it is split the other
+ * way (keepWhole): it wraps between words, and only its flags and hyphenated words stay whole. The
+ * text itself never changes, so copying it gives exactly the command or the prompt.
  */
 
 import { escapeHtml } from './text.ts';
@@ -60,9 +61,9 @@ function pieces(word: string): string[] {
 
 /**
  * The longest flag or hyphenated word keepWhole keeps on one line; a longer one may break at its
- * hyphens. It must fit the narrowest line a prompt is shown in: at 320px the Try it panel's line,
- * beside its Copy button, holds 14 characters. (Commands have wider lines, so their pieces may run
- * to LONG_PIECE.)
+ * hyphens. It must fit the narrowest line a prompt is shown in: at 320px, a prompt beside its Copy
+ * button, in a recorded run on the home page or in a skill page's Try it panel, has room for 14
+ * characters. Code in a sentence is split by codeWords instead, with its own limit, LONG_PIECE.
  */
 export const WHOLE_NAME = 14;
 
