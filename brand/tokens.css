@@ -1,7 +1,7 @@
 /* Codepail brand tokens. Use the names, not the hex values. */
 :root {
   --oxide: #6B2B20;   /* lead color: logo, links, primary buttons on light. On dark, a fill only: never text or a line. */
-  --signal: #E05A2B;  /* the grip: small solid shapes only. Never text or thin lines. */
+  --signal: #E05A2B;  /* the grip on the pail's handle: small solid shapes only. Never text or thin lines. */
   --enamel: #F5EEDF;  /* warm white: raised surfaces on light, everything drawn on oxide, main text and drawn lines on dark */
   --paper: #FBF7EE;   /* light page background */
   --iron: #1B1513;    /* warm near-black: text on light, page background on dark */
