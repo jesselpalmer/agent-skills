@@ -5,7 +5,7 @@ import { defineConfig } from 'astro/config';
 import type { AstroIntegration } from 'astro';
 import type { Plugin } from 'vite';
 import { writeMarkdownCopies } from './src/lib/agents/copies.ts';
-import { pagesWithPlaceholders } from './src/lib/release.ts';
+import { pagesWithPlaceholders, refusesPlaceholders } from './src/lib/release.ts';
 import { markRepositoryChanged } from './src/lib/repo/version.ts';
 import { REPOSITORY_INPUTS } from './src/lib/repo/inputs.ts';
 import { site } from './src/site.ts';
@@ -54,15 +54,16 @@ function repositoryIntegration(): AstroIntegration {
 }
 
 /**
- * Vercel's production builds stop while a page still shows a placeholder only the maintainer can
- * fill (src/lib/release.ts). Previews and local builds keep them, marked, so they can be reviewed.
+ * Vercel's production builds and CI stop while a page still shows a placeholder only the
+ * maintainer can fill (src/lib/release.ts). Previews and other local builds keep them, marked, so
+ * they can be reviewed.
  */
 function releaseCheck(): AstroIntegration {
   return {
     name: 'codepail:release-check',
     hooks: {
       'astro:build:done': ({ dir }) => {
-        if (process.env['VERCEL_ENV'] !== 'production') return;
+        if (!refusesPlaceholders(process.env)) return;
         const pages = pagesWithPlaceholders(fileURLToPath(dir));
         if (pages.length > 0) {
           throw new Error(`These pages still show placeholders, which can't go to production: ${pages.join(', ')}. Fill them in first.`);
