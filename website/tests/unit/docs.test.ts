@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
-import { guideCommands, guideSentences, installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
+import { guideCommands, guideSentences, INSTALLER_HEADING, installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
 import { invocationsFor } from '../../src/lib/invocation.ts';
 import { cloneUrl, site } from '../../src/site.ts';
 
@@ -12,7 +12,7 @@ const readme = readText(repo.root, 'README.md');
 
 describe('commands the site offers match the README', () => {
   test('the install commands on the home page are the README install block', () => {
-    expect(readmeCommandLines('Install')).toEqual([`git clone ${cloneUrl}`, `cd ${site.repo.name}`, 'python3 install.py']);
+    expect(readmeCommandLines(INSTALLER_HEADING)).toEqual([`git clone ${cloneUrl}`, `cd ${site.repo.name}`, 'python3 install.py']);
   });
 
   test('pages add skill names and options to the installer the way the README documents', () => {

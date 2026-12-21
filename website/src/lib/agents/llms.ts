@@ -1,6 +1,6 @@
 import { partsOrder, stopWords, type NamedStop } from '../content.ts';
 import type { Demos } from '../demos.ts';
-import { installerCommand, readmeCommandLines } from '../readme-content.ts';
+import { INSTALLER_HEADING, installerCommand, readmeCommandLines } from '../readme-content.ts';
 import type { Repository } from '../repo/index.ts';
 import type { InvocationStyle } from '../repo/readme.ts';
 import { capitalize, listJoin, numberWord } from '../text.ts';
@@ -29,7 +29,7 @@ export function llmsTxt(repo: Repository, runs: Demos): string {
   const reachLabel = new Map(repo.reach.map((level) => [level.id, level.label]));
   const checked = repo.readme.compatibility.filter((row) => row.status === 'verified').map((row) => row.name);
   const calls = repo.readme.invocation.map((row) => STYLE[row.style](listJoin(row.agents)));
-  const install = [...readmeCommandLines('Install').slice(0, -1), installerCommand('--dry-run'), installerCommand()];
+  const install = [...readmeCommandLines(INSTALLER_HEADING).slice(0, -1), installerCommand('--dry-run'), installerCommand()];
   const needOthers = repo.skills.filter((skill) => skill.installs.length > 0).length;
 
   const lines = [
@@ -39,7 +39,9 @@ export function llmsTxt(repo: Repository, runs: Demos): string {
     '',
     `${releaseStatus()} Each skill is a \`SKILL.md\` file in the open Agent Skills format, and \`install.py\`, one Python file, links the skills into each agent's skills folder. Made by ${site.author.name}.`,
     '',
-    'Install from a clone. The dry run prints every link the installer would make and changes nothing:',
+    `Most agents install ${site.name} without Python: as a plugin in Claude Code, Codex and GitHub Copilot CLI, with \`gemini skills install\` in Gemini CLI, or with the skills CLI. [Ways to install, by agent](${copy('/start')}#ways).`,
+    '',
+    'Or install from a clone with the Python installer. The dry run prints every link the installer would make and changes nothing:',
     '',
     '```sh',
     ...install,

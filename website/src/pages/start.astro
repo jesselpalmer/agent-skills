@@ -1,8 +1,9 @@
 ---
 /**
- * Get started: three steps to a first run, how to check it worked, the installer's options, what
- * lands on disk, how to set a stopping point, then reference: compatibility, Claude apps, the
- * skills CLI, updating and removing. Sentences in the README's words are quoted from it, so the
+ * Get started: the ways to install, by agent, then three steps to a first run with the installer,
+ * how to check it worked, the installer's options, what lands on disk, how to set a stopping
+ * point, then reference: compatibility, Claude apps, the plugins, Gemini CLI, the skills CLI, the
+ * GitHub CLI, updating and removing. Sentences in the README's words are quoted from it, so the
  * build stops if the README changes them.
  */
 import Code from '../components/Code.astro';
@@ -22,7 +23,7 @@ import { splitPrompt, stopPhrase, stoppingPoint } from '../lib/content.ts';
 import { installerOption } from '../lib/installer-options.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { renderInline } from '../lib/markdown.ts';
-import { readmeAnchors, readmeHtml, readmeListItemHtml, readmeParagraphHtml, readmeSentences, readmeSentencesHtml, installerCommand } from '../lib/readme-content.ts';
+import { INSTALLER_HEADING, readmeAnchors, readmeHtml, readmeListItemHtml, readmeParagraphHtml, readmeSentences, readmeSentencesHtml, installerCommand } from '../lib/readme-content.ts';
 import { readText } from '../lib/repo/files.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
 import type { CheckStatus } from '../lib/repo/readme.ts';
@@ -42,8 +43,8 @@ const count = repo.skills.length;
 const quote = readmeSentencesHtml;
 
 // What you need
-const platforms = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(readmeSection(readme, 'Install', { subsections: false }));
-if (platforms?.[1] === undefined || platforms[2] === undefined) throw new Error('README.md\'s Install section should start "On <systems>, use Python <version> or later."');
+const platforms = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(readmeSection(readme, INSTALLER_HEADING, { subsections: false }));
+if (platforms?.[1] === undefined || platforms[2] === undefined) throw new Error(`README.md's "${INSTALLER_HEADING}" section should start "On <systems>, use Python <version> or later."`);
 const windows = /windows/i.test(readme);
 const rows = repo.readme.compatibility;
 const byStatus = (status: CheckStatus) => rows.filter((row) => row.status === status);
@@ -87,7 +88,7 @@ const folders = dryLines.filter((line) => line.startsWith('Skills folder')).leng
 const links = dryLines.filter((line) => line.startsWith('Would link')).length;
 const perFolder = links / folders;
 if (!Number.isInteger(perFolder) || perFolder !== ci.installs.length + 1) throw new Error(`The captured dry run of ci should have ${ci.installs.length + 1} links in each folder.`);
-const folderTable = findTable(parseTables(readmeSection(readme, 'Install', { subsections: false })), ['Agent', 'Skills folder', 'When the installer links there'], 'README.md');
+const folderTable = findTable(parseTables(readmeSection(readme, INSTALLER_HEADING, { subsections: false })), ['Agent', 'Skills folder', 'When the installer links there'], 'README.md');
 const folderRows = await Promise.all(folderTable.rows.map((cells) => Promise.all(cells.map((cell) => inline(cell)))));
 
 // Stopping points
@@ -99,6 +100,10 @@ const leave = stoppingPoint(repo, 'leave-open');
 if (fullRun === undefined) throw new Error('skills.yaml: Get started needs the stopping point that goes through every stage.');
 
 const html = {
+  ways: await readmeHtml('Install', { subsections: false, omit: ['Reviews need an agent'] }),
+  codexCopilot: await readmeHtml('Install as a Codex or Copilot plugin'),
+  gemini: await readmeHtml('Install with Gemini CLI'),
+  githubCli: await readmeHtml('Install with the GitHub CLI'),
   reviews: await quote('Reviews need an agent', 2),
   delivery: await quote('Implementation needs Git worktrees'),
   reload: await quote('Restart your agent, or reload'),
@@ -125,17 +130,21 @@ readmeSentences('Then run `prune` in a Git repository and confirm it returns a r
 const option = (flag: string) => installerOption(flag);
 ---
 
-<Base title="Get started" description={`Install ${site.name} in three steps that start with a dry run, try a read-only skill and check it worked. With the installer’s options, which agents were checked, updating and removing.`} class="page-start">
+<Base title="Get started" description={`Install ${site.name} the way your agent installs plugins and skills, or with the installer in three steps that start with a dry run. Then try a read-only skill and check it worked. With which agents were checked, updating and removing.`} class="page-start">
   <DocHead
     label="Install and first run"
     heading="Get started"
     groups={[
-      { label: 'First run', items: [['#install', 'Install and first run'], ['#check', 'Check it worked'], ['#options', 'Installer options'], ['#disk', 'What lands on disk'], ['#stop', 'Set a stopping point']] },
-      { label: 'Reference', items: [['#compatibility', 'Compatibility'], ['#claude-apps-and-cloud-sessions', 'Claude apps and cloud sessions'], ['#skills-cli', 'With the skills CLI'], ['#plugin', 'As a Claude Code plugin'], ['#update', 'Updating'], ['#uninstall', 'Removing']] },
+      { label: 'First run', items: [['#ways', 'Ways to install'], ['#install', 'With the installer'], ['#check', 'Check it worked'], ['#options', 'Installer options'], ['#disk', 'What lands on disk'], ['#stop', 'Set a stopping point']] },
+      { label: 'Reference', items: [['#compatibility', 'Compatibility'], ['#claude-apps-and-cloud-sessions', 'Claude apps and cloud sessions'], ['#plugin', 'As a Claude Code plugin'], ['#codex-copilot', 'As a Codex or Copilot plugin'], ['#gemini', 'With Gemini CLI'], ['#skills-cli', 'With the skills CLI'], ['#github-cli', 'With the GitHub CLI'], ['#update', 'Updating'], ['#uninstall', 'Removing']] },
     ]}
-  >Three steps: look at what the installer would do, install, then try a read-only skill. The first command changes nothing.</DocHead>
+  >Most agents install the skills with their own commands, no Python needed. Or use the installer in three steps: look at what it would do, install, then try a read-only skill. Its first command changes nothing.</DocHead>
 
-  <Section id="install" label="Install" heading="Three steps to a first run">
+  <Section id="ways" label="Install" heading="Ways to install, by agent">
+    <div class="flow md" set:html={html.ways} />
+  </Section>
+
+  <Section id="install" label="Installer" heading="With the installer: three steps to a first run">
     <div class="flow">
       <Procedure prefix="start" />
       <div class="note"><p><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i === 0 ? '' : i === publishers.length - 1 ? ' and ' : ', '}<code>{skill.name}</code></>)}. The prompt in step 3 uses a read-only skill. <a href="#stop">Set a stopping point</a> before you run one of the {numberWord(publishers.length)}.</p></div>
@@ -201,7 +210,7 @@ const option = (flag: string) => installerOption(flag);
       </Disclosure>
       <h3 id="where">Which folder each agent reads</h3>
       <p set:html={html.shared} />
-      <p class="tbl-cap" id="folders-cap">Where the installer links, by agent. From the <Ext href={`${sourceUrl('README.md')}#install`}>README, Install</Ext>. Being listed here does not mean an agent was checked: <a href="#compatibility">see Compatibility</a>.</p>
+      <p class="tbl-cap" id="folders-cap">Where the installer links, by agent. From the <Ext href={`${sourceUrl('README.md')}#install-with-the-installer-script`}>README, Install with the installer script</Ext>. Being listed here does not mean an agent was checked: <a href="#compatibility">see Compatibility</a>.</p>
       <table class="tbl tbl-folders" role="table" aria-labelledby="folders-cap">
         <thead role="rowgroup"><tr role="row">{folderTable.header.map((column) => <th role="columnheader" scope="col">{column}</th>)}</tr></thead>
         <tbody role="rowgroup">{folderRows.map((cells) => <tr role="row">{cells.map((cell, i) => i === 0 ? <th role="rowheader" scope="row" set:html={cell} /> : <td role="cell" data-label={folderTable.header[i]} set:html={cell} />)}</tr>)}</tbody>
@@ -270,10 +279,6 @@ const option = (flag: string) => installerOption(flag);
     <div class="flow md" set:html={html.claudeApps} />
   </Section>
 
-  <Section id="skills-cli" label="Other ways" heading="With the skills CLI">
-    <div class="flow md" set:html={html.skillsCli} />
-  </Section>
-
   <Section id="plugin" label="Other ways" heading="As a Claude Code plugin">
     <div class="flow">
       <div class="md" set:html={html.plugin} />
@@ -282,7 +287,23 @@ const option = (flag: string) => installerOption(flag);
     </div>
   </Section>
 
-  <Section id="update" label="Updating" heading="Updating" lead="Skills are links into your clone, so they change only when you pull.">
+  <Section id="codex-copilot" label="Other ways" heading="As a Codex or Copilot plugin">
+    <div class="flow md" set:html={html.codexCopilot} />
+  </Section>
+
+  <Section id="gemini" label="Other ways" heading="With Gemini CLI">
+    <div class="flow md" set:html={html.gemini} />
+  </Section>
+
+  <Section id="skills-cli" label="Other ways" heading="With the skills CLI">
+    <div class="flow md" set:html={html.skillsCli} />
+  </Section>
+
+  <Section id="github-cli" label="Other ways" heading="With the GitHub CLI">
+    <div class="flow md" set:html={html.githubCli} />
+  </Section>
+
+  <Section id="update" label="Updating" heading="Updating" lead="With the installer, skills are links into your clone, so they change only when you pull.">
     <div class="flow">
       <CommandBlock lines={['git pull --ff-only']} label="Terminal, in your clone" what="the update command" />
       <div class="md" set:html={html.update} />
@@ -290,7 +311,10 @@ const option = (flag: string) => installerOption(flag);
     </div>
   </Section>
 
-  <Section id="uninstall" label="Removing" heading="Removing" lead="Delete the links. There is nothing else to stop or unregister.">
-    <div class="flow md" set:html={html.uninstall} />
+  <Section id="uninstall" label="Removing" heading="Removing" lead="For the installer, delete the links. There is nothing else to stop or unregister.">
+    <div class="flow">
+      <div class="md" set:html={html.uninstall} />
+      <p class="quiet">Installed another way? <a href="#ways">Each way’s section</a> says how to update and remove it.</p>
+    </div>
   </Section>
 </Base>

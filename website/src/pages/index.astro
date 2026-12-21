@@ -85,6 +85,7 @@ const strip = [
   </section>
 
   <Section id="install" label="Install" heading="Three steps, and the first changes nothing.">
+    <Fragment slot="lead">With the installer, which needs Python. Or <a href="/start#ways">install with your agent’s own plugin or skill commands</a>, in Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and others.</Fragment>
     <div class="install-grid">
       <Procedure prefix="cover" />
       <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>{stopWords(repo, 'local-only')}</code> or <code>{stopWords(repo, 'leave-open')}</code> to stop earlier. <a href="#control">Stopping points</a></span></p>

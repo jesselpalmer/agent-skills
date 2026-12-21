@@ -2,7 +2,7 @@
 /**
  * Install and first run, in three numbered steps on one panel. The first thing to copy is a dry run
  * that changes nothing; the second installs; the third is a read-only prompt, with the page's agent
- * switch beside it. The commands are the README's Install block, with the installer's own options.
+ * switch beside it. The commands are the README's installer-script block, with the installer's own options.
  */
 import CopyButton from './CopyButton.astro';
 import Md from './Md.astro';
@@ -10,7 +10,7 @@ import Prompt from './Prompt.astro';
 import SyntaxSwitch from './SyntaxSwitch.astro';
 import { tryPrompt } from '../lib/content.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
-import { installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
+import { INSTALLER_HEADING, installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
 import { codeBreaksHtml } from '../lib/code-breaks.ts';
 import { lowerFirst } from '../lib/text.ts';
 
@@ -26,7 +26,7 @@ const first = skillByName(repo, 'prune');
 if (first.catalog.reach !== 'reads' && first.catalog.reach !== 'asks') {
   throw new Error(`The cover's first prompt runs ${first.name}, which is no longer read-only by default. Pick a read-only skill.`);
 }
-const install = readmeCommandLines('Install');
+const install = readmeCommandLines(INSTALLER_HEADING);
 const steps = [
   {
     id: 'look',
