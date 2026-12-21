@@ -93,7 +93,6 @@
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
-    --surface-dark: #361E18;     /* iron with about a third of oxide: the one color the site adds to the brand's */
     --bg: light-dark(var(--paper), var(--iron));
     --surface: light-dark(var(--enamel), var(--surface-dark));
     --plate: light-dark(var(--enamel), var(--iron));
@@ -437,7 +436,7 @@ pre:focus-visible { outline-offset: -3px; }
 .ps { color: var(--accent); font-weight: 700; -webkit-user-select: none; user-select: none; }
 .block-note {
   padding: 8px 16px 12px;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--rule-2);
   font-size: var(--s-14); line-height: 1.5; color: var(--ink-2);
   /* the note sits on the panel, so its chips take the page color */
   --code-chip: var(--bg);
@@ -882,7 +881,7 @@ html:not(.js) .parts-count { display: none; }
 .c-reach { font-size: var(--s-14); color: var(--ink-2); }
 .c-reach .reach-glyph { color: var(--ink); }
 
-.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule); --code-chip: var(--bg); }
+.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule-2); --code-chip: var(--bg); }
 .row-cols { display: grid; gap: 12px; }
 .row-sheet .block, .row-sheet .prompt-line { background: var(--bg); }
 .row-sheet code { background: var(--code-chip, var(--surface)); }
