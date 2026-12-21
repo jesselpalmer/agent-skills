@@ -67,7 +67,7 @@ const { author } = site;
         <div class="colophon" id="site-made">
           <p class="colophon-head">Made and maintained by {author.name}.</p>
           <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
-          <p class="colophon-links"><Ext href={author.github}>Jesse on GitHub</Ext> <span class="sep" aria-hidden="true">·</span> {author.website !== null ? <Ext href={author.website}>Personal site</Ext> : <span class="todo">[personal site]</span>} <span class="sep" aria-hidden="true">·</span> <a href="/about">About the project</a></p>
+          <p class="colophon-links"><Ext href={author.github}>Jesse on GitHub</Ext> <span class="sep" aria-hidden="true">·</span> {author.website !== null && <><Ext href={author.website}>Personal site</Ext> <span class="sep" aria-hidden="true">·</span> </>}<a href="/about">About the project</a></p>
         </div>
         <div class="foot-meta">
           <ul class="foot-links">
