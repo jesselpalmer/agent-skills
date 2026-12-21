@@ -62,52 +62,27 @@ Every agent can also choose a skill on its own when your request matches the ski
 
 ## Install
 
-On macOS or Linux, use Python 3.9 or later. The installer uses only the standard library and links each skill folder into the folders your agents read. Clone into a location you plan to keep.
+You don't need Python to install Codepail. Most agents can install it from this repository with their own commands. Pick the row for your agent; each way installs all 17 skills unless you name some.
 
-```sh
-git clone https://github.com/jesselpalmer/codepail.git
-cd codepail
-python3 install.py
-```
-
-The installer links skills into folders on the computer where you run it, so only agents running on that computer see them. Local Claude Code sessions do, including ones you start from the Claude desktop app. Claude chats, Cowork and cloud sessions don't. See [Claude apps and cloud sessions](#claude-apps-and-cloud-sessions) to use the skills there.
-
-The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder (as of December 2026), when it finds that agent's settings folder. Claude Code is one of these: it reads `~/.claude/skills`, not `~/.agents/skills`.
-
-| Agent | Skills folder | When the installer links there |
+| Agent | Install with | Checked |
 | --- | --- | --- |
-| Codex, Gemini CLI, Antigravity app and CLI, GitHub Copilot, Grok Build | `~/.agents/skills` | Always |
-| Claude Code | `~/.claude/skills` | When `~/.claude` exists, or with `--agent claude` |
-| Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
-| Any other agent that reads none of the folders above | That agent's skills folder | With `--into <folder>` |
+| Claude Code | [Its plugin commands](#install-as-a-claude-code-plugin) | Installed, and a skill ran |
+| Claude chats, Cowork and cloud sessions | [Skill ZIPs uploaded to claude.ai](#claude-apps-and-cloud-sessions) | Not yet checked whether uploaded skills find each other |
+| Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
+| Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
+| Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli), which needs Node.js | Installed; not yet checked in these agents |
+| Most agents, with the GitHub CLI | [`gh skill install`](#install-with-the-github-cli) | Not yet checked |
+| Any agent on macOS or Linux | [The installer script](#install-with-the-installer-script), which needs Python | Installed, and a skill ran in three agents (see [Compatibility](#compatibility)) |
 
-The installer lists each folder it will use and marks the detected ones. If you installed Claude Code after running the installer, or the folders it printed don't include `~/.claude/skills`, rerun it with `python3 install.py --agent claude`. Rerunning is safe: links already in place are left as they are, and the installer changes nothing if it finds a conflicting entry. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
+Codepail isn't listed in any marketplace or directory yet, such as Anthropic's plugin directory, skills.sh, or the Antigravity and Grok Build marketplaces, so you can't find it by searching in your agent. Listings are planned for the first release. Until then, the commands below install straight from this repository.
 
-Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
-
-Before adding any link, it checks that the selected skills' files are present in this checkout and share one workflow version. It also checks every folder for conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
-
-Restart your agent, or reload its skills with `/skills reload` in Gemini CLI, Copilot CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
+Use one way per agent. Two ways in the same agent can list each skill twice. Restart your agent after you install, or start a new session, if the skills don't appear.
 
 Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review. Implementation needs Git worktrees, and publishing requires suitable repository access.
 
-### Install with the skills CLI
-
-If you have Node.js 22.20 or later (what skills 1.11.0 requires) and use the [skills CLI](https://github.com/vercel-labs/skills), you can install without cloning:
-
-```sh
-npx skills add jesselpalmer/codepail -g --skill '*'
-```
-
-By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
-
-The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
-
-Use one install method per skills folder, and in Claude Code, don't combine either one with [the plugin](#install-as-a-claude-code-plugin). The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its entries into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, first remove the skills by name with `npx skills remove -g`, as above. The skills CLI sends anonymous usage data; to turn that off, put `DISABLE_TELEMETRY=1` before `npx`.
-
 ### Install as a Claude Code plugin
 
-In Claude Code, you can install every skill as one plugin instead:
+In Claude Code, install every skill as one plugin:
 
 ```text
 /plugin marketplace add jesselpalmer/codepail
@@ -116,17 +91,7 @@ In Claude Code, you can install every skill as one plugin instead:
 
 From a shell, the same commands are `claude plugin marketplace add jesselpalmer/codepail` and `claude plugin install codepail@codepail`. Plugin skills carry the plugin's name, so you run them as `/codepail:ci`, `/codepail:deliver` and so on. The plugin has no version number, so `claude plugin marketplace update codepail` followed by `claude plugin update codepail@codepail` brings it up to the latest commit. To remove it, run `claude plugin uninstall codepail@codepail`, then `claude plugin marketplace remove codepail`.
 
-Use either the plugin or skills in `~/.claude/skills`, not both. With both, Claude Code lists each skill twice, for example as `ci` and `codepail:ci`. The plugin is for Claude Code. Codex CLI 0.179.0 also installs it from the same marketplace, but running skills through the plugin in Codex hasn't been checked, so use the installer there and for other agents.
-
-### Uninstall
-
-The installer only adds links, and the skills folders it had to create, so removing the links uninstalls the skills, and your checkout stays as it is. From the checkout's top folder, this command removes only the links that point into it. Run it first without `-delete` to preview what it will remove:
-
-```sh
-find -H ~/.agents/skills ~/.claude/skills ~/.gemini/config/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete
-```
-
-Add any folder you passed with `--into` to the list. If the preview prints nothing, no links point into this checkout. That also happens when the checkout's path contains `[`, `*` or `?`, which `find` reads as a pattern; remove those links by name instead. `find` reports folders that don't exist, which is harmless. Links to other checkouts and folders you added yourself stay in place. If a skills folder is itself a link to this checkout's `skills` folder, remove that link instead, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Empty skills folders the installer created are harmless; remove them if you like. Then delete the checkout if you no longer want it. For skills installed with the skills CLI, remove them by name with `npx skills remove -g`, as described above.
+Use either the plugin or skills in `~/.claude/skills`, not both. With both, Claude Code lists each skill twice, for example as `ci` and `codepail:ci`. Codex and GitHub Copilot CLI install the same plugin from this repository. See [Install as a Codex or Copilot plugin](#install-as-a-codex-or-copilot-plugin).
 
 ### Claude apps and cloud sessions
 
@@ -154,6 +119,103 @@ Claude Code in your terminal also loads your account's skills when you sign in w
 See [Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude) and [Skills in Cowork and cloud sessions](https://code.claude.com/docs/en/skills#skills-in-cowork-and-cloud-sessions).
 
 These skills expect a coding agent with a shell, Git and subagents, so they are most useful in Claude Code, locally or in the cloud. In a claude.ai chat without your repository, you can start them, but most of their steps need your repository and subagents, so they stop early.
+
+### Install as a Codex or Copilot plugin
+
+Codex and GitHub Copilot CLI read the same plugin files as Claude Code, so they install every skill as one plugin from this repository.
+
+In Codex CLI:
+
+```sh
+codex plugin marketplace add jesselpalmer/codepail
+codex plugin add codepail@codepail
+```
+
+In GitHub Copilot CLI:
+
+```sh
+copilot plugin marketplace add jesselpalmer/codepail
+copilot plugin install codepail@codepail
+```
+
+Start a new session afterwards. In Codex, you can also add the marketplace and then pick the plugin from `/plugins`. To update, run `codex plugin marketplace upgrade codepail` and then `codex plugin add codepail@codepail` again, or `copilot plugin update codepail`. To remove the plugin, run `codex plugin remove codepail@codepail` and `codex plugin marketplace remove codepail`, or `copilot plugin uninstall codepail` and `copilot plugin marketplace remove codepail`.
+
+Use the plugin or skills in `~/.agents/skills`, not both, so each skill is listed once. On 2026-12-21, Codex CLI 0.179.0 and Copilot CLI 1.0.129 each installed the plugin from this repository in a fresh home folder, Copilot reporting all 17 skills, and updated and removed it. Running a skill through either plugin, and the Codex app, haven't been checked yet. If the skills don't appear, use [the skills CLI](#install-with-the-skills-cli) instead, and please report it with the [agent compatibility form](https://github.com/jesselpalmer/codepail/issues/new?template=3-agent-compatibility.yml).
+
+### Install with Gemini CLI
+
+Gemini CLI copies skills from this repository with its own command:
+
+```sh
+gemini skills install https://github.com/jesselpalmer/codepail.git --path skills
+```
+
+It asks you to confirm, then copies every skill folder into `~/.gemini/skills`. Add `--consent` to skip the question, or `--scope workspace` to install into the current project instead. To install one skill, point `--path` at its folder, such as `--path skills/prune`, and install the skills it needs the same way. They're listed under **Also installs** at the top. The copies don't change when this repository does, so run the same command again to update them. Remove one with `gemini skills uninstall deliver`, naming the skill.
+
+Antigravity CLI also reads `~/.gemini/skills`. Gemini CLI 0.74.1 installed all 17 skills this way on 2026-12-21, and `gemini skills list` showed them. Running a skill after this install hasn't been checked yet.
+
+### Install with the skills CLI
+
+If you have Node.js 22.20 or later (what skills 1.11.0 requires) and use the [skills CLI](https://github.com/vercel-labs/skills), you can install without cloning. This is the way to install in Antigravity, Grok Build, OpenCode and most other agents that read `SKILL.md` skills:
+
+```sh
+npx skills add jesselpalmer/codepail -g --skill '*'
+```
+
+By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. It asks which agents to install for; to name them instead, add `-a` followed by the agents, such as `-a opencode`. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
+
+The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
+
+Use one install method per skills folder, and in Claude Code, don't combine either one with [the plugin](#install-as-a-claude-code-plugin). The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its entries into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, first remove the skills by name with `npx skills remove -g`, as above. The skills CLI sends anonymous usage data; to turn that off, put `DISABLE_TELEMETRY=1` before `npx`.
+
+### Install with the GitHub CLI
+
+GitHub CLI 2.90.0 or later can install skills for most agents with `gh skill install`, which GitHub describes as a public preview. Name your agent with `--agent`, such as `claude-code`, `codex`, `gemini-cli`, `antigravity`, `cursor` or `opencode`:
+
+```sh
+gh skill install jesselpalmer/codepail --all --agent claude-code --scope user
+```
+
+Without `--scope user`, it installs into the current repository. Update with `gh skill update --all`. This way hasn't been checked with Codepail yet; if it doesn't work, use [the skills CLI](#install-with-the-skills-cli) and please report it.
+
+### Install with the installer script
+
+On macOS or Linux, use Python 3.9 or later. The installer uses only the standard library and links each skill folder into the folders your agents read. Clone into a location you plan to keep.
+
+```sh
+git clone https://github.com/jesselpalmer/codepail.git
+cd codepail
+python3 install.py
+```
+
+The installer links skills into folders on the computer where you run it, so only agents running on that computer see them. Local Claude Code sessions do, including ones you start from the Claude desktop app. Claude chats, Cowork and cloud sessions don't. See [Claude apps and cloud sessions](#claude-apps-and-cloud-sessions) to use the skills there.
+
+The installer always links into the shared `~/.agents/skills` folder. It also links into the folder of each agent below that does not read the shared folder (as of December 2026), when it finds that agent's settings folder. Claude Code is one of these: it reads `~/.claude/skills`, not `~/.agents/skills`.
+
+| Agent | Skills folder | When the installer links there |
+| --- | --- | --- |
+| Codex, Gemini CLI, Antigravity app and CLI, GitHub Copilot, Grok Build | `~/.agents/skills` | Always |
+| Claude Code | `~/.claude/skills` | When `~/.claude` exists, or with `--agent claude` |
+| Antigravity IDE | `~/.gemini/config/skills` | When `~/.gemini/config` or `~/.gemini/antigravity` exists, or with `--agent antigravity` |
+| Any other agent that reads none of the folders above | That agent's skills folder | With `--into <folder>` |
+
+The installer lists each folder it will use and marks the detected ones. If you installed Claude Code after running the installer, or the folders it printed don't include `~/.claude/skills`, rerun it with `python3 install.py --agent claude`. Rerunning is safe: links already in place are left as they are, and the installer changes nothing if it finds a conflicting entry. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
+
+Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+
+Before adding any link, it checks that the selected skills' files are present in this checkout and share one workflow version. It also checks every folder for conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
+
+Restart your agent, or reload its skills with `/skills reload` in Gemini CLI, Copilot CLI or Antigravity CLI, if a new skill does not appear. Each skill also includes `agents/openai.yaml`, which gives Codex a display name and default prompt. Other agents ignore it.
+
+### Uninstall
+
+The installer only adds links, and the skills folders it had to create, so removing the links uninstalls the skills, and your checkout stays as it is. From the checkout's top folder, this command removes only the links that point into it. Run it first without `-delete` to preview what it will remove:
+
+```sh
+find -H ~/.agents/skills ~/.claude/skills ~/.gemini/config/skills -maxdepth 1 -type l -lname "$(pwd -P)/skills/*" -print -delete
+```
+
+Add any folder you passed with `--into` to the list. If the preview prints nothing, no links point into this checkout. That also happens when the checkout's path contains `[`, `*` or `?`, which `find` reads as a pattern; remove those links by name instead. `find` reports folders that don't exist, which is harmless. Links to other checkouts and folders you added yourself stay in place. If a skills folder is itself a link to this checkout's `skills` folder, remove that link instead, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Empty skills folders the installer created are harmless; remove them if you like. Then delete the checkout if you no longer want it. For skills installed with the skills CLI, remove them by name with `npx skills remove -g`, as described above.
 
 ### Updating an earlier installation
 
