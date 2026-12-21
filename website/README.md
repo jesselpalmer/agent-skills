@@ -97,7 +97,7 @@ The site has no server code or database. Its only cookie is PostHog's visitor ID
 
 ### Visit counters
 
-The production site counts visits with [Statcounter](https://statcounter.com) and [PostHog](https://posthog.com), with no consent banner (the maintainer's choice for a small site). Their tags are built only when their IDs are set, so set these in Vercel for the **Production** environment only. Previews and local builds then count nothing.
+The production site counts visits with [Statcounter](https://statcounter.com) and [PostHog](https://posthog.com), with no consent banner. Their tags are built only when their IDs are set, so set these in Vercel for the **Production** environment only. Previews and local builds then count nothing.
 
 | Variable | Value |
 | --- | --- |
@@ -106,7 +106,7 @@ The production site counts visits with [Statcounter](https://statcounter.com) an
 | `PUBLIC_STATCOUNTER_PROJECT` | The Statcounter project number. |
 | `PUBLIC_STATCOUNTER_SECURITY` | The project's security code, the `sc_security` value in its tracking code. |
 
-- PostHog keeps its visitor ID in a first-party cookie and local storage, as it does by default. It records no sessions, because the slim build bundled here has no recorder. Its code is bundled with the site, so the policy allows no PostHog host to serve scripts. (Its cookieless mode was left out: PostHog drops cookieless events until Cookieless tracking is turned on for the project, and that setting strips the IP address and user agent from every event in the project, other sites included.)
+- PostHog keeps its visitor ID in a first-party cookie and local storage, as it does by default. It records no sessions, because the slim build bundled here has no recorder. Its code is bundled with the site, so the policy allows no PostHog host to serve scripts. Its cookieless mode is not used, because PostHog drops cookieless events unless Cookieless tracking is turned on in the project's settings.
 - Statcounter's counter loads from `www.statcounter.com` with its client storage disabled, which stops its cookies. It still keeps a few settings in the tab's session storage, and it can't tell first visits from returning ones. Turn cookies off in the Statcounter project's settings as well (Projects, the project's settings icon, then Settings), so its own server sets none.
 - Both start only after the page has loaded and the browser is idle. A build with a counter names it in the footer. With Statcounter, visitors without JavaScript are counted too, by its image.
 - A half-set pair of variables, a malformed ID, or a production Content-Security-Policy that would block a counter stops the build with a message naming the fix. A PostHog host other than the US cloud needs its hosts added to the policy in `vercel.json` first.
