@@ -25,7 +25,7 @@ import { deliveryWarningHtml, guideCommands, guideSentences, guideSentencesHtml,
 import { getRepository, type Skill } from '../lib/repo/index.ts';
 import { readText } from '../lib/repo/files.ts';
 import { about, capitalize, numberWord, plural } from '../lib/text.ts';
-import { commitUrl, issuesUrl, linesUrl, newIssueUrl, releaseStatus, repoUrl, shortCommit, site, sourceUrl } from '../site.ts';
+import { commitUrl, issuesUrl, linesUrl, newIssueUrl, releaseStatus, repoUrl, securityUrl, shortCommit, site, sourceUrl } from '../site.ts';
 
 const repo = getRepository();
 const order = partsOrder(repo);
@@ -303,7 +303,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
         <li>the part of the transcript where it went wrong</li>
       </ul>
       <p><b>Remove credentials and private project details</b> before <Ext href={newIssueUrl}>opening an issue</Ext>. An issue can be read by anyone who can see the repository.</p>
-      <p>For a security problem that should not be public, the private channel is <span class="todo">[maintainer to confirm]</span></p>
+      <p>For a security problem that should not be public, don’t open an issue. Report it privately with <b>Report a vulnerability</b> on the repository’s <Ext href={securityUrl}>security page</Ext>.</p>
       <p>To propose a change, open a pull request. CI runs the lint checks and the tests on each one, and checks its commit messages. <Ext href={`${sourceUrl('CONTRIBUTING.md')}#run-the-checks`}>How to run the checks, in the contributing guide</Ext></p>
     </div>
   </Section>
@@ -331,7 +331,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <p>Not verified, by the report’s own account:</p>
       <ul class="marks">{gaps.unverified.map((item) => <li><Md text={item} /></li>)}</ul>
       <p class="solo"><a href="/runs/coverage">The report and the log of the <code>coverage</code> run</a></p>
-      <div class="note"><p>Both lists describe <code>install.py</code> at commit <Code text={recorded} />, and each link opens that commit. Whether each item has since been fixed or filed as an issue: <span class="todo">[maintainer to confirm]</span></p></div>
+      <div class="note"><p>Both lists describe <code>install.py</code> at commit <Code text={recorded} />, and each link opens that commit.</p></div>
     </div>
   </Section>
 </Base>

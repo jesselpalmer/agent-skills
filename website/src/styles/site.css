@@ -398,7 +398,6 @@ html:not(.js) .copy, html:not(.js) .tabs { display: none; }
 .colophon p + p { margin-top: 4px; }
 /* inline-block, not flex: a flex link would drop the space before a no-break span inside it */
 .colophon-links a { display: inline-block; padding-block: 10px; }
-.colophon-links .todo { display: inline-flex; align-items: center; min-height: 44px; }
 .foot-meta { font-size: var(--s-14); color: var(--ink-2); }
 .foot-links { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; }
 .foot-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
@@ -1052,7 +1051,6 @@ ul.links > li + li { margin-top: 0; }
 }
 .ln { color: var(--ink-3); text-align: right; -webkit-user-select: none; user-select: none; }
 .lt { white-space: pre-wrap; overflow-wrap: anywhere; }
-.trust-sheet .todo { display: inline-block; margin-top: 4px; }
 .fig-2 { margin-top: 48px; }
 @media (max-width: 639px) {
   .fig-2 .block pre, .listing { font-size: var(--s-12); }
@@ -1138,10 +1136,6 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 /* ---- /about (pages/about.astro) ---- */
 /* about */
 .flow > .maker-links { margin-top: 8px; }
-.about-note { border: 1px dashed var(--ink-3); padding: 16px; }
-.flow > .about-note { margin-top: 24px; }
-.about-note > .label { color: var(--ink-3); margin-bottom: 8px; }
-.about-note .todo { border: 0; padding: 0; white-space: normal; font-size: var(--s-16); }
 .logo-plate { display: flex; align-items: center; justify-content: center; padding: 48px 24px; background: var(--plate); border: 1px solid var(--rule-strong); }
 .about-logo { max-width: 100%; height: auto; }
 @media (max-width: 639px) {

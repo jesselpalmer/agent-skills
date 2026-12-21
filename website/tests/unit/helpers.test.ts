@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { codeBreaksHtml, codeWords, keepWhole, needsBreaks, shellWords, WHOLE_NAME } from '../../src/lib/code-breaks.ts';
 import { quoteLink } from '../../src/lib/quotes.ts';
-import { pagesWithPlaceholders } from '../../src/lib/release.ts';
+import { pagesWithPlaceholders, refusesPlaceholders } from '../../src/lib/release.ts';
 import { loadCatalog, normalize, quoteLines } from '../../src/lib/repo/catalog.ts';
 import { readText, repoRoot } from '../../src/lib/repo/files.ts';
 import { linesUrl, notACheckout, releaseTags, sourceUrl } from '../../src/site.ts';
@@ -227,5 +227,17 @@ describe('placeholders before a release', () => {
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }
+  });
+
+  test('stop production builds and CI, which tests what a merge to main deploys, and no other build', () => {
+    expect(refusesPlaceholders({ VERCEL_ENV: 'production' })).toBe(true);
+    expect(refusesPlaceholders({ GITHUB_ACTIONS: 'true' })).toBe(true);
+    expect(refusesPlaceholders({ VERCEL_ENV: 'preview', GITHUB_ACTIONS: 'true' })).toBe(true);
+    expect(refusesPlaceholders({ VERCEL_ENV: 'preview' })).toBe(false);
+    // What a Vercel preview build really has: Vercel sets CI too, so CI alone must not count.
+    expect(refusesPlaceholders({ VERCEL: '1', CI: '1', VERCEL_ENV: 'preview' })).toBe(false);
+    expect(refusesPlaceholders({ VERCEL_ENV: 'development' })).toBe(false);
+    expect(refusesPlaceholders({ GITHUB_ACTIONS: 'false' })).toBe(false);
+    expect(refusesPlaceholders({})).toBe(false);
   });
 });
