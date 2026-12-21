@@ -72,9 +72,8 @@ const strip = [
           <p class="label cover-label" data-md="skip">{site.tagline.replace(/\.$/, '')}</p>
           <h1 id="cover-h">Skills for the rest of the job.</h1>
           <p class="lead">Your coding agent already writes code. {site.name} adds {count} skills for the work around it: decide what to do next, take one change through tests and review, find out why CI is red, see what the tests miss, ship the release.</p>
+          <p class="cover-actions" data-md="skip"><a class="action action-main" href="#install">Install in three steps</a><a class="action" href="#runs">See the recorded runs</a></p>
           <p class="cover-agents"><span class="label">Checked in</span> {listJoin(checked.map((row) => row.name))}. <a href="#agents">Other agents</a></p>
-          <div class="cover-install" id="install"><Procedure prefix="cover" /></div>
-          <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>{stopWords(repo, 'local-only')}</code> or <code>{stopWords(repo, 'leave-open')}</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
         </div>
         <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
       </div>
@@ -84,6 +83,13 @@ const strip = [
       </dl>
     </div>
   </section>
+
+  <Section id="install" label="Install" heading="Three steps, and the first changes nothing.">
+    <div class="install-grid">
+      <Procedure prefix="cover" />
+      <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>{stopWords(repo, 'local-only')}</code> or <code>{stopWords(repo, 'leave-open')}</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
+    </div>
+  </Section>
 
   <Section id="runs" label="Runs" heading={`${capitalize(numberWord(demos.length))} recorded runs on ${site.name}\u2019s own code.`}>
     <Fragment slot="lead">Each ran on {site.name}’s own repository at commit <code>{short}</code>: {recording.model} in a cloud session on {recording.platform}, given the skill file and the prompt. The reports are shown as the agents wrote them, with what they could not verify.</Fragment>
