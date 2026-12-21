@@ -47,7 +47,11 @@ const apple = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** The text of an element as it shows: for a prompt, the one form of it the reader's choice shows. */
 function visibleText(element: Element): string {
-  const shown = all('.syn', element).find((form) => getComputedStyle(form).display !== 'none');
+  // A form that is not chosen is either not displayed or, where it keeps its room, not visible.
+  const shown = all('.syn', element).find((form) => {
+    const style = getComputedStyle(form);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+  });
   return (shown ?? element).textContent?.trim() ?? '';
 }
 
