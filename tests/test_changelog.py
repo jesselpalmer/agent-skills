@@ -1,5 +1,6 @@
-"""Check CHANGELOG.md's format and the script that copies a section into a GitHub Release."""
+"""Check CHANGELOG.md's format, the script that copies a section into a GitHub Release, and the issue forms."""
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -72,6 +73,24 @@ class ChangelogFileTests(unittest.TestCase):
         for heading in headings:
             with self.subTest(heading=heading):
                 self.assertRegex(heading, changelog_section.HEADING)
+
+
+class IssueFormTests(unittest.TestCase):
+    def test_forms_list_every_agent_in_the_readme_table(self):
+        # Each row of the README's compatibility table starts with the agent's name, then maybe a version.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("\n## Compatibility\n", 1)[1].split("\n## ", 1)[0]
+        rows = [
+            line for line in section.splitlines() if line.startswith("| ") and not line.startswith(("| Agent", "| ---"))
+        ]
+        agents = [re.sub(r" \d[\w.]*$", "", row.split("|")[1].strip()) for row in rows]
+        self.assertGreater(len(agents), 3)
+        for form in ("1-bug.yml", "2-skill-misfire.yml", "3-agent-compatibility.yml"):
+            text = (ROOT / ".github/ISSUE_TEMPLATE" / form).read_text(encoding="utf-8")
+            options = re.search(r"id: agent\n.*?options: \[(.+?)\]", text, re.DOTALL).group(1)
+            for agent in agents:
+                with self.subTest(form=form, agent=agent):
+                    self.assertIn(agent, [option.strip() for option in options.split(",")])
 
 
 if __name__ == "__main__":

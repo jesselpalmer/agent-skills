@@ -99,6 +99,6 @@ jobs:
           if out=$(gh release view skills-latest 2>&1 >/dev/null); then
             gh release edit skills-latest --prerelease --latest=false
           elif ! grep -qi 'not found' <<<"$out"; then
-            echo "::error::v$VERSION is published, but skills-latest could not be checked: $out. Run release.yml by hand to mark it a pre-release."
-            exit 1
+            # v$VERSION is already out, so don't turn the run red and invite a re-run that would stop at the tag check.
+            echo "::warning::v$VERSION is published, but skills-latest could not be checked: $out. Run release.yml by hand to mark it a pre-release."
           fi
