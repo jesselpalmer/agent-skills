@@ -70,7 +70,7 @@ You don't need Python to install Codepail. Most agents can install it from this 
 | Claude chats, Cowork and cloud sessions | [Skill ZIPs uploaded to claude.ai](#claude-apps-and-cloud-sessions) | Not yet checked whether uploaded skills find each other |
 | Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
-| Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli), which needs Node.js | Installed; not yet checked in these agents |
+| Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
 | Most agents, with the GitHub CLI | [`gh skill install`](#install-with-the-github-cli) | Not yet checked |
 | Any agent on macOS or Linux | [The installer script](#install-with-the-installer-script), which needs Python | Installed, and a skill ran in three agents (see [Compatibility](#compatibility)) |
 
@@ -161,6 +161,8 @@ If you have Node.js 22.20 or later (what skills 1.11.0 requires) and use the [sk
 ```sh
 npx skills add jesselpalmer/codepail -g --skill '*'
 ```
+
+`npx codepail` is a shorter way to run that command. It runs `npx skills add jesselpalmer/codepail` with `-g --skill '*'`, or with the options you give it instead, such as `npx codepail -p --skill prune`. Everything below about the skills CLI applies to it too. On 2026-12-21, `codepail` 0.0.1 installed all 17 skills this way in a fresh home folder and linked them into `~/.claude/skills` for Claude Code, which it detected.
 
 By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. It asks which agents to install for; to name them instead, add `-a` followed by the agents, such as `-a opencode`. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
 
