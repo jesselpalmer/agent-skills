@@ -20,7 +20,7 @@ const SWITCH_ACTIONS: ReadonlySet<string> = new Set(['store_true', 'store_false'
 const BOOLEAN_OPTIONAL = /^\s*(?:argparse\s*\.\s*)?BooleanOptionalAction\s*$/;
 
 /** The keyword arguments of add_argument that the site reads. */
-type Keyword = 'help' | 'metavar' | 'action' | 'choices';
+type Keyword = 'help' | 'metavar' | 'action' | 'choices' | 'nargs';
 
 const firstLine = (text: string) => text.split('\n')[0]?.trim() ?? '';
 
@@ -28,15 +28,27 @@ const firstLine = (text: string) => text.split('\n')[0]?.trim() ?? '';
 const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * Python's string literals and comments, as patterns. A triple-quoted string ends at the first
+ * three quotes that no backslash escapes, and a one-line string goes on past a backslash before a
+ * newline, as Python reads them.
+ */
+const TRIPLE_DOUBLE = String.raw`"""((?:[^"\\]|\\[\s\S]|"(?!""))*)"""`;
+const TRIPLE_SINGLE = String.raw`'''(?:[^'\\]|\\[\s\S]|'(?!''))*'''`;
+const ONE_LINE_DOUBLE = String.raw`"((?:[^"\\\n]|\\[\s\S])*)"`;
+const ONE_LINE_SINGLE = String.raw`'(?:[^'\\\n]|\\[\s\S])*'`;
+const LITERAL_OR_COMMENT = new RegExp([TRIPLE_DOUBLE, TRIPLE_SINGLE, ONE_LINE_DOUBLE, ONE_LINE_SINGLE, String.raw`#[^\n]*`].join('|'), 'g');
+
+/** A double-quoted string literal at the start of a text: its f, if any, and what it holds, triple-quoted or on one line. */
+const LEADING_LITERAL = new RegExp(String.raw`^\s*(f?)(?:${TRIPLE_DOUBLE}|${ONE_LINE_DOUBLE})`);
+
+/**
  * Python source with its comments blanked out, and with `strings`, the text inside every string
  * literal too, each character turned into a space and each newline kept, so what is left lines up
- * with the source: a pattern can then find code without matching inside a comment or a string. A
- * backslash before a newline goes on with a one-line string, as in Python.
+ * with the source: a pattern can then find code without matching inside a comment or a string.
  */
 function blanked(source: string, { strings }: { readonly strings: boolean }): string {
-  const literal = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'|#[^\n]*/g;
   const spaces = (text: string) => text.replace(/[^\n]/g, ' ');
-  return source.replace(literal, (found) => {
+  return source.replace(LITERAL_OR_COMMENT, (found) => {
     if (found.startsWith('#')) return spaces(found);
     if (!strings) return found;
     const quote = found.startsWith('"""') || found.startsWith("'''") ? found.slice(0, 3) : found.slice(0, 1);
@@ -60,6 +72,17 @@ function outermost(code: string): string {
   return out;
 }
 
+/** The position of the bracket that closes the one at `open`, in code with its strings and comments blanked, or -1. */
+function closing(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const char = code.charAt(i);
+    if ('([{'.includes(char)) depth++;
+    else if (')]}'.includes(char) && --depth === 0) return i;
+  }
+  return -1;
+}
+
 /**
  * An argument's value when it is only plain double-quoted Python string literals, joined as Python
  * joins adjacent ones: "a " "b" is "a b". Null when the text is not known here: it does not start
@@ -71,12 +94,12 @@ function outermost(code: string): string {
 function leadingLiterals(text: string): string | null {
   const parts: string[] = [];
   let rest = text;
-  for (let m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest); m !== null; m = /^\s*(f?)"((?:[^"\\]|\\.)*)"/.exec(rest)) {
+  for (let m = LEADING_LITERAL.exec(rest); m !== null; m = LEADING_LITERAL.exec(rest)) {
     if (m[1] === 'f') return null;
     let plain = true;
     parts.push(
-      (m[2] ?? '').replace(/\\(.)/g, (_, char: string) => {
-        // \n, \t, \u2019 and the rest would need Python's rules to read: refuse them.
+      (m[2] ?? m[3] ?? '').replace(/\\([\s\S])/g, (_, char: string) => {
+        // \n, \t, \u2019, a backslash before a newline and the rest would need Python's rules to read: refuse them.
         if (char !== '"' && char !== '\\') plain = false;
         return char;
       }),
@@ -90,10 +113,75 @@ function leadingLiterals(text: string): string | null {
 }
 
 /**
- * One add_argument call: the text between its parentheses, two ways. Both have the length of the
- * source's text, so a position in one is the same position in the other.
+ * The items of a list, tuple, set or dict, from the text between its brackets, split at its own
+ * commas: each item's text as written, and as code with its strings and the inside of its brackets
+ * blanked (outermost), which lines up with it. An empty item, as after a trailing comma, is left out.
+ */
+function items(text: string, code: string): { readonly text: string; readonly code: string }[] {
+  const top = outermost(code);
+  const found: { text: string; code: string }[] = [];
+  let from = 0;
+  for (const end of [...top.matchAll(/,/g)].map((m) => m.index).concat(top.length)) {
+    if (text.slice(from, end).trim() !== '') found.push({ text: text.slice(from, end).trim(), code: top.slice(from, end).trim() });
+    from = end + 1;
+  }
+  return found;
+}
+
+/**
+ * The strings a name holds when install.py assigns it, once and at its top level, a dict, list,
+ * tuple or set of plain string literals: a dict's keys, such as "claude" in
+ * AGENTS = {"claude": Agent(...)}, or the others' items. Null when it is assigned another way.
+ */
+function namedStrings(source: string, name: string): string[] | null {
+  const commentless = blanked(source, { strings: false });
+  const code = blanked(source, { strings: true });
+  const assigned = [...code.matchAll(new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'gm'))];
+  const only = assigned.length === 1 ? assigned[0] : undefined;
+  if (only === undefined) return null;
+  const open = only.index + only[0].length - 1;
+  const close = closing(code, open);
+  if (close === -1) return null;
+  const strings: string[] = [];
+  for (const item of items(commentless.slice(open + 1, close), code.slice(open + 1, close))) {
+    // A dict's item is key: value, and its key ends at the item's first colon of its own.
+    const colon = item.code.indexOf(':');
+    const value = leadingLiterals(colon === -1 ? item.text : item.text.slice(0, colon));
+    if (value === null) return null;
+    strings.push(value);
+  }
+  return strings;
+}
+
+/**
+ * An option's choices, from the value of its choices= argument: a list, tuple or set of plain
+ * string literals and starred names (namedStrings), such as ("fast", "slow") or (*AGENTS, "all"),
+ * or one such name alone, such as AGENTS. Null when they are written any other way, such as
+ * sorted(AGENTS) or a comprehension, which the website can't read.
+ */
+function choiceList(value: string, source: string): string[] | null {
+  const text = value.trim();
+  if (/^[A-Za-z_]\w*$/.test(text)) return namedStrings(source, text);
+  const code = blanked(text, { strings: true });
+  if (!/^[([{]/.test(text) || closing(code, 0) !== text.length - 1) return null;
+  const choices: string[] = [];
+  for (const item of items(text.slice(1, -1), code.slice(1, -1))) {
+    const literal = leadingLiterals(item.text);
+    const starred = /^\*\s*([A-Za-z_]\w*)$/.exec(item.text)?.[1];
+    const strings = literal !== null ? [literal] : starred === undefined ? null : namedStrings(source, starred);
+    if (strings === null) return null;
+    choices.push(...strings);
+  }
+  return choices.length > 0 ? choices : null;
+}
+
+/**
+ * One add_argument call: the line of install.py it starts on, and the text between its
+ * parentheses, two ways. Both have the length of the source's text, so a position in one is the
+ * same position in the other.
  */
 interface Call {
+  readonly line: number;
   /** With its comments blanked out, and its strings as written. */
   readonly commentless: string;
   /** With its comments, the text inside its strings and the inside of its brackets blanked out (outermost). */
@@ -108,29 +196,25 @@ interface Call {
 function addArgumentCalls(source: string): Call[] {
   const commentless = blanked(source, { strings: false });
   const code = blanked(source, { strings: true });
+  // keywordArgument finds a position in one view and reads the other there.
+  if (commentless.length !== source.length || code.length !== source.length) throw new Error('installer-options.ts: blanked changed the length of install.py, so its views no longer line up.');
   const calls: Call[] = [];
   for (const start of code.matchAll(/\b\w+\.add_argument\(/g)) {
-    const open = start.index + start[0].length;
-    let depth = 1;
-    let close = open;
-    for (; close < code.length && depth > 0; close++) {
-      if (code[close] === '(') depth++;
-      else if (code[close] === ')') depth--;
-    }
-    if (depth > 0) {
-      const line = source.slice(0, start.index).split('\n').length;
-      throw new Error(`install.py line ${line}: the website found no ")" that closes this add_argument call. A string or a comment it could not read may hide it.`);
-    }
-    calls.push({ commentless: commentless.slice(open, close - 1), outermost: outermost(code.slice(open, close - 1)) });
+    const line = source.slice(0, start.index).split('\n').length;
+    const open = start.index + start[0].length - 1;
+    const close = closing(code, open);
+    if (close === -1) throw new Error(`install.py line ${line}: the website found no ")" that closes this add_argument call. A string or a comment it could not read may hide it.`);
+    calls.push({ line, commentless: commentless.slice(open + 1, close), outermost: outermost(code.slice(open + 1, close)) });
   }
   return calls;
 }
 
 /**
- * A keyword argument of a call, with its comments blanked out: `written`, the whole argument from
- * its name, for messages, and `value`, the text after its =. It is looked for among the call's own
- * arguments alone, so help= inside a string, as in default="a, help=b", or inside a nested call, as
- * in type=make(help="b"), is not taken for it. Null when the call has no such argument.
+ * A keyword argument of a call, with its comments blanked out: `written`, the first line of the
+ * whole argument from its name, for messages, and `value`, all the text after its =. It is looked
+ * for among the call's own arguments alone, so help= inside a string, as in default="a, help=b", or
+ * inside a nested call, as in type=make(help="b"), is not taken for it. Null when the call has no
+ * such argument.
  */
 function keywordArgument(call: Call, name: Keyword): { readonly written: string; readonly value: string } | null {
   const found = new RegExp(String.raw`(?:^|,)\s*(${name})\s*=\s*`, 'd').exec(call.outermost);
@@ -139,32 +223,34 @@ function keywordArgument(call: Call, name: Keyword): { readonly written: string;
   const from = found.index + found[0].length;
   const comma = call.outermost.indexOf(',', from);
   const end = comma === -1 ? call.outermost.length : comma;
-  return { written: call.commentless.slice(at, end).trim(), value: call.commentless.slice(from, end) };
+  return { written: firstLine(call.commentless.slice(at, end)), value: call.commentless.slice(from, end) };
 }
 
 /**
  * Stops the build for an option the site would show with no metavar although it takes a value.
  * --help shows such a value as the flag's name in capitals, or as the list of its choices, and the
  * site shows neither. So an option that takes a value needs a metavar, unless it takes one of its
- * choices, written as strings, and its help text names each of them as a word.
+ * choices, every one of which the website can read (choiceList) and its help text names as a word.
  */
-function checkNoMetavar(call: Call, flag: string, help: string): void {
+function checkNoMetavar(call: Call, flag: string, help: string, source: string): void {
   const action = keywordArgument(call, 'action');
   if (action !== null) {
     if (BOOLEAN_OPTIONAL.test(action.value)) return;
     const name = leadingLiterals(action.value);
     if (name === null) {
-      throw new Error(`install.py: the website can't tell whether ${flag} takes a value from its action (${firstLine(action.written)}). It reads argparse's own actions written as strings, and BooleanOptionalAction.`);
+      throw new Error(`install.py: the website can't tell whether ${flag} takes a value from its action (${action.written}). It reads argparse's own actions written as strings, and BooleanOptionalAction.`);
     }
     if (SWITCH_ACTIONS.has(name)) return;
   }
   const choices = keywordArgument(call, 'choices');
   if (choices === null) throw new Error(`install.py: ${flag} takes a value but has no metavar, which the website shows after the flag. Add one, such as metavar="FOLDER".`);
-  const written = [...choices.value.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1] ?? m[2] ?? '');
-  if (written.length === 0) {
-    throw new Error(`install.py: ${flag} takes one of its choices (${firstLine(choices.written)}), which the website can't read, and has no metavar. Add one, or write the choices as strings that its help text names.`);
+  const list = choiceList(choices.value, source);
+  if (list === null) {
+    throw new Error(
+      `install.py: ${flag} takes one of its choices (${choices.written}), which the website can't read, and has no metavar. Add one, or write the choices as strings, or as a starred name such as *AGENTS for a dict or list of strings at the top of install.py, and name each one in the help text.`,
+    );
   }
-  const unnamed = written.filter((choice) => !new RegExp(String.raw`(?<![\w-])${literally(choice)}(?![\w-])`).test(help));
+  const unnamed = list.filter((choice) => !new RegExp(String.raw`(?<![\w-])${literally(choice)}(?![\w-])`).test(help));
   if (unnamed.length > 0) {
     throw new Error(`install.py: ${flag} takes one of its choices and has no metavar, so the website shows its help text alone, which must name each choice. It does not name ${unnamed.map((choice) => `"${choice}"`).join(', ')}.`);
   }
@@ -179,7 +265,10 @@ export function installerOptions(source = readText(getRepository().root, 'instal
   const options: InstallerOption[] = [];
   for (const call of addArgumentCalls(source)) {
     const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(call.commentless)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');
-    if (!names[0]?.startsWith('-')) continue;
+    const first = names[0];
+    if (first === undefined) throw new Error(`install.py line ${call.line}: the website can't read the names of this add_argument call. Write them first, as double-quoted strings, such as "--force".`);
+    // A name with no dash is a positional argument, such as "skills", which is no option.
+    if (!first.startsWith('-')) continue;
     const flag = names.find((name) => /^--[a-z][a-z-]*$/.test(name));
     if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
     /** A keyword argument's plain string value, null when the call has none; throws when it is written another way. */
@@ -187,13 +276,17 @@ export function installerOptions(source = readText(getRepository().root, 'instal
       const argument = keywordArgument(call, name);
       if (argument === null) return null;
       const value = leadingLiterals(argument.value);
-      if (value === null) throw new Error(`install.py: the website could not read the ${what} of ${flag} (${firstLine(argument.written)}). Keep it a plain string.`);
+      if (value === null) throw new Error(`install.py: the website could not read the ${what} of ${flag} (${argument.written}). Keep it a plain string.`);
       return value;
     };
     const help = plainArgument('help', 'help text');
     if (help === null) throw new Error(`install.py: ${flag} has no help text, which the website shows beside it.`);
     const metavar = plainArgument('metavar', 'metavar');
-    if (metavar === null) checkNoMetavar(call, flag, help);
+    const nargs = keywordArgument(call, 'nargs');
+    if (nargs !== null) {
+      throw new Error(`install.py: the website shows one value after ${flag}, and its ${nargs.written} makes --help show it another way. Remove nargs, or have src/lib/installer-options.ts show it.`);
+    }
+    if (metavar === null) checkNoMetavar(call, flag, help, source);
     options.push({ flag, metavar: metavar === '' ? null : metavar, help });
   }
   if (options.length === 0) throw new Error('install.py: the website found no options in its add_argument calls.');

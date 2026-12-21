@@ -10,12 +10,13 @@
  *
  * Every link to a file in the repository must point into website/ or one of the inputs in
  * src/lib/repo/inputs.ts, read as src/lib/repo/files.ts reads files (refusal), since a change
- * anywhere else would not build the site again. It must name the file itself, not reach it
- * through a symbolic link, its own or a folder's, since GitHub shows only where a link points.
- * Links to lines at the commit the recorded runs ran on are the exception, since what a commit
- * holds never changes. A link to the repository's files that this check can't read, such as a raw
- * file, HEAD, a short hash, or a file's history or blame, is refused (isRepositoryFileForm). The
- * repository's other GitHub pages, such as a commit, an issue or a run, are external links.
+ * anywhere else would not build the site again. Links to lines at the commit the recorded runs ran
+ * on are the exception, since what a commit holds never changes. Every link, those included, must
+ * write its path in normal form (unwritten) and name the file itself, not reach it through a
+ * symbolic link, its own or a folder's, since GitHub shows only where a link points. A link to the
+ * repository's files that this check can't read, such as a raw file, HEAD, a short hash, or a
+ * file's history or blame, is refused (isRepositoryFileForm). The repository's other GitHub pages,
+ * such as a commit, an issue or a run, are external links.
  *
  * Every other link must be http, https, or mailto: with an address, the schemes the site keeps
  * from the repository's Markdown (SAFE_SCHEMES in src/lib/markdown.ts). Nothing can check where
@@ -167,10 +168,16 @@ function anchorsOf(repoPath) {
 
 /**
  * Runs git in the repository being checked. LC_ALL=C keeps git's messages in English, since
- * missingCommit and the messages below read them.
+ * missingCommit and the messages below read them. GIT_LITERAL_PATHSPECS reads a path as a name,
+ * never as a pattern or as magic such as :(top), and maxBuffer leaves room for a large file.
  */
 const git = (args) =>
-  execFileSync('git', ['--no-optional-locks', '-C', repoRoot, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } });
+  execFileSync('git', ['--no-optional-locks', '-C', repoRoot, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, LC_ALL: 'C', GIT_LITERAL_PATHSPECS: '1' },
+  });
 
 /** The first line git wrote to stderr when it failed, or the error's own message if git wrote nothing, such as when git is not installed. */
 const gitSaid = (error) => String(error?.stderr ?? '').trim().split('\n')[0] || String(error?.message ?? error);
@@ -237,28 +244,64 @@ function missingCommit(ref) {
   return commits.get(ref);
 }
 
-/** A link to lines of a file at the recorded runs' commit: the file must exist there and have those lines. */
+/**
+ * A link to lines of a file at the recorded runs' commit, with its path in normal form
+ * (unwritten): the file must exist there and have those lines.
+ */
 function checkRecordingLink(page, url, ref, repoPath, fragment) {
+  const short = ref.slice(0, 7);
   const missing = missingCommit(ref);
-  if (missing !== null) return fail(`${page}: ${url} points to commit ${ref.slice(0, 7)}, ${missing}`);
+  if (missing !== null) return fail(`${page}: ${url} points to commit ${short}, ${missing}`);
   if (repoPath === '') return fail(`${page}: ${url} links to the recorded runs' commit without naming a file`);
-  // ls-tree names the entry at the path with its mode: 100644 or 100755 for a file, 120000 for a
-  // symbolic link, 040000 for a folder, 160000 for a submodule. git show would print a folder as a
-  // list of its files and a link as the path it points to, which have lines too.
-  const mode = /^(\d{6}) /.exec(git(['ls-tree', ref, '--', repoPath.replace(/\/$/, '')]))?.[1];
-  const at = `at commit ${ref.slice(0, 7)}`;
-  if (mode === undefined) return fail(`${page}: ${url} points to ${repoPath}, which commit ${ref.slice(0, 7)} doesn't have`);
+  if (repoPath === '..' || repoPath.startsWith('../')) return fail(`${page}: ${url} points to ${repoPath}, which is outside the repository`);
+  // ls-tree names the entry at the path with its mode and its object: 100644 or 100755 for a file,
+  // 120000 for a symbolic link, 040000 for a folder, 160000 for a submodule. A path through a
+  // folder's link names no entry. The file is then read by its object, so what is read is what was
+  // checked: git show would print a folder as a list of its files and a link as the path it points
+  // to, which have lines too.
+  let listing;
+  try {
+    listing = git(['ls-tree', '-z', ref, '--', repoPath]);
+  } catch (error) {
+    return fail(`${page}: ${url} points to ${repoPath}, which git could not look up at commit ${short}. git: ${gitSaid(error)}`);
+  }
+  const entry = listing
+    .split('\0')
+    .map((line) => /^(\d{6}) \w+ ([0-9a-f]+)\t(.*)$/s.exec(line))
+    .find((match) => match?.[3] === repoPath);
+  if (entry === undefined) return fail(`${page}: ${url} points to ${repoPath}, which commit ${short} doesn't have`);
+  const [, mode, object] = entry;
+  const at = `at commit ${short}`;
   if (mode === '120000') return fail(`${page}: ${url} points to ${repoPath}, which is a symbolic link ${at}. Link to the file it points to, which GitHub shows.`);
   if (mode !== '100644' && mode !== '100755') {
     const kind = mode === '040000' ? 'a folder' : mode === '160000' ? 'a submodule' : `an entry of mode ${mode}`;
     return fail(`${page}: ${url} points to ${repoPath}, which is ${kind} ${at}, not a file`);
   }
-  const text = git(['show', `${ref}:${repoPath}`]);
+  let text;
+  try {
+    text = git(['cat-file', 'blob', object]);
+  } catch (error) {
+    return fail(`${page}: ${url} points to ${repoPath}, which git could not read at commit ${short}. git: ${gitSaid(error)}`);
+  }
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(fragment ?? '');
   if (lines === null) return fail(`${page}: ${url} links to the recorded runs' commit without line numbers`);
   const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
   const last = Number(lines[2] ?? lines[1]);
-  if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have at ${ref.slice(0, 7)}`);
+  if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have ${at}`);
+}
+
+/**
+ * Why a path in a link to the repository's files is not written as GitHub shows it, or null when
+ * it is: with no . part, no part that .. undoes and no doubled slash, and with a trailing slash
+ * only after a folder, in a /tree/ link. git reads the other forms in ways of its own: ls-tree
+ * resolves them, git show does not. The empty path is the repository's root.
+ */
+function unwritten(kind, repoPath) {
+  const bare = kind === 'tree' ? repoPath.replace(/\/$/, '') : repoPath;
+  const normal = normalPath(bare);
+  if (bare === '') return null;
+  if (normal === '.') return "is the repository's root. Leave the path out.";
+  return bare === normal ? null : `should be written ${normal}`;
 }
 
 /**
@@ -318,26 +361,38 @@ const NOT_A_URL = 'is not a valid URL';
 const NOT_WEB = 'is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.';
 const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto:someone@example.com.';
 
-/** An email address, as the part of a mailto: link before any ?, such as someone@example.com. */
-const MAIL_ADDRESS = /^[^\s@,]+@[^\s@,.]+(?:\.[^\s@,.]+)+$/;
+/**
+ * One address from a mailto: link's list, the part before any ?: a dot in its domain, and only
+ * letters, digits and hyphens in the domain's parts. someone@example.com, not someone@localhost.
+ */
+const MAIL_ADDRESS = /^[^\s@,<>]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it
- * passes: http and https links pass (check-external-links.mjs fetches the pages' links in CI), and
- * so do mailto: links that name one address, or several separated by commas.
+ * passes: http and https links pass (check-external-links.mjs fetches the HTML pages' <a> links in
+ * CI), and so do mailto: links that name one address, or several separated by commas.
  */
 function otherLinkProblem(resolved) {
   if (/^https?:$/.test(resolved.protocol)) return null;
   if (resolved.protocol !== 'mailto:') return NOT_WEB;
   const to = decoded(resolved.pathname);
   if (to === null) return BAD_ESCAPE;
-  return to.split(',').every((address) => MAIL_ADDRESS.test(address)) ? null : NO_ADDRESS;
+  if (to.trim() === '') return NO_ADDRESS;
+  const wrong = to
+    .split(',')
+    .map((part) => part.trim())
+    .find((part) => !MAIL_ADDRESS.test(part));
+  if (wrong === undefined) return null;
+  return wrong === '' ? 'has an empty place in its list of addresses. Separate them with one comma, as in mailto:one@example.com,two@example.com.' : `has "${wrong}" where an email address goes, as in mailto:someone@example.com.`;
 }
 
 function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment) {
   const repoPath = decoded(encodedPath ?? '');
   const fragment = encodedFragment === undefined ? undefined : decoded(encodedFragment);
   if (repoPath === null || fragment === null) return fail(`${page}: ${url} ${BAD_ESCAPE}`);
+  if (repoPath.includes('\0')) return fail(`${page}: ${url} has a NUL character in its path, which no path can have`);
+  const misspelled = unwritten(kind, repoPath);
+  if (misspelled !== null) return fail(`${page}: ${url} points to ${repoPath}, which ${misspelled}`);
   if (ref !== 'main') {
     const expected = siteCommit();
     if (ref !== expected && kind === 'blob' && ref === runsCommit()) return checkRecordingLink(page, url, ref, repoPath, fragment);
@@ -347,6 +402,8 @@ function checkRepositoryLink(page, url, kind, ref, encodedPath, encodedFragment)
   const refused = unlinkable(repoPath);
   if (refused !== null) return fail(`${page}: ${url} points to ${repoPath}, but ${refused}`);
   const target = path.join(repoRoot, repoPath);
+  // Missing first: realPath keeps a missing end, so a file missing behind a folder's link would
+  // come back as a file to link to instead.
   if (!existsSync(target)) return fail(`${page}: ${url} points to ${repoPath}, which is not in the repository`);
   const linked = throughLink(repoPath);
   if (linked !== null) return fail(`${page}: ${url} points to ${repoPath}, which is read through a symbolic link as ${linked}. Link to ${linked} itself, which GitHub shows.`);

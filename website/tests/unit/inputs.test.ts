@@ -135,11 +135,14 @@ describe('what the site may read: website/ and the inputs, nothing else', () => 
       symlinkSync('gone', path.join(root, 'skills', 'nowhere'));
       symlinkSync('nowhere', path.join(root, 'skills', 'chain'));
       symlinkSync('loop', path.join(root, 'skills', 'loop'));
+      symlinkSync('loop', path.join(root, 'skills', 'into-loop'));
       // A file added there later would be outside what starts a build.
       expect(refusal(root, 'skills/out/new.md')).toMatch(/^skills\/out\/new\.md is read through a symbolic link as evals\/new\.md, which is outside/);
       expect(refusal(root, 'skills/nowhere/SKILL.md')).toBe('skills/nowhere/SKILL.md is in skills/nowhere, a symbolic link to gone, which does not exist.');
       expect(refusal(root, 'skills/chain/SKILL.md')).toBe('skills/chain/SKILL.md is in skills/chain, a symbolic link to nowhere, which leads nowhere.');
       expect(refusal(root, 'skills/loop')).toBe('skills/loop is a symbolic link to loop, which ends in a loop of symbolic links.');
+      // And a link whose loop is further on.
+      expect(refusal(root, 'skills/into-loop')).toBe('skills/into-loop is a symbolic link to loop, which ends in a loop of symbolic links.');
       // A listing names the first such link by name, the same on every machine.
       expect(() => listFolders(root, 'skills')).toThrow(/^skills\/chain is a symbolic link to nowhere, which leads nowhere\.$/);
       // Refused before the disk is asked, which would throw a less useful error.
