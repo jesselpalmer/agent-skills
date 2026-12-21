@@ -1,6 +1,7 @@
 ---
 name: start-task
 description: Set up or resume a dedicated Git branch and worktree before editing a repository. Use when starting an ordinary code, test, or documentation change in a shared checkout, or when asked to isolate a task.
+license: MIT
 metadata:
   workflow-version: "3"
 ---

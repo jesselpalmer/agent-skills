@@ -211,6 +211,16 @@ class SkillSpecTests(unittest.TestCase):
                 # scalar() has already required every metadata value to read as text.
                 self.assertIsInstance(fields.get("metadata", {}), dict, "metadata must be a map")
 
+    def test_every_skill_states_the_repository_license(self):
+        # A skill is often copied or uploaded on its own, away from the LICENSE file, so each
+        # one names the license in the specification's optional license field. If LICENSE
+        # changes, this fails until every skill names the new license.
+        self.assertTrue((ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
+        for path in SKILL_FILES:
+            with self.subTest(skill=path.parent.name):
+                fields = frontmatter(path.read_text(encoding="utf-8"), path.relative_to(ROOT))
+                self.assertEqual(fields.get("license"), "MIT")
+
     def test_frontmatter_meets_claude_upload_rules(self):
         # Claude adds these rules to the specification's: a skill's name must not contain
         # the reserved words "anthropic" or "claude", and neither its name nor its description
