@@ -4,7 +4,7 @@ import path from 'node:path';
 /**
  * Whether this build must stop on a placeholder: Vercel's production builds, and builds in GitHub
  * Actions, because a merge to main deploys to production and CI should say so before the merge.
- * Vercel previews and other local builds keep placeholders, marked, so they can be reviewed.
+ * Vercel previews and local builds keep placeholders, marked, so they can be reviewed.
  */
 export function refusesPlaceholders(env: NodeJS.ProcessEnv): boolean {
   return env['VERCEL_ENV'] === 'production' || env['GITHUB_ACTIONS'] === 'true';

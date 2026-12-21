@@ -55,7 +55,7 @@ function repositoryIntegration(): AstroIntegration {
 
 /**
  * Vercel's production builds and CI stop while a page still shows a placeholder only the
- * maintainer can fill (src/lib/release.ts). Previews and other local builds keep them, marked, so
+ * maintainer can fill (src/lib/release.ts). Vercel previews and local builds keep them, marked, so
  * they can be reviewed.
  */
 function releaseCheck(): AstroIntegration {
