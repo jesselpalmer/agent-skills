@@ -663,6 +663,34 @@ test.describe('a touch screen as wide as a tablet', () => {
   }
 });
 
+// A code chip inside a sentence is drawn on a color of its own. Where the box under it has that
+// color too, the chip disappears, which shows only in one theme or inside one kind of box.
+test.describe('code chips', () => {
+  for (const path of pages) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test(`${path} shows every code chip against the box under it, in the ${colorScheme} theme`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.goto(path);
+        await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+        const lost = await page.evaluate(() => {
+          const none = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
+          const found: string[] = [];
+          for (const chip of document.querySelectorAll<HTMLElement>('code')) {
+            const own = getComputedStyle(chip).backgroundColor;
+            if (chip.getClientRects().length === 0 || none(own)) continue;
+            let under = chip.parentElement;
+            while (under !== null && none(getComputedStyle(under).backgroundColor)) under = under.parentElement;
+            const ground = getComputedStyle(under ?? document.documentElement).backgroundColor;
+            if (own === ground) found.push(`${chip.textContent} in .${chip.parentElement?.className ?? ''}`);
+          }
+          return found;
+        });
+        expect(lost).toEqual([]);
+      });
+    }
+  }
+});
+
 test.describe('small screens', () => {
   test.use({ viewport: { width: 320, height: 640 } });
 

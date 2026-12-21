@@ -26,7 +26,8 @@
      so the dark theme is one block of values. Light values first: a browser
      without light-dark() gets the light theme. */
   --bg: var(--paper);            /* the page */
-  --surface: var(--enamel);      /* code panels, cards, the open row */
+  --surface: var(--enamel);
+  --plate: var(--surface);       /* the plate a logo is shown on */      /* code panels, cards, the open row */
   --ink: var(--iron);            /* text, control outlines, the selected fill */
   --ink-2: var(--gray-4);        /* secondary text */
   --ink-3: var(--gray-3);        /* labels, step numbers, dashed outlines */
@@ -78,8 +79,10 @@
 /* Dark theme. It follows the system setting: there is no switch on the
    site.
    The page is iron, text is enamel, the accent is oxide-300 (the brand's
-   link color on dark), and the band stays oxide in both themes. Signal
-   stays a small solid shape. Everything that changes with the theme is
+   link color on dark), and the band stays oxide in both themes. The plate
+   a logo is shown on is iron, so the oxide logo tile sits on the page
+   color and not on a panel, a tile inside a tile. Signal stays a small
+   solid shape. Everything that changes with the theme is
    inside this one @supports block, the logo included, so a browser takes
    all of it or none of it. */
 @supports (color: light-dark(#000, #fff)) {
@@ -88,6 +91,7 @@
     --surface-dark: #2B211E;     /* one step up from iron, warmed toward oxide */
     --bg: light-dark(var(--paper), var(--iron));
     --surface: light-dark(var(--enamel), var(--surface-dark));
+    --plate: light-dark(var(--enamel), var(--iron));
     --ink: light-dark(var(--iron), var(--enamel));
     --ink-2: light-dark(var(--gray-4), var(--gray-1));
     --ink-3: light-dark(var(--gray-3), var(--gray-2));
@@ -109,7 +113,8 @@
     :root .on-dark { display: block; }
   }
   /* Readers who ask their system for more contrast get stronger lines,
-     labels and secondary text in both themes. */
+     labels and secondary text in both themes, and the count in a filter
+     chip, dimmed otherwise, at full strength (.chip-n below). */
   @media (prefers-contrast: more) {
     :root {
       --ink-2: var(--ink);
@@ -425,6 +430,8 @@ pre:focus-visible { outline-offset: -3px; }
   border-top: 1px solid var(--rule);
   font-size: var(--s-14); line-height: 1.5; color: var(--ink-2);
 }
+/* the note sits on the panel, so its chips take the page color */
+.block-note code { background: var(--bg); }
 .block.one { display: flex; align-items: flex-start; gap: 8px; padding: 5px; }
 .block.one pre { flex: 1 1 auto; min-width: 0; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 dd > .block { margin-top: 8px; }
@@ -802,6 +809,9 @@ details[open] > summary .tog::after { display: none; }
   cursor: pointer;
 }
 .chip-n { font: 500 var(--s-14)/1 var(--font-mono); opacity: .8; }
+@media (prefers-contrast: more) {
+  .chip-n { opacity: 1; }
+}
 @media (pointer: coarse), (max-width: 859px) {
   .chip { min-height: 44px; }
 }
@@ -868,6 +878,8 @@ html:not(.js) .parts-count { display: none; }
 .row-cols { display: grid; gap: 12px; }
 .row-sheet .block, .row-sheet .prompt-line { background: var(--bg); }
 .row-sheet code { background: var(--bg); }
+/* a note inside the open row is the page color again, so its chips go back to the panel color */
+.row-sheet .note code { background: var(--surface); }
 .row-sheet pre code, .row-sheet .prompt, .row-sheet a code { background: none; }
 .row-sheet .sheet > div { border-top-color: var(--rule-2); }
 .row-sheet .row-cols > .sheet + .sheet > div:first-child { border-top: 1px solid var(--rule-2); padding-top: 12px; }
@@ -1097,7 +1109,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 
 /* ================================================================ print */
 @media print {
-  :root { color-scheme: light; --bg: #fff; --surface: #fff; --band: #fff; --on-band: #000; --line-fill: #fff; }
+  :root { color-scheme: light; --bg: #fff; --surface: #fff; --plate: #fff; --band: #fff; --on-band: #000; --line-fill: #fff; }
   .on-light { display: block !important; }
   .on-dark { display: none !important; }
   html { scroll-padding-top: 0; }
@@ -1123,7 +1135,7 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .flow > .about-note { margin-top: 24px; }
 .about-note > .label { color: var(--ink-3); margin-bottom: 8px; }
 .about-note .todo { border: 0; padding: 0; white-space: normal; font-size: var(--s-16); }
-.logo-plate { display: flex; align-items: center; justify-content: center; padding: 48px 24px; background: var(--surface); border: 1px solid var(--rule-strong); }
+.logo-plate { display: flex; align-items: center; justify-content: center; padding: 48px 24px; background: var(--plate); border: 1px solid var(--rule-strong); }
 .about-logo { max-width: 100%; height: auto; }
 @media (max-width: 639px) {
   .logo-plate { padding: 32px 16px; }
@@ -1302,6 +1314,8 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .sp-do { min-width: 0; background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; }
 .sp-do > .sp-h { margin-bottom: 12px; }
 .sp-do .prompt-line { background: var(--bg); }
+/* the panel is a surface, so chips in its sentences take the page color */
+.sp-do p code { background: var(--bg); }
 .sp-do .seg { margin-top: 12px; }
 .sp-more { margin-top: 24px; }
 .sp-more > .label { display: block; margin-bottom: 8px; color: var(--ink-2); }
