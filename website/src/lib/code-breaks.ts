@@ -58,25 +58,36 @@ function pieces(word: string): string[] {
   return word.split(/(?<=[^\s_.][_.])(?=[^_.])(?![A-Za-z0-9]{1,4}$)/);
 }
 
-/** The longest flag or hyphenated name a sentence keeps on one line. A longer one may break. */
-export const WHOLE_NAME = 24;
+/**
+ * The longest flag or hyphenated word keepWhole keeps on one line; a longer one may break at its
+ * hyphens. It must fit the narrowest line a prompt is shown in: at 320px the Try it panel's line,
+ * beside its Copy button, holds 14 characters. (Commands have wider lines, so their pieces may run
+ * to LONG_PIECE.)
+ */
+export const WHOLE_NAME = 14;
+
+/** One piece of a sentence from keepWhole: text that wraps as usual, or a word to keep on one line. */
+export interface SentencePiece {
+  readonly text: string;
+  readonly whole: boolean;
+}
 
 /**
- * A sentence, such as a prompt, in pieces: each flag and each name with a hyphen in it (--dry-run,
- * do-the-things, highest-risk) marked to stay on one line, since a browser would break it after
- * the hyphen, and the text between them, which wraps between words as usual. These are the words
- * a reader might type again. Joining the pieces' text gives back the sentence.
+ * A sentence, such as a prompt, in pieces: each flag and each hyphenated word of up to WHOLE_NAME
+ * characters, with any punctuation attached (--dry-run, highest-risk, do-the-things.), marked to
+ * stay on one line, since a browser would break it after a hyphen, and the text between them as
+ * one piece, which wraps between words as usual. Joining the pieces' text gives back the sentence.
  */
-export function keepWhole(text: string): { readonly text: string; readonly whole: boolean }[] {
-  const pieces: { text: string; whole: boolean }[] = [];
+export function keepWhole(text: string): readonly SentencePiece[] {
+  const sentence: { text: string; whole: boolean }[] = [];
   for (const part of text.split(/(\s+)/)) {
     if (part === '') continue;
     const whole = part.length <= WHOLE_NAME && (/\w-\w/.test(part) || /^--?[A-Za-z]/.test(part));
-    const last = pieces.at(-1);
+    const last = sentence.at(-1);
     if (!whole && last !== undefined && !last.whole) last.text += part;
-    else pieces.push({ text: part, whole });
+    else sentence.push({ text: part, whole });
   }
-  return pieces;
+  return sentence;
 }
 
 /** Whether code needs splitting: a short single word can simply stay on one line. */

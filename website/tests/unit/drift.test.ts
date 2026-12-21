@@ -184,6 +184,7 @@ describe('the recorded runs check catches', () => {
   });
 
   const yaml = 'website/src/data/demos.yaml';
+  const readme = 'website/src/data/demos/README.md';
   const cases: [string, (f: Fixture) => void, RegExp][] = [
     ['steps out of order', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 8\n', '      - n: 3\n')), /\(ci\): steps must be distinct step numbers in increasing order/],
     ['a step that was never recorded', (f) => f.edit(yaml, (t) => replaceOnce(t, '      - n: 34\n', '      - n: 999\n')), /\(ci\): step 999 is not a step of ci/],
@@ -194,11 +195,23 @@ describe('the recorded runs check catches', () => {
     ['a prompt that differs from the recording', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/ci Diagnose PR #21.'")), /\(ci\): the prompt is not in src\/data\/demos\/README\.md/],
     ['a prompt that runs another skill', (f) => f.edit(yaml, (t) => replaceOnce(t, "prompt: '/ci Diagnose the failures on PR #21.'", "prompt: '/panel Diagnose the failures on PR #21.'")), /\(ci\): the prompt should start with \/ci or \$ci/],
     ['a caveat with a figure the recording notes do not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'logs after 90 days by default', 'logs after 91 days by default')), /\(ci\) caveats\[2\]\.text: .* says 91,/],
-    // 100 is in the notes, on another run's line, so the caveat must match its own note.
-    ['a caveat with a figure from another run\'s note', (f) => f.edit(yaml, (t) => replaceOnce(t, 'logs after 90 days by default', 'logs after 100 days by default')), /\(ci\) caveats\[2\]\.text: .* says 100,/],
+    [
+      "a caveat with a figure from another run's note",
+      (f) => {
+        f.edit(readme, (t) => replaceOnce(t, 'Entries 70 to 96 re-check', 'Entries 70 to 96 (4242) re-check'));
+        f.edit(yaml, (t) => replaceOnce(t, 'logs after 90 days by default', 'logs after 4242 days by default'));
+      },
+      /\(ci\) caveats\[2\]\.text: .* says 4242,/,
+    ],
+    [
+      'a caveat quote that two notes hold',
+      (f) => f.edit(readme, (t) => replaceOnce(t, 'Steps that called the GitHub API have no excerpt.', 'Steps that called the GitHub API have no excerpt. No excerpts.')),
+      /\(coverage\) caveats\[1\]: caveat quote is in 2 notes under "Caveats to keep visible on the site"/,
+    ],
     ['a caveat title with a figure the recording notes do not give', (f) => f.edit(yaml, (t) => replaceOnce(t, 'title: Entries 1 to 66 were', 'title: Entries 1 to 67 were')), /\(coverage\) caveats\[0\]\.title: .* says 67,/],
     ['a caveat the recording notes never made', (f) => f.edit(yaml, (t) => replaceOnce(t, 'quote: Steps that called the GitHub API have no excerpt.', 'quote: Every step has output.')), /caveat quote not found .*Every step has output/],
     ['a run of a skill that does not exist', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: cii\n')), /there is no skills\/cii\/SKILL\.md/],
+    ['a run of a skill outside skills/', (f) => f.edit(yaml, (t) => replaceOnce(t, '    skill: ci\n', '    skill: ../evals\n')), /there is no skills\/\.\.\/evals\/SKILL\.md/],
     ['two runs with one id', (f) => f.edit(yaml, (t) => replaceOnce(t, '  - id: coverage\n', '  - id: ci\n')), /more than one demo has the id ci/],
     ['a long output with no lines named', (f) => f.edit(yaml, (t) => replaceOnce(t, '        lines: [[30, 35]]\n', '')), /\(ci\) step 12: the output has \d+ lines, more than the 12/],
     ['lines named for a step with no output', (f) => f.edit(yaml, (t) => replaceOnce(t, "only test (macos-latest, 3.9) failed.'\n", "only test (macos-latest, 3.9) failed.'\n        lines: [[1, 1]]\n")), /\(ci\) step 9: names lines, but the step has no output/],
@@ -211,6 +224,18 @@ describe('the recorded runs check catches', () => {
       expect(demoProblems(edit)).toMatch(expected);
     });
   }
+
+  test("but not a figure that the caveat's own note gives, though the report doesn't", () => {
+    const problems = demoProblems((f) => {
+      f.edit(readme, (t) => replaceOnce(t, '(90 days by default), so the run links', '(90 days by default) and keep none past 4242 days, so the run links'));
+      f.edit(yaml, (t) => replaceOnce(t, 'logs after 90 days by default, so', 'logs after 90 days by default, and keeps none past 4242 days, so'));
+    });
+    expect(problems).toBe('');
+  });
+
+  test('nor a note wrapped over two lines', () => {
+    expect(demoProblems((f) => f.edit(readme, (t) => replaceOnce(t, 'Actions logs expire on GitHub (90', 'Actions logs expire on GitHub\n  (90')))).toBe('');
+  });
 
   test('a demos.yaml that breaks its schema, naming the file', () => {
     const f = copy();

@@ -14,6 +14,13 @@ import { DEFAULT_SYNTAX, ENHANCED, SYNTAX_KEY, SYNTAXES, type Syntax } from '../
 const doc = document;
 const root = doc.documentElement;
 
+/**
+ * Every listener this script adds is added with this signal. If a step fails, fallBack aborts it,
+ * which takes them all off again, so a page back in its layout without scripts runs none of this.
+ */
+const enhancing = new AbortController();
+const { signal } = enhancing;
+
 function all<T extends Element = HTMLElement>(selector: string, from: ParentNode = doc): T[] {
   return [...from.querySelectorAll<T>(selector)];
 }
@@ -96,7 +103,7 @@ function enableCopy() {
         button.textContent = 'Copy';
         button.classList.remove('done');
       }, COPY_RESET_MS);
-    });
+    }, { signal });
     ready(button);
   }
 }
@@ -137,7 +144,7 @@ function enableSyntax() {
       }
       showSyntax(input.value);
       say(SYNTAX_SAID[input.value]);
-    });
+    }, { signal });
   }
   showSyntax(savedSyntax());
 }
@@ -160,15 +167,13 @@ function fitBlocks() {
 }
 
 let fitQueued = false;
-/** Set once the page has gone back to its layout without scripts, after which nothing here runs again. */
-let fellBack = false;
 function queueFit() {
-  if (fitQueued || fellBack) return;
+  if (fitQueued || signal.aborted) return;
   fitQueued = true;
   window.requestAnimationFrame(() => {
     fitQueued = false;
-    // A fit queued before the page fell back finds it as it was built.
-    if (!fellBack) fitBlocks();
+    // A fit queued before the page fell back is dropped: the page is back to its layout without scripts.
+    if (!signal.aborted) fitBlocks();
   });
 }
 
@@ -179,8 +184,9 @@ interface TabSet {
   select(index: number, focus: boolean): void;
 }
 const tabSets: TabSet[] = [];
-/** Each panel's role and label before it became a tab panel, so fallBack can give them back. */
-const panelsBefore = new Map<HTMLElement, { readonly role: string | null; readonly labelledby: string | null }>();
+/** What enableTabs changes on a panel: fallBack gives each panel these back as they were. */
+const PANEL_ATTRIBUTES = ['role', 'aria-labelledby', 'hidden'] as const;
+const panelsBefore = new Map<HTMLElement, ReadonlyMap<(typeof PANEL_ATTRIBUTES)[number], string | null>>();
 
 function enableTabs() {
   for (const list of all('.tabs[role="tablist"]')) {
@@ -200,12 +206,13 @@ function enableTabs() {
       queueFit();
     };
     shown.forEach((panel, i) => {
-      panelsBefore.set(panel, { role: panel.getAttribute('role'), labelledby: panel.getAttribute('aria-labelledby') });
+      // Only the first record holds what the page was built with.
+      if (!panelsBefore.has(panel)) panelsBefore.set(panel, new Map(PANEL_ATTRIBUTES.map((name) => [name, panel.getAttribute(name)])));
       panel.setAttribute('role', 'tabpanel');
       const tab = tabs[i];
       if (tab !== undefined) panel.setAttribute('aria-labelledby', tab.id);
     });
-    tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i, false)));
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i, false), { signal }));
     list.addEventListener('keydown', (event) => {
       const i = tabs.findIndex((tab) => tab === doc.activeElement);
       if (i < 0) return;
@@ -213,7 +220,7 @@ function enableTabs() {
       if (next === undefined) return;
       event.preventDefault();
       select(next, true);
-    });
+    }, { signal });
     select(0, false);
     ready(list);
     if (list.parentElement !== null) ready(list.parentElement);
@@ -251,7 +258,7 @@ function enableFilters() {
         update(true);
       }
     };
-    for (const input of inputs) input.addEventListener('change', () => update(true));
+    for (const input of inputs) input.addEventListener('change', () => update(true), { signal });
     update(false);
     filters.push({ wrap, update, clear });
   }
@@ -304,24 +311,24 @@ function enableMenu() {
     nav.classList.toggle('open', open);
   };
   const inMenu = (node: EventTarget | null) => node instanceof Node && (nav.contains(node) || button.contains(node));
-  button.addEventListener('click', () => setMenu(!isOpen()));
+  button.addEventListener('click', () => setMenu(!isOpen()), { signal });
   nav.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('a') !== null) setMenu(false);
-  });
+  }, { signal });
   // Escape closes it, and hands focus back only if focus was in the menu.
   doc.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !isOpen()) return;
     const had = inMenu(doc.activeElement);
     setMenu(false);
     if (had) button.focus();
-  });
+  }, { signal });
   // It closes when focus moves on, and when the page outside it is pressed.
   doc.addEventListener('focusin', (event) => {
     if (isOpen() && !inMenu(event.target)) setMenu(false);
-  });
+  }, { signal });
   doc.addEventListener('pointerdown', (event) => {
     if (isOpen() && !inMenu(event.target)) setMenu(false);
-  });
+  }, { signal });
   ready(button);
 }
 
@@ -331,11 +338,10 @@ function enableMenu() {
  * hidden all but one. Each run shows again under its own heading.
  */
 function fallBack() {
-  fellBack = true;
+  enhancing.abort();
   root.classList.remove('js');
   for (const [panel, before] of panelsBefore) {
-    panel.hidden = false;
-    for (const [name, value] of [['role', before.role], ['aria-labelledby', before.labelledby]] as const) {
+    for (const [name, value] of before) {
       if (value === null) panel.removeAttribute(name);
       else panel.setAttribute(name, value);
     }
@@ -343,10 +349,10 @@ function fallBack() {
 }
 
 /**
- * Every enhancement or none: if a step fails, the page goes back to its layout without scripts.
- * listen() runs only after every other step, so a page that fell back gets no handlers that rerun
- * steps on resize, toggle, hashchange or pageshow. The page is marked data-enhanced last, so unless
- * all of this ran, the head script takes the .js class off again once the page is parsed.
+ * Every enhancement or none: if a step fails, the page goes back to its layout without scripts,
+ * and fallBack takes off every listener the steps before it added (enhancing). The page is marked
+ * data-enhanced last, so unless all of this ran, the head script takes the .js class off again
+ * once the page is parsed.
  */
 export function enhance() {
   try {
@@ -368,19 +374,19 @@ export function enhance() {
 
 /** What the enhanced page keeps up with: its width, disclosures, links within it, and history. */
 function listen() {
-  window.addEventListener('resize', queueFit);
+  window.addEventListener('resize', queueFit, { signal });
   // "toggle" does not bubble, so listen while it is captured.
-  doc.addEventListener('toggle', queueFit, true);
+  doc.addEventListener('toggle', queueFit, { capture: true, signal });
   void doc.fonts.ready.then(queueFit);
-  window.addEventListener('hashchange', reveal);
+  window.addEventListener('hashchange', reveal, { signal });
   // The same link pressed twice changes no hash, so look again after any link within the page.
   doc.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('a[href^="#"]') !== null) window.setTimeout(reveal, 0);
-  });
+  }, { signal });
   // Coming back to a page from history, the browser may restore the form controls: read them again.
   window.addEventListener('pageshow', () => {
     showSyntax(savedSyntax());
     for (const filter of filters) filter.update(false);
     queueFit();
-  });
+  }, { signal });
 }

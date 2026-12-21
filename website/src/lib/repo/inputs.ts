@@ -6,23 +6,41 @@ import path from 'node:path';
  * dev server watches them (astro.config.ts), CI builds and tests the site when one changes
  * (.github/workflows/website.yml), and Vercel deploys again (scripts/ignore-build.sh, which
  * vercel.json runs). tests/unit/inputs.test.ts checks that the workflow and that script cover
- * every one.
+ * every one, and that each is written as below: from the repository's root, with no `./`, `..` or
+ * trailing slash.
  *
- * isRepositoryInput below keeps the list in step with what the site uses: the readers in files.ts
- * refuse any other path, and so does the link check (scripts/check-links.mjs) for links to the
- * repository, except links to the recorded runs' commit, which never changes. So read anything
- * outside website/ through files.ts, never with node:fs directly, or nothing checks it.
+ * isBuiltFrom below keeps this list in step with what the site uses. The readers in files.ts read
+ * nothing else, and the link check (scripts/check-links.mjs) refuses a link to any other file of
+ * the repository, except a link to lines at the commit the recorded runs ran on, since what a
+ * commit holds never changes. So read files outside website/ through files.ts, never with
+ * node:fs. An import may reach an input, as src/layouts/Base.astro imports brand/tokens.css:
+ * tests/unit/inputs.test.ts fails on an import in src/ that reaches anything else, and names the
+ * files in src/ that may use node:fs, each only for files in website/.
  */
 export const REPOSITORY_INPUTS = ['skills', 'tests', 'README.md', 'CONTRIBUTING.md', 'install.py', 'LICENSE', 'brand', '.github/workflows'] as const;
 
+/** A path from the repository's root with `.`, `..`, doubled slashes and a trailing slash resolved. */
+function normal(relative: string): string {
+  return path.posix.normalize(relative.split(path.sep).join('/')).replace(/\/$/, '');
+}
+
+/** Whether a normal path is an entry or inside it. Names are compared whole, so skills-old/ is not skills/. */
+const within = (normalPath: string, entry: string) => normalPath === entry || normalPath.startsWith(`${entry}/`);
+
 /**
- * Whether the site may read or link to a path in the repository, given relative to its root: one
- * in website/ or in an input above. `.`, `..` and a trailing slash are resolved first, so
- * skills/../AGENTS.md is AGENTS.md, and the comparison is by whole names, so skills-old/ is not
- * skills/. The repository's root itself is not an input.
+ * Whether a path from the repository's root is one of the inputs above or inside one. `.`, `..`
+ * and a trailing slash are resolved first, so skills/../AGENTS.md is AGENTS.md. What the site says
+ * about the skills must cite an input, never the site's own text (checkCatalog).
  */
-export function isRepositoryInput(relative: string): boolean {
-  const normal = path.posix.normalize(relative.split(path.sep).join('/')).replace(/\/$/, '');
-  const inside = (input: string) => normal === input || normal.startsWith(`${input}/`);
-  return inside('website') || REPOSITORY_INPUTS.some(inside);
+export function isInput(relative: string): boolean {
+  const normalPath = normal(relative);
+  return REPOSITORY_INPUTS.some((input) => within(normalPath, input));
+}
+
+/**
+ * Whether the site is built from a path: one in website/ or in an input, read as isInput reads
+ * it. The repository's root itself is neither.
+ */
+export function isBuiltFrom(relative: string): boolean {
+  return within(normal(relative), 'website') || isInput(relative);
 }

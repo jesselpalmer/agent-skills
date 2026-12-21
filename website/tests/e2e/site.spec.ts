@@ -575,8 +575,14 @@ test.describe('when the scripts fail to load', () => {
     test(`the home page goes back to its layout without scripts when a step of the script fails: ${step}`, async ({ page }) => {
       await page.addInitScript((selectorThatFails) => {
         const original = Document.prototype.querySelectorAll;
+        let failed = false;
         Document.prototype.querySelectorAll = function (this: Document, selector: string) {
-          if (selector === selectorThatFails) throw new Error('A step of the script fails, for this test.');
+          // Once a step has failed, marking the blocks that scroll fails too, so a fit that runs
+          // after the page fell back shows up as a second error.
+          if (selector === selectorThatFails || (failed && selector === 'pre[data-name]')) {
+            failed = true;
+            throw new Error('A step of the script fails, for this test.');
+          }
           return original.call(this, selector);
         } as typeof original;
       }, failing);
@@ -664,31 +670,73 @@ test.describe('a touch screen as wide as a tablet', () => {
 });
 
 // A code chip inside a sentence is drawn on a color of its own. Where the box under it has that
-// color too, the chip disappears, which shows only in one theme or inside one kind of box.
+// color too, the chip disappears, which shows only in one theme or inside one kind of box. Code in
+// a link is drawn as the link, with no chip.
 test.describe('code chips', () => {
   for (const path of pages) {
-    for (const colorScheme of ['light', 'dark'] as const) {
-      test(`${path} shows every code chip against the box under it, in the ${colorScheme} theme`, async ({ page }) => {
+    test(`${path} shows every code chip against the box under it, in both themes, with every disclosure open`, async ({ page }) => {
+      await page.goto(path);
+      await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
+      for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
-        await page.goto(path);
-        await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
-        const lost = await page.evaluate(() => {
+        const { chips, lost, linked } = await page.evaluate(() => {
           const none = (color: string) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
-          const found: string[] = [];
-          for (const chip of document.querySelectorAll<HTMLElement>('code')) {
-            const own = getComputedStyle(chip).backgroundColor;
-            if (chip.getClientRects().length === 0 || none(own)) continue;
-            let under = chip.parentElement;
+          const named = (code: HTMLElement) => `${code.textContent} in .${code.parentElement?.className ?? ''}`;
+          const result = { chips: 0, lost: [] as string[], linked: [] as string[] };
+          for (const code of document.querySelectorAll<HTMLElement>('code')) {
+            const own = getComputedStyle(code).backgroundColor;
+            if (code.getClientRects().length === 0 || none(own)) continue;
+            if (code.closest('a') !== null) result.linked.push(named(code));
+            result.chips += 1;
+            let under = code.parentElement;
             while (under !== null && none(getComputedStyle(under).backgroundColor)) under = under.parentElement;
-            const ground = getComputedStyle(under ?? document.documentElement).backgroundColor;
-            if (own === ground) found.push(`${chip.textContent} in .${chip.parentElement?.className ?? ''}`);
+            if (own === getComputedStyle(under ?? document.documentElement).backgroundColor) result.lost.push(named(code));
           }
-          return found;
+          return result;
         });
-        expect(lost).toEqual([]);
-      });
-    }
+        expect(lost, colorScheme).toEqual([]);
+        expect(linked, colorScheme).toEqual([]);
+        // So the test can't pass by finding no chips at all.
+        expect(chips, colorScheme).toBeGreaterThan(0);
+      }
+    });
   }
+
+  test('a filter count is dimmed, and full strength for readers who ask for more contrast', async ({ page }) => {
+    await page.goto('/');
+    const count = page.locator('.chip-n').first();
+    await expect(count).toHaveCSS('opacity', '0.8');
+    await page.emulateMedia({ contrast: 'more' });
+    await expect(count).toHaveCSS('opacity', '1');
+  });
+});
+
+test("the About page's logo sits on enamel in the light theme and on the page's own iron in the dark one", async ({ page }) => {
+  await page.goto('/about');
+  /** A color as the page computes it, from a probe painted with it. */
+  const computed = (value: string) =>
+    page.evaluate((background) => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.background = background;
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    }, value);
+  const plate = page.locator('.logo-plate').first();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(plate).toHaveCSS('background-color', await computed('var(--enamel)'));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  // Not the oxide-tinted surface, so the oxide logo tile never sits on an oxide tint.
+  await expect(plate).toHaveCSS('background-color', await computed('var(--bg)'));
+  expect(await computed('var(--bg)')).toBe(await computed('var(--iron)'));
+  expect(await computed('var(--surface)')).not.toBe(await computed('var(--iron)'));
+});
+
+test('a prompt keeps a hyphenated word on one line in each form an agent takes it in', async ({ page }) => {
+  await page.goto('/skills/coverage');
+  const forms = page.locator('code.prompt').filter({ hasText: 'highest-risk' }).first().locator('.syn');
+  await expect(forms).toHaveCount(3);
+  for (const form of await forms.all()) await expect(form.locator('.nw')).toHaveText(['highest-risk']);
 });
 
 test.describe('small screens', () => {

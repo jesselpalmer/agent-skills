@@ -13,8 +13,10 @@ describe('the repository the site is built from', () => {
   });
 
   test("names each phrase's source by its kind, and stops on a file the site can't name", () => {
-    const kinds = new Set(repo.skills.flatMap((skill) => skill.catalog.modifiers.map((modifier) => phraseSource(skill, modifier).kind)));
-    expect([...kinds].sort()).toEqual(['described', 'readme', 'skill', 'test']);
+    // Every phrase in the catalog has a source the pages can name, whichever kinds it uses today.
+    for (const skill of repo.skills) {
+      for (const modifier of skill.catalog.modifiers) expect(() => phraseSource(skill, modifier), `${skill.name}: ${modifier.say}`).not.toThrow();
+    }
     const skill = repo.skills.find((s) => s.catalog.modifiers.some((m) => m.sayIsVerbatim !== false));
     const modifier = skill?.catalog.modifiers.find((m) => m.sayIsVerbatim !== false);
     const other = repo.skills.find((s) => s !== skill);

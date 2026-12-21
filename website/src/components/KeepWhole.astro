@@ -1,0 +1,16 @@
+---
+/**
+ * A sentence, such as a prompt, that wraps between its words but keeps each flag and hyphenated
+ * word of up to WHOLE_NAME characters on one line (keepWhole in lib/code-breaks.ts). It adds no
+ * text of its own, so copying the sentence gives exactly the sentence.
+ */
+import { keepWhole } from '../lib/code-breaks.ts';
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+{keepWhole(text).map((piece) => (piece.whole ? <span class="nw">{piece.text}</span> : piece.text))}

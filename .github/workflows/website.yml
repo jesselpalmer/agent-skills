@@ -1,8 +1,9 @@
 name: Website
 
-# The site at website/ is generated from the repository files and folders listed in
+# The site is built from website/ and the repository files and folders listed in
 # website/src/lib/repo/inputs.ts (website/README.md, under "Where the content comes from", says
-# what the site takes from each), so a change to any of them can change a page. website/tests/unit/inputs.test.ts checks that both lists below name every one.
+# what the site takes from each), so a change to any of them can change a page.
+# website/tests/unit/inputs.test.ts checks that both lists of paths below name every one.
 # The unit tests run install.py (with the runner's python3) to check the output the site shows.
 on:
   push:

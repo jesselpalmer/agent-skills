@@ -3,15 +3,23 @@ import path from 'node:path';
 import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
 import { DIGEST_LENGTH, skillDigest } from './digest.ts';
-import { exists, readText } from './files.ts';
-import { isRepositoryInput } from './inputs.ts';
+import { exists, isFile, readText, refusal } from './files.ts';
+import { isBuiltFrom, isInput } from './inputs.ts';
 
 /**
- * The site's editorial data (src/data/skills.yaml): how the catalog groups each skill and what it
- * can change, in plain words, each backed by a quote from the repository. Everything else about a
- * skill comes from the repository itself.
+ * A file's path from the repository's root, written the one way every reader agrees on: no `./`,
+ * `..`, doubled slash, leading slash or trailing slash. Whether a claim may cite it is
+ * checkCatalog's question, so a dev server still renders while one is fixed.
  */
-const evidence = z.strictObject({ quote: z.string().min(1), source: z.string().min(1) });
+const repoPath = z
+  .string()
+  .min(1)
+  .refine(
+    (p) => p === path.posix.normalize(p) && !p.startsWith('/') && !p.endsWith('/') && !p.split('/').some((part) => part === '.' || part === '..'),
+    'should be a path from the repository root, such as skills/ci/SKILL.md',
+  );
+
+const evidence = z.strictObject({ quote: z.string().min(1), source: repoPath });
 
 const reachIds = ['reads', 'asks', 'local', 'publishes'] as const;
 
@@ -48,7 +56,7 @@ const skill = z.strictObject({
     z.strictObject({
       say: z.string().min(1),
       sayIsVerbatim: z.literal(false).optional(),
-      sayIn: z.string().optional(),
+      sayIn: repoPath.optional(),
       effect: z.string().min(1),
       evidence,
     }),
@@ -59,7 +67,7 @@ const skill = z.strictObject({
     .array(
       z.strictObject({
         prompt: z.string().min(1),
-        source: z.string().min(1),
+        source: repoPath,
         /**
          * For a prompt with none of the stopping words that still stops early, the skill's own words
          * saying so, such as deliver's "For observation alone, such as “just watch CI and report”,
@@ -91,11 +99,16 @@ function unique<T>(items: readonly T[], key: (item: T) => string): boolean {
 }
 
 /** Words to add to a request, checked in their source ignoring case and hyphens. */
-const phrase = z.strictObject({ phrase: z.string().min(1), source: z.string().min(1) });
+const phrase = z.strictObject({ phrase: z.string().min(1), source: repoPath });
 
 /** One exception to the merge rule, in plain words, backed by a quote. */
 const mergeCase = z.strictObject({ case: z.string().min(1), text: z.string().min(1), evidence });
 
+/**
+ * The site's editorial data (src/data/skills.yaml): how the catalog groups each skill and what it
+ * can change, in plain words, each backed by a quote from the repository. Everything else about a
+ * skill comes from the repository itself.
+ */
 const catalog = z.strictObject({
   jobs: z
     .array(z.strictObject({ id: z.string(), short: z.string().min(1), label: z.string(), question: z.string() }))
@@ -123,7 +136,7 @@ const catalog = z.strictObject({
         /** What else to know, such as what is kept. */
         note: z.string().min(1).optional(),
         evidence: z.array(evidence).min(1),
-        example: z.strictObject({ prompt: z.string().min(1), source: z.string().min(1) }),
+        example: z.strictObject({ prompt: z.string().min(1), source: repoPath }),
       }),
     )
     .min(2)
@@ -141,7 +154,7 @@ const catalog = z.strictObject({
     strict: z.strictObject({ effect: z.string().min(1), evidence }),
     /** The heading of the section that holds the rules, for a link to it. */
     heading: z.string().min(1),
-    source: z.string().min(1),
+    source: repoPath,
   }),
   /** What starts a full run, and what a skill the agent picks on its own may do. */
   authority: z.strictObject({ text: z.string().min(1), evidence: z.array(evidence).min(1) }),
@@ -223,10 +236,21 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   const names = new Set(skillNames);
   // Each cited file is read and prepared once per way of matching, however many quotes cite it.
   const prepared = new Map<string, string | null>();
-  /** Why a cited file can't be read: it is outside what the site is built from, or missing. Null when it can. */
+  /**
+   * Why a cited file can't back a claim, or null when it can. A claim cites an input, never the
+   * site's own text in website/, which would let a claim quote itself; then the site must be able
+   * to read it (refusal in files.ts), and it must be a file.
+   */
   const unreadable = (file: string): string | null => {
-    if (!isRepositoryInput(file)) return `cites ${file}, which is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`;
-    return exists(root, file) ? null : `cites ${file}, which does not exist.`;
+    if (!isInput(file)) {
+      return isBuiltFrom(file)
+        ? `cites ${file}, which is the site's own text. Cite the file in the inputs (src/lib/repo/inputs.ts) that says it, such as the skill's SKILL.md, the README or a test.`
+        : `cites ${file}, which is not one of the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`;
+    }
+    const refused = refusal(root, file);
+    if (refused !== null) return `cites ${file}, but ${refused}`;
+    if (!exists(root, file)) return `cites ${file}, which does not exist.`;
+    return isFile(root, file) ? null : `cites ${file}, which is a folder. Cite a file in it.`;
   };
   const textOf = (file: string, match: 'exact' | 'case' | 'loose'): string | null => {
     const key = `${match}\0${file}`;

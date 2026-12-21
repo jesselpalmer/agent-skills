@@ -3,10 +3,10 @@
  * A prompt as you would type it, in all three forms: /name (the default), $name for Codex, and
  * asking by name for Gemini CLI. The reader's agent choice shows one (site.css, scripts/site.ts).
  * `fixed` pins one form: '/' or '$' for a record of what was actually typed, 'name' for an agent
- * that is asked by name. The prompt wraps between its words, but a flag or a name with a hyphen in
- * it stays on one line (keepWhole), and so does the skill's name.
+ * that is asked by name. The prompt wraps between its words, but each flag or hyphenated word of
+ * up to WHOLE_NAME characters stays on one line (KeepWhole), and so does the skill's name.
  */
-import { keepWhole } from '../lib/code-breaks.ts';
+import KeepWhole from './KeepWhole.astro';
 
 interface Props {
   skill: string;
@@ -16,16 +16,16 @@ interface Props {
 }
 
 const { skill, text = '', id, fixed } = Astro.props;
-const tail = keepWhole(text === '' ? '' : ` ${text}`);
-const byName = keepWhole(text === '' ? '.' : `: ${text}`);
+const tail = text === '' ? '' : ` ${text}`;
+const byName = text === '' ? '.' : `: ${text}`;
 ---
 
 {
   fixed === 'name' ? (
-    <code class="prompt" id={id}>Use the <b>{skill}</b> skill{byName.map((p) => (p.whole ? <span class="nw">{p.text}</span> : p.text))}</code>
+    <code class="prompt" id={id}>Use the <b>{skill}</b> skill<KeepWhole text={byName} /></code>
   ) : fixed !== undefined ? (
-    <code class="prompt" id={id}><b>{fixed}{skill}</b>{tail.map((p) => (p.whole ? <span class="nw">{p.text}</span> : p.text))}</code>
+    <code class="prompt" id={id}><b>{fixed}{skill}</b><KeepWhole text={tail} /></code>
   ) : (
-    <code class="prompt" id={id}><span class="syn syn-slash"><b>/{skill}</b>{tail.map((p) => (p.whole ? <span class="nw">{p.text}</span> : p.text))}</span><span class="syn syn-dollar" data-md="skip"><b>${skill}</b>{tail.map((p) => (p.whole ? <span class="nw">{p.text}</span> : p.text))}</span><span class="syn syn-name" data-md="skip">Use the <b>{skill}</b> skill{byName.map((p) => (p.whole ? <span class="nw">{p.text}</span> : p.text))}</span></code>
+    <code class="prompt" id={id}><span class="syn syn-slash"><b>/{skill}</b><KeepWhole text={tail} /></span><span class="syn syn-dollar" data-md="skip"><b>${skill}</b><KeepWhole text={tail} /></span><span class="syn syn-name" data-md="skip">Use the <b>{skill}</b> skill<KeepWhole text={byName} /></span></code>
   )
 }

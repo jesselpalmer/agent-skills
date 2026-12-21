@@ -120,10 +120,12 @@ describe('where code may break across lines', () => {
     const pieces = keepWhole(sentence);
     expect(pieces.filter((piece) => piece.whole).map((piece) => piece.text)).toEqual(['highest-risk', '--dry-run', '-v', 'do-the-things.']);
     expect(pieces.map((piece) => piece.text).join('')).toBe(sentence);
-    // Text between names is one piece, so the page gets no more spans than it needs.
+    // The text between names comes back as one piece, never one piece per word or space.
     expect(pieces.every((piece, i) => i === 0 || piece.whole || pieces[i - 1]?.whole)).toBe(true);
-    // A dash between words, a negative number and a name too long for a phone's line are left to wrap.
-    const long = 'a'.repeat(WHOLE_NAME) + '-b';
+    // A dash between words, a negative number and a name longer than WHOLE_NAME are left to wrap.
+    const longest = `${'a'.repeat(WHOLE_NAME - 2)}-b`;
+    const long = `a${longest}`;
+    expect(keepWhole(longest)).toEqual([{ text: longest, whole: true }]);
     expect(keepWhole(`Stop - now, at -1 or ${long}`)).toEqual([{ text: `Stop - now, at -1 or ${long}`, whole: false }]);
     expect(keepWhole('')).toEqual([]);
   });
@@ -156,6 +158,13 @@ describe('the link beside a quote', () => {
   test('goes to the whole file when the file no longer holds the quote, or is gone', () => {
     expect(quoteLink(root, { quote: 'Words no skill says.', source: ci.source })).toEqual({ href: sourceUrl(ci.source), where: undefined });
     expect(quoteLink(root, { quote: 'Anything.', source: 'skills/gone/SKILL.md' })).toEqual({ href: sourceUrl('skills/gone/SKILL.md'), where: undefined });
+  });
+
+  test('goes to the whole file, without reading it, when a claim may not cite it', () => {
+    // checkCatalog reports these; the link only has to keep a dev server rendering.
+    for (const source of ['AGENTS.md', 'website/README.md', 'skills/ci']) {
+      expect(quoteLink(root, { quote: 'Anything.', source }), source).toEqual({ href: sourceUrl(source), where: undefined });
+    }
   });
 });
 

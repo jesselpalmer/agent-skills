@@ -26,8 +26,8 @@
      so the dark theme is one block of values. Light values first: a browser
      without light-dark() gets the light theme. */
   --bg: var(--paper);            /* the page */
-  --surface: var(--enamel);
-  --plate: var(--surface);       /* the plate a logo is shown on */      /* code panels, cards, the open row */
+  --surface: var(--enamel);      /* code panels, cards, the open row */
+  --plate: var(--surface);       /* the plate a logo is shown on (About) */
   --ink: var(--iron);            /* text, control outlines, the selected fill */
   --ink-2: var(--gray-4);        /* secondary text */
   --ink-3: var(--gray-3);        /* labels, step numbers, dashed outlines */
@@ -188,8 +188,10 @@ code, pre, kbd, .prompt, .block-cmd, .listing, .step-cmd {
   font-feature-settings: "liga" 0, "calt" 0;
 }
 code { font-size: max(var(--s-14), .875em); font-weight: 500; }
+/* A chip is the surface color, unless the box it sits in sets --chip: a box
+   drawn in the surface color sets the page color, so its chips still show. */
 p code, li code, dd code, figcaption code {
-  background: var(--surface);
+  background: var(--chip, var(--surface));
   padding: .08em .32em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -203,7 +205,8 @@ pre code { font-size: inherit; font-weight: inherit; }
    into unbreakable pieces (.code-breaks, from Code.astro and the Markdown
    renderer), with breaks allowed between words and after a path's slashes; a
    piece longer than any line (.nw-long) may break anywhere. A prompt is a
-   sentence, so it wraps between words, and its skill name stays whole. */
+   sentence, so it wraps between words, but its skill name (.prompt b) and
+   its flags and hyphenated words (.nw, from KeepWhole.astro) stay whole. */
 :not(pre) > code { white-space: nowrap; }
 code.code-breaks, code.prompt { white-space: normal; }
 .prompt b { white-space: nowrap; }
@@ -432,9 +435,9 @@ pre:focus-visible { outline-offset: -3px; }
   padding: 8px 16px 12px;
   border-top: 1px solid var(--rule);
   font-size: var(--s-14); line-height: 1.5; color: var(--ink-2);
+  /* the note sits on the panel, so its chips take the page color */
+  --chip: var(--bg);
 }
-/* the note sits on the panel, so its chips take the page color */
-.block-note code { background: var(--bg); }
 .block.one { display: flex; align-items: flex-start; gap: 8px; padding: 5px; }
 .block.one pre { flex: 1 1 auto; min-width: 0; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 dd > .block { margin-top: 8px; }
@@ -594,8 +597,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   .proc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .proc-prompt { margin-top: 4px; font-size: var(--s-14); line-height: 1.7; }
-.proc-note { margin-top: 4px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 44em; }
-.proc-note code { background: var(--bg); }
+.proc-note { margin-top: 4px; font-size: var(--s-14); line-height: 1.5; color: var(--ink-2); max-width: 44em; --chip: var(--bg); }
 .proc .seg { margin-top: 12px; }
 @media (max-width: 479px) {
   /* the Copy button moves under the step so the commands keep the full width */
@@ -739,7 +741,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
   .run-grid > .result { grid-column: span 7; order: 2; }
 }
 
-.result { background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; }
+.result { background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --chip: var(--bg); }
 .result > .label { color: var(--accent); }
 .result-head { font-size: var(--s-24); line-height: 1.2; margin: 8px 0; }
 .result-sum { margin-bottom: 16px; max-width: 40em; }
@@ -747,7 +749,6 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
 .result .sheet > div { grid-template-columns: 112px minmax(0, 1fr); border-top-color: var(--rule-2); }
 .result .quiet { display: inline; }
 .result p.quiet { display: block; margin-top: 8px; }
-.result code { background: var(--bg); }
 .where { white-space: nowrap; }
 @media (max-width: 639px) {
   .run { padding: 16px; }
@@ -877,12 +878,12 @@ html:not(.js) .parts-count { display: none; }
 .c-reach { font-size: var(--s-14); color: var(--ink-2); }
 .c-reach .reach-glyph { color: var(--ink); }
 
-.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule); }
+.row-sheet { padding: 16px 12px 24px; background: var(--surface); border-top: 1px solid var(--rule); --chip: var(--bg); }
 .row-cols { display: grid; gap: 12px; }
 .row-sheet .block, .row-sheet .prompt-line { background: var(--bg); }
-.row-sheet code { background: var(--bg); }
+.row-sheet code { background: var(--chip); }
 /* a note inside the open row is the page color again, so its chips go back to the panel color */
-.row-sheet .note code { background: var(--surface); }
+.row-sheet .note { --chip: var(--surface); }
 .row-sheet pre code, .row-sheet .prompt, .row-sheet a code { background: none; }
 .row-sheet .sheet > div { border-top-color: var(--rule-2); }
 .row-sheet .row-cols > .sheet + .sheet > div:first-child { border-top: 1px solid var(--rule-2); padding-top: 12px; }
@@ -1228,11 +1229,13 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .md-th { display: none; }
 .md-table tr:last-child td { border-bottom: 1px solid var(--rule); }
 .md-table td:last-child, .md-table th:last-child { padding-right: 0; }
+/* the chip rule near the top leaves out table cells, so code in a cell gets its chip here; code in a link gets none, as everywhere */
 .md-table code { background: var(--surface); padding: .08em .32em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.md-table a code { background: none; padding: 0; }
 .md code { overflow-wrap: anywhere; }
 .md-nw { white-space: nowrap; }
-/* A table with more columns than rows of named cells read well with scrolls
-   sideways inside its labeled region (lib/markdown.ts). */
+/* A table with more columns than the layout in rows of named cells reads
+   well with scrolls sideways inside its labeled region (lib/markdown.ts). */
 .table-scroll { overflow-x: auto; }
 .table-scroll > table { border-collapse: collapse; font-size: var(--s-14); line-height: 1.5; }
 .table-scroll th, .table-scroll td { padding: 8px 16px 8px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
@@ -1250,9 +1253,10 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   white-space: pre;
   tab-size: 2;
 }
-/* a link alone in a table cell: its hit area grows 8px up and down, within
-   the cell's padding in a table and into the row's padding in the layout in
-   rows, so links in neighboring rows don't share any of it */
+/* every link in a table grows its hit area 8px up and down, for a link
+   alone in its cell: in a table that is the cell's own 8px padding, and laid
+   out as rows of named cells it reaches past the cell's 2px into the row's
+   8px, so links in neighboring rows don't share any of it */
 .md-table a { display: inline-block; padding-block: 8px; margin-block: -8px; }
 /* the line about a link sits under it, so a long one wraps evenly */
 .rp-next .quiet { display: block; max-width: 44em; }
@@ -1314,11 +1318,9 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
 .sp-h { font-size: var(--s-24); font-stretch: 106%; letter-spacing: -.018em; line-height: 1.2; }
 .sp-sub { margin-top: 24px; margin-bottom: 8px; }
 
-.sp-do { min-width: 0; background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; }
+.sp-do { min-width: 0; background: var(--surface); border-top: 3px solid var(--ink); padding: 16px 24px 24px; --chip: var(--bg); }
 .sp-do > .sp-h { margin-bottom: 12px; }
 .sp-do .prompt-line { background: var(--bg); }
-/* the panel is a surface, so chips in its sentences take the page color */
-.sp-do p code { background: var(--bg); }
 .sp-do .seg { margin-top: 12px; }
 .sp-more { margin-top: 24px; }
 .sp-more > .label { display: block; margin-bottom: 8px; color: var(--ink-2); }

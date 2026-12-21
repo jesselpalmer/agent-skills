@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { checkCatalog, loadCatalog, type Catalog, type CatalogSkill } from '../../src/lib/repo/catalog.ts';
 import { exists, listFolders, repoRoot } from '../../src/lib/repo/files.ts';
@@ -48,12 +51,39 @@ describe('the catalog check', () => {
     expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci\/NOTES\.md, which does not exist/);
   });
 
-  test('reports a file the site is not built from as a problem, without stopping the check', () => {
-    const outside = /cites AGENTS\.md, which is outside website\/ and the inputs in src\/lib\/repo\/inputs\.ts/;
+  test('reports a file outside the inputs as a problem, without stopping the check', () => {
+    const outside = /cites AGENTS\.md, which is not one of the inputs in src\/lib\/repo\/inputs\.ts/;
     expect(problems(withSkill('ci', (e) => (e.reachEvidence.source = 'AGENTS.md')))).toMatch(new RegExp(`skills\\.ci\\.reachEvidence: ${outside.source}`));
+    expect(problems(withSkill('ci', (e) => e.examples.push({ prompt: 'ci Make it green.', source: 'AGENTS.md' })))).toMatch(new RegExp(`skills\\.ci\\.examples\\[\\d+\\]: ${outside.source}`));
     const changed = structuredClone(catalog);
     changed.mergeRules.source = 'AGENTS.md';
     expect(problems(changed)).toMatch(new RegExp(`mergeRules\\.source: ${outside.source}`));
+  });
+
+  test("reports a claim that cites the site's own text, which would let a claim quote itself", () => {
+    const data = withSkill('ci', (e) => (e.reachEvidence.source = 'website/README.md'));
+    expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites website\/README\.md, which is the site's own text\. Cite the file in the inputs/);
+  });
+
+  test('reports a claim that cites a folder', () => {
+    const data = withSkill('ci', (e) => (e.reachEvidence.source = 'skills/ci'));
+    expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci, which is a folder\. Cite a file in it\./);
+  });
+
+  test('stops on a source written any other way than from the repository root', () => {
+    const text = readFileSync(path.join('src', 'data', 'skills.yaml'), 'utf8');
+    for (const written of ['./README.md', 'skills/../README.md', '/README.md', 'skills//ci/SKILL.md', 'skills/ci/']) {
+      const website = mkdtempSync(path.join(tmpdir(), 'codepail-catalog-'));
+      try {
+        mkdirSync(path.join(website, 'src', 'data'), { recursive: true });
+        const changed = text.replace(/^(\s+source: )README\.md$/m, `$1${written}`);
+        expect(changed, written).not.toBe(text);
+        writeFileSync(path.join(website, 'src', 'data', 'skills.yaml'), changed);
+        expect(() => loadCatalog(website), written).toThrow(/should be a path from the repository root, such as skills\/ci\/SKILL\.md/);
+      } finally {
+        rmSync(website, { recursive: true, force: true });
+      }
+    }
   });
 
   test('catches a stopping-point phrase its source does not use', () => {

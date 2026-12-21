@@ -238,8 +238,27 @@ export function typedPrompt(prompt: string): TypedPrompt | null {
  * does not read is a problem, and so is a caveat that names a range the log does not mark
  * (loadDemos).
  */
+/** The heading of the recordings' README over the notes the site must show, one bullet each. */
+export const CAVEATS_HEADING = 'Caveats to keep visible on the site';
+
+/**
+ * The notes under CAVEATS_HEADING in the recordings' README, one per bullet, with a bullet's
+ * wrapped lines joined by a space. Null when the README has no such section.
+ */
+export function caveatNotes(readmeText: string): string[] | null {
+  const section = new RegExp(String.raw`^## ${CAVEATS_HEADING}[ \t]*$([\s\S]*?)(?=^## |(?![\s\S]))`, 'm').exec(readmeText);
+  if (section === null) return null;
+  const notes: string[] = [];
+  for (const line of (section[1] ?? '').split('\n')) {
+    if (line.startsWith('- ')) notes.push(line.slice(2).trim());
+    else if (line.trim() !== '' && notes.length > 0) notes[notes.length - 1] += ` ${line.trim()}`;
+  }
+  return notes;
+}
+
 export function logSpans(readmeText: string, folder: string, steps: number): { spans: LogSpan[]; problems: string[] } {
-  const note = new RegExp(String.raw`^- \*\*${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\.\*\* (.+)$`, 'm').exec(readmeText)?.[1] ?? '';
+  const head = `**${folder}.** `;
+  const note = (caveatNotes(readmeText) ?? []).find((n) => n.startsWith(head))?.slice(head.length) ?? '';
   const spans: LogSpan[] = [];
   const afterwards = /entries (\d+) to (\d+) of its log were written from its session record after they ran/.exec(note);
   if (afterwards !== null) {
@@ -425,6 +444,8 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
   const rawReadme = readFileSync(path.join(folder, 'README.md'), 'utf8');
   const readme = normalize(rawReadme);
   const problems: string[] = [];
+  const notes = caveatNotes(rawReadme);
+  if (notes === null) problems.push(`src/data/demos/README.md has no section "${CAVEATS_HEADING}", which the caveats quote.`);
   if (!readme.includes(normalize(`**${data.recording.platform} only.**`))) {
     problems.push(`src/data/demos.yaml: src/data/demos/README.md doesn't say "**${data.recording.platform} only.**"`);
   }
@@ -476,15 +497,15 @@ export function loadDemos(websiteRoot = process.cwd()): Demos {
     }
     const report = readFileSync(path.join(dir, 'report.md'), 'utf8');
     entry.caveats.forEach(({ title, text, quote }, i) => {
-      // The note it quotes is one line of the README: a bullet under "Caveats to keep visible".
-      const note = rawReadme.split('\n').find((line) => normalize(line).includes(normalize(quote)));
-      if (note === undefined) {
-        problems.push(`${where}: caveat quote not found in src/data/demos/README.md: "${quote}"`);
-        return;
-      }
-      // The caveat says it in the site's words, with no figure that its note or the run's report doesn't give.
-      problems.push(...checkAgainst(title, `${note}\n${report}`, `${where} caveats[${i}].title`));
-      problems.push(...checkAgainst(text, `${note}\n${report}`, `${where} caveats[${i}].text`));
+      // The note a caveat quotes is the one bullet under CAVEATS_HEADING that holds the quote.
+      const holding = (notes ?? []).filter((note) => normalize(note).includes(normalize(quote)));
+      if (holding.length === 0) problems.push(`${where} caveats[${i}]: caveat quote not found in any note under "${CAVEATS_HEADING}" in src/data/demos/README.md: "${quote}"`);
+      if (holding.length > 1) problems.push(`${where} caveats[${i}]: caveat quote is in ${holding.length} notes under "${CAVEATS_HEADING}" in src/data/demos/README.md, so which one it quotes is unclear: "${quote}"`);
+      // The caveat says it in the site's words, with no figure that its note and the run's report
+      // don't give. Until its note is clear, every figure in the README counts.
+      const source = `${holding.length === 1 ? holding[0] : rawReadme}\n${report}`;
+      problems.push(...checkAgainst(title, source, `${where} caveats[${i}].title`));
+      problems.push(...checkAgainst(text, source, `${where} caveats[${i}].text`));
     });
     const { headline, summary, facts } = entry.result;
     problems.push(...checkAgainst(headline, report, `${where} result.headline`));

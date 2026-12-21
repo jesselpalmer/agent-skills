@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { carriesStop, stopPhrases, tryPrompt } from '../../src/lib/content.ts';
-import { commandExcerpt, CUT, HOME_COMMAND, HOME_LINES, logSpans, outputExcerpt, typedPrompt } from '../../src/lib/demos.ts';
+import { CAVEATS_HEADING, caveatNotes, commandExcerpt, CUT, HOME_COMMAND, HOME_LINES, logSpans, outputExcerpt, typedPrompt } from '../../src/lib/demos.ts';
 import { firstRef, panelFindings, coverageGaps } from '../../src/lib/findings.ts';
 import { getRepository } from '../../src/lib/repo/index.ts';
 
@@ -70,8 +70,20 @@ describe('a prompt as typed', () => {
   });
 });
 
+describe('the notes under the caveats heading of the recordings README', () => {
+  test('are its bullets, each with its wrapped lines joined, up to the next heading', () => {
+    const text = `# Runs\n\n- Not a caveat.\n\n## ${CAVEATS_HEADING}\n\n- **ci.** One\n  wrapped note.\n- Another.\n\n## Later\n\n- Not a caveat either.\n`;
+    expect(caveatNotes(text)).toEqual(['**ci.** One wrapped note.', 'Another.']);
+    expect(caveatNotes(`# Runs\n\n## ${CAVEATS_HEADING}\n\n- Last.\n`)).toEqual(['Last.']);
+  });
+
+  test('are missing, not empty, when the heading is gone', () => {
+    expect(caveatNotes('# Runs\n\n- **ci.** A note.\n')).toBeNull();
+  });
+});
+
 describe("the labeled stretches of a run's log", () => {
-  const readme = (note: string) => `# Runs\n\n- **ci.** ${note}\n`;
+  const readme = (note: string) => `# Runs\n\n## ${CAVEATS_HEADING}\n\n- **ci.** ${note}\n`;
 
   test('come from the words of the recording notes', () => {
     const { spans, problems } = logSpans(readme('Entries 3 to 5 re-check the numbers against saved files.'), 'ci', 10);
@@ -83,6 +95,12 @@ describe("the labeled stretches of a run's log", () => {
     const { spans, problems } = logSpans(readme('Entries 3 to 5 were checked again by hand.'), 'ci', 10);
     expect(spans).toEqual([]);
     expect(problems).toEqual([expect.stringMatching(/names entries 3 to 5 in words the site does not read/)]);
+  });
+
+  test('come from a note wrapped over lines too', () => {
+    const { spans, problems } = logSpans(readme('Entries 3 to 5 re-check\n  the numbers against saved files.'), 'ci', 10);
+    expect(problems).toEqual([]);
+    expect(spans).toEqual([expect.objectContaining({ from: 3, to: 5 })]);
   });
 
   test('outside the log are a problem', () => {
