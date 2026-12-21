@@ -363,12 +363,13 @@ const NOT_WEB = 'is not an http, https or mailto: link, so nothing can check whe
 const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto:someone@example.com.';
 
 /**
- * One address from a mailto: link's list, the part before any ?: a dot in its domain, and only
- * letters, the marks that join some scripts' letters, digits and hyphens in the domain's parts, in
- * any script. someone@example.com, someone@bücher.example and someone@उदाहरण.भारत, not
- * someone@localhost.
+ * One address from a mailto: link's list, the part before any ?: a dot in its domain, and each of
+ * the domain's parts a letter or digit, in any script, then letters, digits, hyphens and the marks
+ * and joiners some scripts write between letters. someone@example.com, someone@bücher.example and
+ * someone@उदाहरण.भारत, not someone@localhost, or a part that starts with a mark or a hyphen.
  */
-const MAIL_ADDRESS = /^[^\s@,<>]+@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u;
+const MAIL_LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}\u200C\u200D-]*`;
+const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'u');
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it

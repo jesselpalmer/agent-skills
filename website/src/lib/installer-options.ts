@@ -87,9 +87,9 @@ function closing(code: string, open: number): number {
  * An argument's value when it is only plain double-quoted Python string literals, joined as Python
  * joins adjacent ones: "a " "b" is "a b". Null when the text is not known here: it does not start
  * with such a literal, a literal is an f-string or has an escape other than \" and \\, or
- * something other than space follows, such as + NAME or % value. argparse fills in help text with
- * %, so %% is a percent sign and any other % is null too. Pass it text with its comments blanked
- * out, as keywordArgument gives a value, so a comment between two literals doesn't end the value.
+ * something other than space follows, such as + NAME or % value. Pass it text with its comments
+ * blanked out, as keywordArgument gives a value, so a comment between two literals doesn't end the
+ * value.
  */
 function leadingLiterals(text: string): string | null {
   const parts: string[] = [];
@@ -107,9 +107,17 @@ function leadingLiterals(text: string): string | null {
     if (!plain) return null;
     rest = rest.slice(m[0].length);
   }
-  if (parts.length === 0 || !/^\s*$/.test(rest)) return null;
-  const joined = parts.join('');
-  return joined.replace(/%%/g, '').includes('%') ? null : joined.replace(/%%/g, '%');
+  return parts.length === 0 || !/^\s*$/.test(rest) ? null : parts.join('');
+}
+
+/**
+ * Help text as --help shows it (leadingLiterals). argparse fills in help text with %, so %% is a
+ * percent sign, and any other % is null, since what argparse would put there is not known here.
+ */
+function helpText(text: string): string | null {
+  const written = leadingLiterals(text);
+  if (written === null || written.replace(/%%/g, '').includes('%')) return null;
+  return written.replace(/%%/g, '%');
 }
 
 /**
@@ -137,10 +145,11 @@ const lineAt = (source: string, at: number) => source.slice(0, at).split('\n').l
 /**
  * The strings a name holds when install.py gives it, in the one statement at its top level that
  * names it, a dict, list, tuple or set of plain string literals and nothing more: a dict's keys,
- * such as "claude" in AGENTS = {"claude": Agent(...)}, or the others' items. A problem when the
- * text shows it given or changed another way, as by AGENTS["x"] = ..., AGENTS |= ..., or
- * {...} | EXTRA. A change made inside a function is not seen here: the unit tests compare the
- * choices with install.py's own parser.
+ * such as "claude" in AGENTS = {"claude": Agent(...)}, or the others' items. The statement may
+ * give the name a type, as in AGENTS: dict[str, Agent] = {...}. A problem when the text shows it
+ * given or changed another way, as by AGENTS["x"] = ..., AGENTS |= ..., or {...} | EXTRA. A change
+ * made in an indented block, as in a function or a loop, is not seen here: the unit tests compare
+ * the choices with install.py's own parser.
  */
 function namedStrings(source: string, name: string): Strings {
   const commentless = blanked(source, { strings: false });
@@ -148,13 +157,16 @@ function namedStrings(source: string, name: string): Strings {
   const statements = [...code.matchAll(new RegExp(String.raw`^${name}\b`, 'gm'))].map((m) => lineAt(source, m.index));
   if (statements.length === 0) return { problem: `install.py gives ${name} no value at its top level` };
   if (statements.length > 1) return { problem: `${name} is named by ${statements.length} statements at install.py's top level (lines ${statements.join(', ')}), so what it holds may change after it is given` };
-  const only = new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'm').exec(code);
+  const only = new RegExp(String.raw`^${name}\s*(?::[^=\n]*)?=\s*[[({]`, 'm').exec(code);
   if (only === null) return { problem: `${name} is not given a dict, list, tuple or set (line ${statements.join('')})` };
   const open = only.index + only[0].length - 1;
   const close = closing(code, open);
   if (close === -1 || !/^[ \t]*(?:\n|$)/.test(code.slice(close + 1))) return { problem: `the value of ${name} goes on after its brackets (line ${lineAt(source, close === -1 ? open : close)})` };
-  if (code.charAt(open) === '(' && !outermost(code.slice(open + 1, close)).includes(',')) {
-    return { problem: `${name} is given one string in parentheses, which is no tuple. Add a comma after it` };
+  // Parentheses with something in them and no comma of their own make no tuple: () is an empty one.
+  const inside = code.slice(open + 1, close);
+  if (code.charAt(open) === '(' && inside.trim() !== '' && !outermost(inside).includes(',')) {
+    const one = leadingLiterals(commentless.slice(open + 1, close));
+    return { problem: one === null ? `${name} is given a value in parentheses with no comma, which is no tuple (line ${lineAt(source, open)})` : `${name} is given one string in parentheses, "${one}", which is no tuple. Add a comma after it` };
   }
   const strings: string[] = [];
   for (const item of items(commentless.slice(open + 1, close), code.slice(open + 1, close))) {
@@ -162,7 +174,7 @@ function namedStrings(source: string, name: string): Strings {
     const colon = item.code.indexOf(':');
     const key = colon === -1 ? item.text : item.text.slice(0, colon).trim();
     const value = leadingLiterals(key);
-    if (value === null) return { problem: `${name} holds ${firstLine(key)}, which is not a plain string` };
+    if (value === null) return { problem: `${name} holds ${firstLine(key)}, which is not a plain string in double quotes` };
     strings.push(value);
   }
   return { strings };
@@ -176,11 +188,12 @@ function namedStrings(source: string, name: string): Strings {
  */
 function choiceList(value: string, source: string): Strings {
   const text = value.trim();
-  if (/^[A-Za-z_]\w*$/.test(text)) return namedStrings(source, text);
+  if (/^[A-Za-z_]\w*$/.test(text)) return someStrings(namedStrings(source, text));
   const code = blanked(text, { strings: true });
   if (!/^[([{]/.test(text) || closing(code, 0) !== text.length - 1) return { problem: 'they are not a list, a tuple, a set or one name' };
-  if (text.startsWith('(') && !outermost(code.slice(1, -1)).includes(',')) {
-    return { problem: `${firstLine(text)} is one string in parentheses, whose letters argparse would take for the choices. Add a comma after it` };
+  if (text.startsWith('(') && code.slice(1, -1).trim() !== '' && !outermost(code.slice(1, -1)).includes(',')) {
+    const one = leadingLiterals(text.slice(1, -1));
+    return { problem: one === null ? 'they are in parentheses with no comma, so they are no tuple' : `they are one string in parentheses, "${one}", whose letters argparse would take for the choices. Add a comma after it` };
   }
   const choices: string[] = [];
   for (const item of items(text.slice(1, -1), code.slice(1, -1))) {
@@ -190,13 +203,16 @@ function choiceList(value: string, source: string): Strings {
       choices.push(literal);
       continue;
     }
-    if (starred === undefined) return { problem: `${firstLine(item.text)} is neither a plain string nor a starred name` };
+    if (starred === undefined) return { problem: `${firstLine(item.text)} is neither a plain string in double quotes nor a starred name` };
     const named = namedStrings(source, starred);
     if ('problem' in named) return named;
     choices.push(...named.strings);
   }
-  return choices.length > 0 ? { strings: choices } : { problem: 'there are none' };
+  return someStrings({ strings: choices });
 }
+
+/** The strings read, or a problem when they are none, as from AGENTS = {}. */
+const someStrings = (found: Strings): Strings => ('problem' in found || found.strings.length > 0 ? found : { problem: 'there are none' });
 
 /**
  * One add_argument call: the line of install.py it starts on, and the text between its
@@ -284,7 +300,9 @@ function checkNoMetavar(call: Call, flag: string, help: string, source: string):
  * each one in the installer's own --help words. Positional arguments are left out. An option is
  * shown by its long flag, so "-f", "--force" is --force.
  */
-export function installerOptions(source = readText(getRepository().root, 'install.py')): InstallerOption[] {
+export function installerOptions(text = readText(getRepository().root, 'install.py')): InstallerOption[] {
+  // Python ends a line at \r\n and \r too, and Git on Windows may write \r\n.
+  const source = text.replace(/\r\n?/g, '\n');
   const options: InstallerOption[] = [];
   for (const call of addArgumentCalls(source)) {
     const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(call.commentless)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');
@@ -296,17 +314,18 @@ export function installerOptions(source = readText(getRepository().root, 'instal
     if (flag === undefined) throw new Error(`install.py: the option ${names.join(', ')} has no long flag, which is what the website shows.`);
     // Arguments unpacked from a list or a dict, such as **EXTRA, could hold anything, nargs and choices included.
     if (/(?:^|,)\s*\*/.test(call.outermost)) throw new Error(`install.py: the website can't read the arguments of ${flag} that are unpacked with * or **. Write them out.`);
-    /** A keyword argument's plain string value, null when the call has none; throws when it is written another way. */
-    const plainArgument = (name: Keyword, what: string): string | null => {
+    /** A keyword argument's plain string value, as read, null when the call has none; throws when it is written another way. */
+    const plainArgument = (name: Keyword, what: string, read: (text: string) => string | null): string | null => {
       const argument = keywordArgument(call, name);
       if (argument === null) return null;
-      const value = leadingLiterals(argument.value);
+      const value = read(argument.value);
       if (value === null) throw new Error(`install.py: the website could not read the ${what} of ${flag} (${argument.written}). Keep it a plain string.`);
       return value;
     };
-    const help = plainArgument('help', 'help text');
+    const help = plainArgument('help', 'help text', helpText);
     if (help === null) throw new Error(`install.py: ${flag} has no help text, which the website shows beside it.`);
-    const metavar = plainArgument('metavar', 'metavar');
+    // argparse shows a metavar as it is written: it fills in only help text with %.
+    const metavar = plainArgument('metavar', 'metavar', leadingLiterals);
     const nargs = keywordArgument(call, 'nargs');
     if (nargs !== null) {
       throw new Error(`install.py: the website shows one value after ${flag}, and its ${nargs.written} makes --help show it another way. Remove nargs, or have src/lib/installer-options.ts show it.`);

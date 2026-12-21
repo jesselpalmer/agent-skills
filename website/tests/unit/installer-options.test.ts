@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { installerOption, installerOptions } from '../../src/lib/installer-options.ts';
@@ -12,6 +14,7 @@ const word = (text: string) => new RegExp(String.raw`(?<![\w-])${text.replace(/[
 describe("the installer's options", () => {
   test("match install.py's own parser: each option, its help text as --help shows it, its value's name, and its choices, each named in the help", () => {
     // install.py runs as far as reading its arguments, where the parser prints its options instead.
+    // Should it read them some other way, it previews with --dry-run, in a home folder of its own.
     const script = [
       'import argparse, json, runpy, sys',
       'def report(self, args=None, namespace=None):',
@@ -22,12 +25,20 @@ describe("the installer's options", () => {
       '        "help": None if a.help is None else formatter._expand_help(a)} for a in options]))',
       '    sys.exit(0)',
       'argparse.ArgumentParser.parse_known_args = report',
-      'sys.argv = [sys.argv[1]]',
+      'argparse.ArgumentParser.parse_known_intermixed_args = report',
+      'sys.argv = [sys.argv[1], "--dry-run"]',
       'runpy.run_path(sys.argv[0], run_name="__main__")',
     ].join('\n');
-    const run = spawnSync('python3', ['-c', script, path.resolve('..', 'install.py')], { encoding: 'utf8', env: { ...process.env, PYTHON_COLORS: '0', NO_COLOR: '1' } });
+    const home = mkdtempSync(path.join(tmpdir(), 'codepail-home-'));
+    let run;
+    try {
+      run = spawnSync('python3', ['-c', script, path.resolve('..', 'install.py')], { encoding: 'utf8', env: { ...process.env, HOME: home, PYTHON_COLORS: '0', NO_COLOR: '1' } });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
     expect(run.error).toBeUndefined();
     expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout, 'install.py printed no options: it may read its arguments without parse_known_args, or stop before it reads them').toMatch(/^\[/);
     const parsed = JSON.parse(run.stdout) as { flags: string[]; metavar: string | null; nargs: number | string | null; choices: string[] | null; help: string | null }[];
     const options = installerOptions();
     expect(options.map((o) => o.flag)).toEqual(parsed.map((p) => p.flags.find((flag) => flag.startsWith('--'))));
@@ -77,10 +88,18 @@ describe("the installer's options", () => {
     expect(installerOptions(source)).toEqual([{ flag: '--force', metavar: 'NEVER', help: 'Replace links.' }]);
   });
 
-  test('refuse help text that is built rather than written, and read %% as argparse does', () => {
+  test('refuse help text that is built rather than written, read %% in it as argparse does, and read % elsewhere as written', () => {
     const built = ['help="Install " + NAME + " now."', 'help="Default " "%(default)s."', 'help="Into " % DIR'].map((help) => `parser.add_argument("--x", ${SWITCH}, ${help})`);
     for (const line of built) expect(() => installerOptions(`${line}\n`), line).toThrow(/could not read the help text .*Keep it a plain string/);
     expect(installerOptions('parser.add_argument("--w", help="100%% local.", metavar="W")\n')).toEqual([{ flag: '--w', metavar: 'W', help: '100% local.' }]);
+    // argparse fills in only help text, so a metavar or a choice shows its % as it is.
+    expect(installerOptions('parser.add_argument("--rate", metavar="N%", help="A rate.")\n')[0]?.metavar).toBe('N%');
+    expect(installerOptions('parser.add_argument("--rate", choices=("50%", "all"), help="50%% or all.")\n')[0]?.help).toBe('50% or all.');
+  });
+
+  test('read install.py as Python does when its lines end with \\r\\n, as Git on Windows may write them, or with \\r', () => {
+    const source = readFileSync(path.resolve('..', 'install.py'), 'utf8');
+    for (const ending of ['\r\n', '\r']) expect(installerOptions(source.replace(/\n/g, ending)), JSON.stringify(ending)).toEqual(installerOptions());
   });
 
   test('read \" and \\ in help text, and refuse any other escape, which only Python could read', () => {
@@ -205,16 +224,23 @@ describe("the installer's options", () => {
     const refusals: [string, string][] = [
       ['sorted(AGENTS) + ["all"]', 'they are not a list, a tuple, a set or one name'],
       ['("a") + ("b")', 'they are not a list, a tuple, a set or one name'],
-      ['[a for a in AGENTS if a != "x"]', 'a for a in AGENTS if a != "x" is neither a plain string nor a starred name'],
-      ['("all", AGENTS)', 'AGENTS is neither a plain string nor a starred name'],
-      ['{"a": 1}', '"a": 1 is neither a plain string nor a starred name'],
+      ['[a for a in AGENTS if a != "x"]', 'a for a in AGENTS if a != "x" is neither a plain string in double quotes nor a starred name'],
+      ['("all", AGENTS)', 'AGENTS is neither a plain string in double quotes nor a starred name'],
+      ["('fast', 'slow')", "'fast' is neither a plain string in double quotes nor a starred name"],
+      ['{"a": 1}', '"a": 1 is neither a plain string in double quotes nor a starred name'],
       ['(*GONE, "all")', 'install.py gives GONE no value at its top level'],
-      // One string, whose letters argparse would take for the choices.
-      ['("all")', '("all") is one string in parentheses, whose letters argparse would take for the choices. Add a comma after it.'],
+      ['[]', 'there are none.'],
+      ['()', 'there are none.'],
+      // One string, whose letters argparse would take for the choices, on one line or more.
+      ['("all")', 'they are one string in parentheses, "all", whose letters argparse would take for the choices. Add a comma after it.'],
+      ['(\n    "all"\n)', 'they are one string in parentheses, "all", whose letters'],
+      // Parentheses around anything else make no tuple either, though argparse would take the keys of AGENTS from (AGENTS).
+      ['(AGENTS)', 'they are in parentheses with no comma, so they are no tuple.'],
+      ['(sorted(AGENTS))', 'they are in parentheses with no comma, so they are no tuple.'],
     ];
     for (const [choices, why] of refusals) {
       expect(() => installerOptions(`${agents}parser.add_argument("--agent", choices=${choices}, help="a, b, all, x, claude, codex.")\n`), choices).toThrow(
-        `--agent takes one of its choices (choices=${choices}), which the website can't read: ${why}`,
+        `--agent takes one of its choices (choices=${choices.split('\n')[0]}), which the website can't read: ${why}`,
       );
     }
     // Nor a name given twice, as anything but strings, or changed after it is given.
@@ -226,14 +252,21 @@ describe("the installer's options", () => {
       ['AGENTS = make()\n', 'AGENTS is not given a dict, list, tuple or set (line 1).'],
       ['AGENTS = {"claude": 1} | EXTRA\n', 'the value of AGENTS goes on after its brackets (line 1).'],
       ['AGENTS = ["claude"] + MORE\n', 'the value of AGENTS goes on after its brackets'],
-      ['AGENTS = ("claude")\n', 'AGENTS is given one string in parentheses, which is no tuple. Add a comma after it.'],
-      ['AGENTS = {NAME: 1}\n', 'AGENTS holds NAME, which is not a plain string.'],
+      ['AGENTS = ("claude")\n', 'AGENTS is given one string in parentheses, "claude", which is no tuple. Add a comma after it.'],
+      ['AGENTS = ({"claude": 1})\n', 'AGENTS is given a value in parentheses with no comma, which is no tuple (line 1).'],
+      ['AGENTS = (BASE)\n', 'AGENTS is given a value in parentheses with no comma, which is no tuple (line 1).'],
+      ['AGENTS = {NAME: 1}\n', 'AGENTS holds NAME, which is not a plain string in double quotes.'],
+      ["AGENTS = {'claude': 1}\n", "AGENTS holds 'claude', which is not a plain string in double quotes."],
+      // Filled in later in an indented block, which is not read, or left empty.
+      ['AGENTS = {}\nfor name in NAMES:\n    AGENTS[name] = 1\n', 'there are none.'],
+      ['AGENTS = ()\n', 'there are none.'],
     ];
     for (const [assigned, why] of assignments) {
       expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(`(choices=AGENTS), which the website can't read: ${why}`);
     }
-    // AGENTS_DIR is another name, not a second statement about AGENTS.
+    // AGENTS_DIR is another name, not a second statement about AGENTS, and a type given with the name is none either.
     expect(installerOptions(`${agents}AGENTS_DIR = ".agents"\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude, codex or all.")\n`)[0]?.help).toBe('claude, codex or all.');
+    expect(installerOptions('AGENTS: dict[str, int] = {"claude": 1, "codex": 2}\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude, codex or all.")\n')[0]?.help).toBe('claude, codex or all.');
   });
 
   test('refuse nargs on an option, which --help shows in a way the site does not, and arguments it cannot see', () => {
