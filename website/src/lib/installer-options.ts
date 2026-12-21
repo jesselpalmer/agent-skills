@@ -1,6 +1,6 @@
 import { readText } from './repo/files.ts';
 import { getRepository } from './repo/index.ts';
-import { withNewlines } from './repo/installer.ts';
+import { installerText } from './repo/installer.ts';
 
 /** One option of install.py, from its argparse definition: the flag, its value's name and its help text. */
 export interface InstallerOption {
@@ -300,7 +300,7 @@ function checkNoMetavar(call: Call, flag: string, help: string, source: string):
  * shown by its long flag, so "-f", "--force" is --force.
  */
 export function installerOptions(text = readText(getRepository().root, 'install.py')): InstallerOption[] {
-  const source = withNewlines(text);
+  const source = installerText(text);
   const options: InstallerOption[] = [];
   for (const call of addArgumentCalls(source)) {
     const names = [...(/^(?:\s*"[^"]*"\s*(?:,|$))*/.exec(call.commentless)?.[0] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? '');

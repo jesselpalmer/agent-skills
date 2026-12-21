@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CHECKED_IMPORTS, installerFacts, installationOrder, parseRequirements } from '../../src/lib/repo/installer.ts';
+import { CHECKED_IMPORTS, installerFacts, installerText, installationOrder, parseRequirements } from '../../src/lib/repo/installer.ts';
 
 const source = readFileSync(path.resolve('..', 'install.py'), 'utf8');
 const lines = source.split('\n');
@@ -43,6 +43,10 @@ describe("what the site says about install.py", () => {
     ['a file write', 'Path(log).write_text("done")', /install\.py has a file write on line 5\./],
     ['a delete', 'shutil.rmtree(old)', /install\.py has a delete on line 5\./],
     ['a rename by Path.replace', 'Path(old).replace(Path(new, "x"))', /install\.py has a rename on line 5\./],
+    // A comment ends at its line, as in Python, though its last character is a backslash.
+    ['a network import after a comment that ends in a backslash', '# Windows: C:\\\nimport socket', /install\.py:6 imports socket\./],
+    ['a rename after a comment that ends in a backslash', '# Windows: C:\\\nos.rename(a, b)', /install\.py has a rename on line 6\./],
+    ['a network import after code whose comment ends in a backslash', 'x = 1  # C:\\\nimport socket', /install\.py:6 imports socket\./],
   ])('reports %s', (_name, line, problem) => {
     expect(installerFacts(installer(line)).problems).toEqual([expect.stringMatching(problem)]);
   });
@@ -89,6 +93,25 @@ describe("what the site says about install.py", () => {
     expect(installerFacts(source).imports).toEqual(parsed.imports);
     expect(parsed.outside).toEqual([]);
     expect(parsed.imports.every((name) => CHECKED_IMPORTS.has(name))).toBe(true);
+  });
+});
+
+describe('install.py as the site reads it', () => {
+  test('ends its lines with \\n, from \\r\\n too, as Python reads them', () => {
+    expect(installerText('a = 1\r\nb = 2\n')).toBe('a = 1\nb = 2\n');
+  });
+
+  test.each([
+    ['a carriage return alone', 'x = 1\n# note\rimport socket\n', 'install.py line 2 has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.'],
+    ['a form feed, after which Python reads a line as not indented', 'AGENTS = {"claude": 1}\n    \fAGENTS["codex"] = 2\n', 'install.py line 2 has a form feed, which Python reads in ways the website does not.'],
+    ['an encoding other than UTF-8', '#!/usr/bin/env python3\n# -*- coding: utf-7 -*-\n', 'install.py line 2 declares the encoding utf-7, and the website reads install.py as UTF-8 only.'],
+  ])('refuses %s', (_name, text, message) => {
+    expect(() => installerText(text)).toThrow(message);
+  });
+
+  test('takes an encoding line that names UTF-8, and one past the second line as a comment', () => {
+    for (const name of ['utf-8', 'UTF8', 'utf_8']) expect(installerText(`# -*- coding: ${name} -*-\nx = 1\n`), name).toContain('x = 1');
+    expect(installerText('#!/usr/bin/env python3\n"""Install."""\n# coding: latin-1\n')).toContain('latin-1');
   });
 });
 

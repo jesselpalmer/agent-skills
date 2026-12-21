@@ -5,15 +5,26 @@
 export type Requirements = ReadonlyMap<string, readonly string[]>;
 
 /**
- * install.py's text with each \r\n, which Git on Windows may write, made \n, as Python reads it.
- * Throws at a \r with no \n after it, which Python reads as a line end too and the readers here
- * don't, so a comment before it would hide the code after it.
+ * install.py's text as the readers here take it, which must be as Python reads it: each \r\n,
+ * which Git on Windows may write, made \n. Throws where Python would read it another way: at a \r
+ * with no \n after it, which Python reads as a line end, so the readers here would take the code
+ * after a comment for more of the comment; at a form feed, after which Python reads a line as not
+ * indented; and at an encoding other than UTF-8 declared on its first two lines, in which other
+ * bytes, even a line end, may stand for code.
  */
-export function withNewlines(text: string): string {
+export function installerText(text: string): string {
   const source = text.replace(/\r\n/g, '\n');
-  const at = source.indexOf('\r');
-  if (at !== -1) {
-    throw new Error(`install.py line ${source.slice(0, at).split('\n').length} has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.`);
+  const lineAt = (at: number) => source.slice(0, at).split('\n').length;
+  const odd = /[\r\f]/.exec(source);
+  if (odd?.[0] === '\r') {
+    throw new Error(`install.py line ${lineAt(odd.index)} has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.`);
+  }
+  if (odd?.[0] === '\f') throw new Error(`install.py line ${lineAt(odd.index)} has a form feed, which Python reads in ways the website does not.`);
+  for (const [index, line] of source.split('\n', 2).entries()) {
+    const encoding = /^[ \t]*#.*?coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1];
+    if (encoding !== undefined && !/^utf[-_]?8$/i.test(encoding)) {
+      throw new Error(`install.py line ${index + 1} declares the encoding ${encoding}, and the website reads install.py as UTF-8 only.`);
+    }
   }
   return source;
 }
@@ -185,14 +196,34 @@ function importsOn(line: string): Imported[] {
   return found;
 }
 
-/** Lines ending in a backslash joined to the next, each logical line with its first line number. */
+/**
+ * Whether a line goes on to the next, as Python reads it: it ends in a backslash outside any
+ * comment, in code or in a string. A comment ends at its line, whatever its last character.
+ */
+function continues(line: string): boolean {
+  if (!line.endsWith('\\')) return false;
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i] ?? '';
+    if (quote !== undefined) {
+      if (char === '\\') i += 1;
+      else if (char === quote) quote = undefined;
+      continue;
+    }
+    if (char === '#') return false;
+    if (char === '"' || char === "'") quote = char;
+  }
+  return true;
+}
+
+/** Lines that go on to the next (continues) joined to it, each logical line with its first line number. */
 function logicalLines(lines: readonly string[]): { text: string; at: number }[] {
   const joined: { text: string; at: number }[] = [];
   let pending: { text: string; at: number } | undefined;
   lines.forEach((line, index) => {
     const text = pending === undefined ? line : `${pending.text} ${line.trimStart()}`;
     const at = pending?.at ?? index + 1;
-    if (line.endsWith('\\')) {
+    if (continues(text)) {
       pending = { text: text.slice(0, -1), at };
     } else {
       pending = undefined;
