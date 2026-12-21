@@ -53,8 +53,6 @@ function cleanFiles(): Record<string, string> {
         // Devanagari joins its letters with marks, as the vowel signs here.
         '<a href="mailto:someone@\u0909\u0926\u093e\u0939\u0930\u0923.\u092d\u093e\u0930\u0924">Mail, in a script with marks</a>',
         '<a href="mailto:team@Mail-2.Example.com">Mail, with capitals, a digit and a hyphen</a>',
-        // Persian writes a zero-width non-joiner between some letters.
-        '<a href="mailto:someone@\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.example">Mail, with a joiner</a>',
       ].join(''),
     ),
     'dist/skills.html': page('/skills', '<h2 id="ci">ci</h2><a href="/">Home</a>'),
@@ -302,9 +300,11 @@ describe('check-links', () => {
       'mailto:one@example.invalid,',
       'mailto:%3Ca@example.invalid%3E',
       'mailto:a@example.invalid%3E',
-      // A part of the domain that starts with a mark on its own, or with a hyphen.
+      // A part of the domain that starts with a mark on its own or a hyphen, ends with a hyphen, or holds a joiner.
       'mailto:someone@%CC%81.com',
       'mailto:someone@-example.com',
+      'mailto:someone@example-.com',
+      'mailto:team@example.com%E2%80%8D',
       'javascript:void(0)',
     ];
     const output = problems({
@@ -321,9 +321,11 @@ describe('check-links', () => {
     expect(output).toContain('/skills: mailto:a@example.invalid%3E has "a@example.invalid>" where an email address goes');
     expect(output).toContain('/skills: mailto:someone@%CC%81.com has "someone@\u0301.com" where an email address goes');
     expect(output).toContain('/skills: mailto:someone@-example.com has "someone@-example.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:someone@example-.com has "someone@example-.com" where an email address goes');
+    expect(output).toContain('/skills: mailto:team@example.com%E2%80%8D has "team@example.com\u200d" where an email address goes');
     expect(output).toContain('/skills: javascript:void(0) is not an http, https or mailto: link, so nothing can check where it leads. Link to a web page instead.');
     expect(output).toContain('/skills: data:image/gif;base64,R0lGODlhAQABAAAAACw= is not an http, https or mailto: link');
-    expect(output).toContain('12 link problems:');
+    expect(output).toContain('14 link problems:');
   });
 
   test('stops when there is no build', () => {

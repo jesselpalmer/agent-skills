@@ -364,11 +364,12 @@ const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto
 
 /**
  * One address from a mailto: link's list, the part before any ?: a dot in its domain, and each of
- * the domain's parts a letter or digit, in any script, then letters, digits, hyphens and the marks
- * and joiners some scripts write between letters. someone@example.com, someone@bücher.example and
- * someone@उदाहरण.भारत, not someone@localhost, or a part that starts with a mark or a hyphen.
+ * the domain's parts letters, digits, hyphens and the marks some scripts write on letters, in any
+ * script, starting with a letter or digit and ending with no hyphen. someone@example.com,
+ * someone@bücher.example and someone@उदाहरण.भारत, not someone@localhost, someone@-example.com or a
+ * part that starts with a mark. Joiners, which domains may hold only in certain places, are refused.
  */
-const MAIL_LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}\u200C\u200D-]*`;
+const MAIL_LABEL = String.raw`[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?`;
 const MAIL_ADDRESS = new RegExp(String.raw`^[^\s@,<>]+@${MAIL_LABEL}(?:\.${MAIL_LABEL})+$`, 'u');
 
 /**
