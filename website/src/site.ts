@@ -22,7 +22,7 @@ export const site = {
   author: {
     name: 'Jesse Palmer',
     github: 'https://github.com/jesselpalmer',
-    /** Waiting for the maintainer to confirm a personal site. Pages show a marked placeholder until then. */
+    /** The maintainer's personal site, or null until the maintainer names one: pages then leave the link out. */
     website: null as string | null,
   },
   /** An SPDX license id: the structured data links to opensource.org/licenses/<id>, and LICENSE must start "<id> License" (about.astro). */
@@ -39,6 +39,8 @@ export const repoUrl = `https://github.com/${site.repo.owner}/${site.repo.name}`
 export const cloneUrl = `${repoUrl}.git`;
 export const issuesUrl = `${repoUrl}/issues`;
 export const newIssueUrl = `${repoUrl}/issues/new`;
+/** The repository's security page (GitHub's Security and quality tab), where Report a vulnerability opens private vulnerability reporting. */
+export const securityUrl = `${repoUrl}/security`;
 
 let pinned: string | undefined;
 

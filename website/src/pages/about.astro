@@ -2,8 +2,8 @@
 /**
  * About: the maker, what the project is and is not, the name and the mark, the license and credits,
  * and how to take part. Short on purpose. Nothing here describes Jesse Palmer beyond a name, a role
- * and links; the note in Jesse's own words stays a visible placeholder until Jesse writes it. No
- * pronoun is used for Jesse, because none has been stated.
+ * and links, and the personal site appears only once Jesse names one (site.ts). No pronoun is used
+ * for Jesse, because none has been stated.
  */
 import Code from '../components/Code.astro';
 import DocHead from '../components/DocHead.astro';
@@ -69,8 +69,7 @@ if (!readText(repo.root, 'LICENSE').startsWith(`${site.license} License`)) {
   <Section id="maker" label="Creator and maintainer" heading={author.name}>
     <div class="flow">
       <p>{author.name} made {site.name} and maintains it.</p>
-      <p class="colophon-links maker-links"><Ext href={author.github}>Jesse on GitHub</Ext> <span class="sep" aria-hidden="true">·</span> {author.website !== null ? <Ext href={author.website}>Jesse’s personal site</Ext> : <span class="todo">[personal site]</span>}</p>
-      <div class="about-note" id="note"><p class="label">A note from Jesse</p><p><span class="todo">[a short note from Jesse goes here]</span></p></div>
+      <p class="colophon-links maker-links"><Ext href={author.github}>Jesse on GitHub</Ext>{author.website !== null && <> <span class="sep" aria-hidden="true">·</span> <Ext href={author.website}>Jesse’s personal site</Ext></>}</p>
     </div>
   </Section>
 
