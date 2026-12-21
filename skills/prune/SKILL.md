@@ -1,6 +1,7 @@
 ---
 name: prune
 description: Inventory Git branches and linked worktrees after integration. Use for standalone cleanup of merged work, including local or remote branches. Default to a read-only report. Skip object pruning, history rewriting, and general disk cleanup.
+license: MIT
 metadata:
   workflow-version: "3"
 ---

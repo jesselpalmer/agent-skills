@@ -1,6 +1,7 @@
 ---
 name: retro
 description: Review how skills worked in the current chat and recommend reusable improvements. Use for skill retrospectives, including repeated corrections or wasted work. Use wrap for a session handoff.
+license: MIT
 metadata:
   workflow-version: "3"
 ---

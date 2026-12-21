@@ -1,6 +1,7 @@
 ---
 name: backlog
 description: Draft, organize, split, deduplicate, migrate, or maintain software issues and launch trackers. Propose changes by default. Apply only explicitly scoped tracker writes. Use triage for ranking and reconcile for delivery audits.
+license: MIT
 metadata:
   workflow-version: "3"
 ---
