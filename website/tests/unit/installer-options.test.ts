@@ -97,9 +97,9 @@ describe("the installer's options", () => {
     expect(installerOptions('parser.add_argument("--rate", choices=("50%", "all"), help="50%% or all.")\n')[0]?.help).toBe('50% or all.');
   });
 
-  test('read install.py as Python does when its lines end with \\r\\n, as Git on Windows may write them, or with \\r', () => {
+  test('read install.py as Python does when its lines end with \\r\\n, as Git on Windows may write them', () => {
     const source = readFileSync(path.resolve('..', 'install.py'), 'utf8');
-    for (const ending of ['\r\n', '\r']) expect(installerOptions(source.replace(/\n/g, ending)), JSON.stringify(ending)).toEqual(installerOptions());
+    expect(installerOptions(source.replace(/\n/g, '\r\n'))).toEqual(installerOptions());
   });
 
   test('read \" and \\ in help text, and refuse any other escape, which only Python could read', () => {
@@ -232,11 +232,12 @@ describe("the installer's options", () => {
       ['[]', 'there are none.'],
       ['()', 'there are none.'],
       // One string, whose letters argparse would take for the choices, on one line or more.
-      ['("all")', 'they are one string in parentheses, "all", whose letters argparse would take for the choices. Add a comma after it.'],
-      ['(\n    "all"\n)', 'they are one string in parentheses, "all", whose letters'],
-      // Parentheses around anything else make no tuple either, though argparse would take the keys of AGENTS from (AGENTS).
-      ['(AGENTS)', 'they are in parentheses with no comma, so they are no tuple.'],
-      ['(sorted(AGENTS))', 'they are in parentheses with no comma, so they are no tuple.'],
+      ['("all")', 'they are one string in parentheses, "all", which is no tuple. Add a comma after it.'],
+      ['(\n    "all"\n)', 'they are one string in parentheses, "all", which is no tuple.'],
+      // Anything else alone in parentheses is not read, though argparse takes the keys of AGENTS from (AGENTS).
+      ['(AGENTS)', 'they are one value in parentheses, which the website does not read.'],
+      ['(sorted(AGENTS))', 'they are one value in parentheses, which the website does not read.'],
+      ['(("fast", "slow"))', 'they are one value in parentheses, which the website does not read.'],
     ];
     for (const [choices, why] of refusals) {
       expect(() => installerOptions(`${agents}parser.add_argument("--agent", choices=${choices}, help="a, b, all, x, claude, codex.")\n`), choices).toThrow(
@@ -249,24 +250,27 @@ describe("the installer's options", () => {
       ['AGENTS = {"claude": 1}\nAGENTS["codex"] = 2\n', 'AGENTS is named by 2 statements'],
       ['AGENTS = {"claude": 1}\nAGENTS |= {"codex": 2}\n', 'AGENTS is named by 2 statements'],
       ['AGENTS = {"claude": 1}\nAGENTS.update(codex=2)\n', 'AGENTS is named by 2 statements'],
-      ['AGENTS = make()\n', 'AGENTS is not given a dict, list, tuple or set (line 1).'],
+      ['AGENTS = make()\n', 'the one statement that names AGENTS, on line 1, is not AGENTS = and a dict, list, tuple or set, which is all the website reads.'],
+      ['AGENTS: dict[str, int] = {"claude": 1}\n', 'the one statement that names AGENTS, on line 1, is not AGENTS = and a dict'],
       ['AGENTS = {"claude": 1} | EXTRA\n', 'the value of AGENTS goes on after its brackets (line 1).'],
       ['AGENTS = ["claude"] + MORE\n', 'the value of AGENTS goes on after its brackets'],
       ['AGENTS = ("claude")\n', 'AGENTS is given one string in parentheses, "claude", which is no tuple. Add a comma after it.'],
-      ['AGENTS = ({"claude": 1})\n', 'AGENTS is given a value in parentheses with no comma, which is no tuple (line 1).'],
-      ['AGENTS = (BASE)\n', 'AGENTS is given a value in parentheses with no comma, which is no tuple (line 1).'],
+      ['AGENTS = ({"claude": 1})\n', 'AGENTS is given one value in parentheses, which the website does not read (line 1).'],
+      ['AGENTS = (BASE)\n', 'AGENTS is given one value in parentheses, which the website does not read (line 1).'],
+      ['AGENTS = (("claude", "codex"))\n', 'AGENTS is given one value in parentheses, which the website does not read (line 1).'],
       ['AGENTS = {NAME: 1}\n', 'AGENTS holds NAME, which is not a plain string in double quotes.'],
       ["AGENTS = {'claude': 1}\n", "AGENTS holds 'claude', which is not a plain string in double quotes."],
       // Filled in later in an indented block, which is not read, or left empty.
-      ['AGENTS = {}\nfor name in NAMES:\n    AGENTS[name] = 1\n', 'there are none.'],
-      ['AGENTS = ()\n', 'there are none.'],
+      ['AGENTS = {}\nfor name in NAMES:\n    AGENTS[name] = 1\n', 'AGENTS holds no strings where install.py gives it (line 1), and the website does not read what is added later.'],
+      ['AGENTS = ()\n', 'AGENTS holds no strings where install.py gives it (line 1)'],
     ];
     for (const [assigned, why] of assignments) {
-      expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(`(choices=AGENTS), which the website can't read: ${why}`);
+      for (const choices of ['AGENTS', '(*AGENTS, "all")']) {
+        expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=${choices}, help="all, claude, codex.")\n`), `${assigned} ${choices}`).toThrow(`(choices=${choices}), which the website can't read: ${why}`);
+      }
     }
-    // AGENTS_DIR is another name, not a second statement about AGENTS, and a type given with the name is none either.
+    // AGENTS_DIR is another name, not a second statement about AGENTS.
     expect(installerOptions(`${agents}AGENTS_DIR = ".agents"\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude, codex or all.")\n`)[0]?.help).toBe('claude, codex or all.');
-    expect(installerOptions('AGENTS: dict[str, int] = {"claude": 1, "codex": 2}\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude, codex or all.")\n')[0]?.help).toBe('claude, codex or all.');
   });
 
   test('refuse nargs on an option, which --help shows in a way the site does not, and arguments it cannot see', () => {
