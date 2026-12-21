@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/jesselpalmer/codepail/security/advisories/new
+    about: Report privately. Please don't open a public issue.
+  - name: See what changed
+    url: https://github.com/jesselpalmer/codepail/blob/main/CHANGELOG.md
+    about: Changes in each release, newest first.
+  - name: Read the guide
+    url: https://codepail.dev/start
+    about: Install, run and update the skills.

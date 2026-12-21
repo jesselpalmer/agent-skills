@@ -1,0 +1,37 @@
+name: Request a skill or a change
+description: Suggest a new skill, or a change to a skill, the installer or the docs.
+title: "request: "
+labels: [enhancement, needs triage]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you asking for?
+      options: [A new skill, A change to a skill, Support for another agent, Installer or docs]
+    validations:
+      required: true
+  - type: input
+    id: skill
+    attributes:
+      label: Skill, if it's a change to one
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task, and where the current skills fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A prompt you would type
+      description: Real prompts become trigger evals for the new behavior.
+      render: text
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should happen
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried instead
