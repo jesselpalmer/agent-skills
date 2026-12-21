@@ -1,0 +1,15 @@
+---
+/**
+ * A Copy button (scripts/site.ts wires it up; site.css keeps it unseen until then). Give the
+ * literal text, or the id of an element whose visible text is copied, which is how a prompt
+ * shown in the reader's chosen form copies that form. `what` names the thing ("the install
+ * command for prune") so no two Copy buttons on a page share a name.
+ */
+type Props = { what: string } & ({ text: string; from?: never } | { from: string; text?: never });
+
+const { text, from, what } = Astro.props;
+// The type says so for TypeScript callers; this says so for anything else.
+if ((text === undefined) === (from === undefined)) throw new Error(`CopyButton for ${what}: give text or from, not both or neither.`);
+---
+
+<button class="copy" type="button" data-copy={text} data-copy-from={from} aria-label={`Copy ${what}`}>Copy</button>

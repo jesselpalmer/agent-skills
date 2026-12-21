@@ -1,0 +1,17 @@
+---
+/**
+ * Inline code that never splits a flag or a word. Short code stays on one line; longer code may
+ * break only between words and after a path's slashes (lib/code-breaks.ts). The text is unchanged,
+ * so copying it gives exactly what it shows.
+ */
+import { codeBreaksHtml, needsBreaks } from '../lib/code-breaks.ts';
+
+interface Props {
+  text: string;
+  class?: string | undefined;
+}
+
+const { text, class: className } = Astro.props;
+---
+
+{needsBreaks(text) ? <code class:list={[className, 'code-breaks']} set:html={codeBreaksHtml(text)} /> : <code class={className}>{text}</code>}

@@ -1,0 +1,13 @@
+$ python3 install.py ci
+Skills folder   /home/you/.agents/skills
+Skills folder   /home/you/.claude/skills (Claude Code detected; skip with --no-detect)
+Linked          /home/you/.agents/skills/panel -> /home/you/codepail/skills/panel
+Linked          /home/you/.agents/skills/prune -> /home/you/codepail/skills/prune
+Linked          /home/you/.agents/skills/deliver -> /home/you/codepail/skills/deliver
+Linked          /home/you/.agents/skills/coordinate -> /home/you/codepail/skills/coordinate
+Linked          /home/you/.agents/skills/ci -> /home/you/codepail/skills/ci
+Linked          /home/you/.claude/skills/panel -> /home/you/codepail/skills/panel
+Linked          /home/you/.claude/skills/prune -> /home/you/codepail/skills/prune
+Linked          /home/you/.claude/skills/deliver -> /home/you/codepail/skills/deliver
+Linked          /home/you/.claude/skills/coordinate -> /home/you/codepail/skills/coordinate
+Linked          /home/you/.claude/skills/ci -> /home/you/codepail/skills/ci

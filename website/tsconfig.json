@@ -1,0 +1,18 @@
+{
+  "extends": "astro/tsconfigs/strictest",
+  "include": [
+    ".astro/types.d.ts",
+    "**/*"
+  ],
+  "exclude": [
+    "dist",
+    "dist-analytics",
+    "node_modules",
+    "test-results",
+    "playwright-report",
+    ".lighthouseci"
+  ],
+  "compilerOptions": {
+    "verbatimModuleSyntax": true
+  }
+}

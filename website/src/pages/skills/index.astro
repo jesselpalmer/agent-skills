@@ -1,0 +1,39 @@
+---
+/**
+ * The parts list on its own page: Fig. 1, keyed to the list, the jobs as a contents list beside
+ * it, and every skill grouped by job with its reach. The home page shows the same list; this page
+ * is where the site's navigation leads.
+ */
+import Fig1 from '../../components/Fig1.astro';
+import PartsList from '../../components/PartsList.astro';
+import Base from '../../layouts/Base.astro';
+import { getRepository } from '../../lib/repo/index.ts';
+import { numberWord } from '../../lib/text.ts';
+import { site } from '../../site.ts';
+
+const repo = getRepository();
+---
+
+<Base title="Skills" description={`All ${repo.skills.length} ${site.name} skills, grouped by the job they do, with how far each can reach when you add no limits, a prompt to try, and the command that installs just that one.`}>
+  <section class="cover" aria-labelledby="skills-h">
+    <div class="wrap">
+      <div class="cover-grid">
+        <div class="cover-text">
+          <p class="label cover-label" data-md="skip">Parts list</p>
+          <h1 id="skills-h">{repo.skills.length} skills, {numberWord(repo.jobs.length)} jobs.</h1>
+          <p class="lead">Each is a Markdown file your agent reads. Open a row for a prompt to try and the command that installs just that skill, or go to its page for everything about it.</p>
+          <nav class="toc toc-jobs" aria-label="Jobs">
+            <div class="toc-group">
+              <span class="label">Jobs</span>
+              <ol>{repo.jobs.map((job) => <li><a href={`#job-${job.id}`}><span class="toc-n" aria-hidden="true">{job.number}</span><span class="toc-t">{job.label}</span><span class="toc-q">{job.question}</span></a></li>)}</ol>
+            </div>
+          </nav>
+        </div>
+        <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
+      </div>
+    </div>
+  </section>
+  <div class="sec">
+    <div class="wrap"><PartsList prefix="skills" groupHeading="h2" /></div>
+  </div>
+</Base>

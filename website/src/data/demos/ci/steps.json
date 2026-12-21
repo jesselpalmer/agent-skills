@@ -1,0 +1,240 @@
+[
+  {
+    "n": 1,
+    "summary": "Read the skill (file tool). Read `/home/claude/codepail/skills/ci/SKILL.md`, all 54 lines. Established: this request is a standalone read-only diagnosis, so the steps under \"Trace the failure\" and \"Report\" apply, and no other skill has to be read."
+  },
+  {
+    "n": 2,
+    "summary": "the checkout is at `73644a0`, and the `ci` skill folder holds `SKILL.md` and an `agents/` folder (not opened).",
+    "command": "git -C /home/claude/codepail rev-parse HEAD; echo \"exit=$?\"; ls -la /home/claude/codepail; ls -la /home/claude/codepail/skills/ci"
+  },
+  {
+    "n": 3,
+    "summary": "PR #21 is readable through the REST API, and `jq` is installed (`python3` was never used).",
+    "command": "mkdir -p /tmp/ci-demo && cd /tmp/ci-demo && gh api repos/jesselpalmer/codepail/pulls/21 > /tmp/ci-demo/pr21.json; echo \"exit=$?\"; wc -c /tmp/ci-demo/pr21.json; which jq python3"
+  },
+  {
+    "n": 4,
+    "summary": "PR #21 merged at 08:17:35Z; head `bd6a585` on `claude/project-thread-4ebv8b`, base `main` at `a1d7fb3`, merge commit `73644a0`, 7 commits.",
+    "command": "jq '{number, state, draft, merged, merged_at, closed_at, created_at, updated_at, title, user: .user.login, author_association, head: {ref: .head.ref, sha: .head.sha, repo: .head.repo.full_name}, base: {ref: .base.ref, sha: .base.sha, repo: .base.repo.full_name}, merge_commit_sha, mergeable, mergeable_state, rebaseable, auto_merge, commits, additions, deletions, changed_files, html_url, labels: [.labels[].name]}' /tmp/ci-demo/pr21.json",
+    "excerpt": "{\n  \"number\": 21,\n  \"state\": \"closed\",\n  \"draft\": false,\n  \"merged\": true,\n  \"merged_at\": \"2026-12-20T08:17:35Z\",\n  \"closed_at\": \"2026-12-20T08:17:35Z\",\n  \"created_at\": \"2026-12-20T07:44:56Z\",\n  \"updated_at\": \"2026-12-20T08:17:35Z\",\n  \"title\": \"Add uv and Ruff for Python linting and formatting, plus CI\",\n  \"user\": \"jesselpalmer\",\n  \"author_association\": \"OWNER\",\n  \"head\": {\n    \"ref\": \"claude/project-thread-4ebv8b\",\n    \"sha\": \"bd6a5854acf8a0a62f5f1f6e4cc45818aa33650c\",\n    \"repo\": \"jesselpalmer/codepail\"\n  },\n  \"base\": {\n    \"ref\": \"main\",\n    \"sha\": \"a1d7fb38c7105f8eec00ae4d8a782e86a059150c\",\n    \"repo\": \"jesselpalmer/codepail\"\n  },\n  \"merge_commit_sha\": \"73644a036d93d6b925a093911a7bc59787d0fe13\",\n  \"mergeable\": null,\n  \"mergeable_state\": \"unknown\",\n  \"rebaseable\": null,\n  \"auto_merge\": null,\n  \"commits\": 7,\n  \"additions\": 580,\n  \"deletions\": 128,\n  \"changed_files\": 11,\n  \"html_url\": \"https://github.com/jesselpalmer/codepail/pull/21\",\n  \"labels\": [\n    \"enhancement\"\n  ]\n}",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 5,
+    "summary": "the PR description (read as untrusted data) says the PR adds the CI workflow and a test fix for Apple's Python; the PR has no comments and is not from a fork.",
+    "command": "jq -r '.body' /tmp/ci-demo/pr21.json | head -c 6000; echo; echo ---; jq '{comments, review_comments, maintainer_can_modify, merged_by: .merged_by.login, requested_reviewers: [.requested_reviewers[].login], head_repo_fork: .head.repo.fork, base_repo_default: .base.repo.default_branch, base_repo_name: .base.repo.name, base_repo_full: .base.repo.full_name}' /tmp/ci-demo/pr21.json"
+  },
+  {
+    "n": 6,
+    "summary": "the PR's seven commits in order are `71c2c19`, `71f125a`, `63639a9`, `16f37ab`, `d0fbf72`, `48259b1`, `bd6a585`; the first one's parent is `a28549f`.",
+    "command": "gh api \"repos/jesselpalmer/codepail/pulls/21/commits?per_page=100&page=1\" > /tmp/ci-demo/pr21-commits.json; echo \"exit=$?\"; jq -r '.[] | [.sha, .commit.committer.date, (.parents|map(.sha[0:7])|join(\",\")), (.commit.message|split(\"\\n\")[0])] | @tsv' /tmp/ci-demo/pr21-commits.json"
+  },
+  {
+    "n": 7,
+    "summary": "the repository has 9 workflow runs in total, all on page 1, so no further paging was needed.",
+    "command": "gh api \"repos/jesselpalmer/codepail/actions/runs?per_page=100&page=1\" > /tmp/ci-demo/runs-p1.json; echo \"exit=$?\"; jq '{total_count, returned: (.workflow_runs|length)}' /tmp/ci-demo/runs-p1.json"
+  },
+  {
+    "n": 8,
+    "summary": "the only failed run is CI #1 (ID 50597996231, `pull_request`, head `63639a9`); CI #2 to #5 on the later PR commits and all three runs on `main` succeeded; every run is attempt 1.",
+    "command": "jq -r '.workflow_runs | sort_by(.created_at) | .[] | [.id, .run_number, .run_attempt, .name, .event, .status, (.conclusion // \"null\"), .head_branch, .head_sha[0:7], .created_at, .updated_at, (.pull_requests|map(.number|tostring)|join(\",\")), .path] | @tsv' /tmp/ci-demo/runs-p1.json",
+    "excerpt": "50597996231\t1\t1\tCI\tpull_request\tcompleted\tfailure\tclaude/project-thread-4ebv8b\t63639a9\t2026-12-20T07:45:01Z\t2026-12-20T07:45:33Z\t\t.github/workflows/ci.yml\n50598144747\t2\t1\tCI\tpull_request\tcompleted\tsuccess\tclaude/project-thread-4ebv8b\t16f37ab\t2026-12-20T07:46:38Z\t2026-12-20T07:47:29Z\t\t.github/workflows/ci.yml\n50599435108\t1\t1\tRelease skill zips\tpush\tcompleted\tsuccess\tmain\ta1d7fb3\t2026-12-20T08:01:24Z\t2026-12-20T08:01:44Z\t\t.github/workflows/release.yml\n50600369963\t3\t1\tCI\tpull_request\tcompleted\tsuccess\tclaude/project-thread-4ebv8b\td0fbf72\t2026-12-20T08:11:34Z\t2026-12-20T08:12:27Z\t\t.github/workflows/ci.yml\n50600607410\t4\t1\tCI\tpull_request\tcompleted\tsuccess\tclaude/project-thread-4ebv8b\t48259b1\t2026-12-20T08:14:08Z\t2026-12-20T08:15:11Z\t\t.github/workflows/ci.yml\n50600821102\t5\t1\tCI\tpull_request\tcompleted\tsuccess\tclaude/project-thread-4ebv8b\tbd6a585\t2026-12-20T08:16:18Z\t2026-12-20T08:17:09Z\t\t.github/workflows/ci.yml\n50600946970\t6\t1\tCI\tpush\tcompleted\tsuccess\tmain\t73644a0\t2026-12-20T08:17:38Z\t2026-12-20T08:18:29Z\t\t.github/workflows/ci.yml\n50600946915\t2\t1\tRelease skill zips\tpush\tcompleted\tsuccess\tmain\t73644a0\t2026-12-20T08:17:38Z\t2026-12-20T08:18:12Z\t\t.github/workflows/release.yml\n50600951366\t1\t1\tGraph Update: uv in /. #1803871220\tdynamic\tcompleted\tsuccess\tmain\t73644a0\t2026-12-20T08:17:41Z\t2026-12-20T08:18:31Z\t\tdynamic/dependabot/update-graph",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 9,
+    "summary": "CI #1 has 5 jobs; only `test (macos-latest, 3.9)` (job 156126324793) failed, and `lint` and the other three `test` jobs succeeded.",
+    "command": "gh api \"repos/jesselpalmer/codepail/actions/runs/50597996231/jobs?per_page=100&page=1\" > /tmp/ci-demo/run1-jobs.json; echo \"exit=$?\"; jq '{total_count, returned: (.jobs|length)}' /tmp/ci-demo/run1-jobs.json; jq -r '.jobs[] | [.id, .name, .status, (.conclusion//\"null\"), .run_attempt, .head_sha[0:7], .started_at, .completed_at, (.runner_name//\"-\"), (.labels|join(\",\"))] | @tsv' /tmp/ci-demo/run1-jobs.json"
+  },
+  {
+    "n": 10,
+    "summary": "the first failing step is step 4, `uv run --no-dev python -m unittest discover -s tests -v`; the only other non-success step is the skipped `setup-uv` post step.",
+    "command": "jq '.jobs[] | select(.id==156126324793) | {id, name, run_id, run_attempt, head_sha, head_branch, workflow_name, status, conclusion, started_at, completed_at, html_url, check_run_url, runner_name, runner_group_name, labels, steps: [.steps[] | {number, name, status, conclusion, started_at, completed_at}]}' /tmp/ci-demo/run1-jobs.json",
+    "excerpt": "{\n  \"id\": 156126324793,\n  \"name\": \"test (macos-latest, 3.9)\",\n  \"run_id\": 50597996231,\n  \"run_attempt\": 1,\n  \"head_sha\": \"63639a9666568cfa34bdb6e5c24d148a56589e08\",\n  \"head_branch\": \"claude/project-thread-4ebv8b\",\n  \"workflow_name\": \"CI\",\n  \"status\": \"completed\",\n  \"conclusion\": \"failure\",\n  \"started_at\": \"2026-12-20T07:45:04Z\",\n  \"completed_at\": \"2026-12-20T07:45:32Z\",\n  \"html_url\": \"https://github.com/jesselpalmer/codepail/actions/runs/50597996231/job/156126324793\",\n  \"check_run_url\": \"https://api.github.com/repos/jesselpalmer/codepail/check-runs/156126324793\",\n  \"runner_name\": \"GitHub Actions 1000022515\",\n  \"runner_group_name\": \"GitHub Actions\",\n  \"labels\": [\n    \"macos-latest\"\n  ],\n  \"steps\": [\n    {\n      \"number\": 1,\n      \"name\": \"Set up job\",\n      \"status\": \"completed\",\n      \"conclusion\": \"success\",\n      \"started_at\": \"2026-12-20T07:45:05Z\",\n      \"completed_at\": \"2026-12-20T07:45:06Z\"\n    },\n    {\n      \"number\": 2,\n      \"name\": \"Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\",\n      \"status\": \"completed\",\n      \"conclusion\": \"success\",\n      \"started_at\": \"2026-12-20T07:45:06Z\",\n      \"completed_at\": \"2026-12-20T07:45:08Z\"\n    },\n    {\n      \"number\": 3,\n      \"name\": \"Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951\",\n      \"status\": \"completed\",\n      \"conclusion\": \"success\",\n      \"started_at\": \"2026-12-20T07:45:08Z\",\n      \"completed_at\": \"2026-12-20T07:45:09Z\"\n    },\n    {\n      \"number\": 4,\n      \"name\": \"Run uv run --no-dev p\n…\n0T07:45:29Z\"\n    },\n    {\n      \"number\": 8,\n      \"name\": \"Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\",\n      \"status\": \"completed\",\n      \"conclusion\": \"success\",\n      \"started_at\": \"2026-12-20T07:45:29Z\",\n      \"completed_at\": \"2026-12-20T07:45:29Z\"\n    },\n    {\n      \"number\": 9,\n      \"name\": \"Complete job\",\n      \"status\": \"completed\",\n      \"conclusion\": \"success\",\n      \"started_at\": \"2026-12-20T07:45:29Z\",\n      \"completed_at\": \"2026-12-20T07:45:30Z\"\n    }\n  ]\n}",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 11,
+    "summary": "the failed job's log is available (429 lines).",
+    "command": "gh api repos/jesselpalmer/codepail/actions/jobs/156126324793/logs > /tmp/ci-demo/job-156126324793.log; echo \"exit=$?\"; wc -lc /tmp/ci-demo/job-156126324793.log; grep -c . /tmp/ci-demo/job-156126324793.log"
+  },
+  {
+    "n": 12,
+    "summary": "8 failure records across two tests in `test_install.InstallerTests`, then `Ran 82 tests`, `FAILED (failures=8, skipped=1)` and exit code 1.",
+    "command": "grep -n -E '##\\[(group|endgroup|error|warning|notice|command)\\]|FAIL|ERROR|Traceback|AssertionError|Ran [0-9]+ tests|^.{28} ?(OK|FAILED)|exit code' /tmp/ci-demo/job-156126324793.log | cut -c1-260",
+    "excerpt": "2:2026-12-20T07:45:05.0537860Z ##[group]Runner Image Provisioner\n10:2026-12-20T07:45:05.0542970Z ##[endgroup]\n11:2026-12-20T07:45:05.0545200Z ##[group]Operating System\n15:2026-12-20T07:45:05.0547860Z ##[endgroup]\n16:2026-12-20T07:45:05.0548470Z ##[group]Runner Image\n21:2026-12-20T07:45:05.0552980Z ##[endgroup]\n22:2026-12-20T07:45:05.0554120Z ##[group]GITHUB_TOKEN Permissions\n25:2026-12-20T07:45:05.0557300Z ##[endgroup]\n34:2026-12-20T07:45:06.5883710Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n50:2026-12-20T07:45:06.5915020Z ##[endgroup]\n52:2026-12-20T07:45:07.1179130Z ##[group]Getting Git version info\n56:2026-12-20T07:45:07.1475460Z ##[endgroup]\n62:2026-12-20T07:45:07.1659650Z ##[group]Determining repository object format\n63:2026-12-20T07:45:07.1661370Z ##[endgroup]\n64:2026-12-20T07:45:07.1661990Z ##[group]Initializing the repository\n81:2026-12-20T07:45:07.2012560Z ##[endgroup]\n82:2026-12-20T07:45:07.2013520Z ##[group]Disabling automatic garbage collection\n84:2026-12-20T07:45:07.2107430Z ##[endgroup]\n85:2026-12-20T07:45:07.2108580Z ##[group]Setting up auth\n100:2026-12-20T07:45:07.6101230Z ##[endgroup]\n101:2026-12-20T07:45:07.6101960Z ##[group]Fetching the repository\n105:2026-12-20T07:45:08.0250560Z ##[endgroup]\n106:2026-12-20T07:45:08.0251550Z ##[group]Determining the checkout info\n107:2026-12-20T07:45:08.0252510Z ##[endgroup]\n110:2026-12-20T07:45:08.0392900Z ##[group]Checking out the ref\n113:2026-12-20T07:45:08.0671510Z ##[endgroup]\n116:2026-12-20\n…\nixPath('/private/var/[9229 chars]ml')]\n383:2026-12-20T07:45:29.3308070Z FAIL: test_unknown_agent_writes_nothing (test_install.InstallerTests)\n385:2026-12-20T07:45:29.3308990Z Traceback (most recent call last):\n388:2026-12-20T07:45:29.3311000Z AssertionError: Items in the first set but not the second:\n392:2026-12-20T07:45:29.3312160Z Ran 82 tests in 17.696s\n394:2026-12-20T07:45:29.3312370Z FAILED (failures=8, skipped=1)\n395:2026-12-20T07:45:29.3348750Z ##[error]Process completed with exit code 1.",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 13,
+    "summary": "Read the failed job's log (file tool). Read `/tmp/ci-demo/job-156126324793.log` in three passes: lines 1 to 175, 175 to 264, and 255 to 429. Established: image `macos-26-arm64` 20261215.0569.1; the job checked out `refs/pull/21/merge` at `3d99613` (\"Merge 63639a9 into a28549f\"); uv 0.14.0 used `CPython 3.9.6` at the Xcode path; both failing tests found an unexpected `Library` folder in the temporary home (74 extra entries), at `tests/test_install.py` lines 532 and 885; the log does not list the folder's contents."
+  },
+  {
+    "n": 14,
+    "summary": "CI #1 was created at 07:45:01Z, is attempt 1 with no previous attempt, and uses no reusable workflows; its `pull_requests` list is empty (the PR is closed), so the tie to PR #21 rests on the head branch, the SHAs and the `pull/21/merge` checkout in the log.",
+    "command": "jq '.workflow_runs[] | select(.id==50597996231) | {id, name, display_title, run_number, run_attempt, event, status, conclusion, workflow_id, path, head_branch, head_sha, created_at, run_started_at, updated_at, actor: .actor.login, triggering_actor: .triggering_actor.login, pull_requests, referenced_workflows, previous_attempt_url, html_url, check_suite_id, head_commit: {id: .head_commit.id, message: (.head_commit.message|split(\"\\n\")[0]), timestamp: .head_commit.timestamp}, repository: .repository.full_name, head_repository: .head_repository.full_name}' /tmp/ci-demo/runs-p1.json"
+  },
+  {
+    "n": 15,
+    "summary": "the failed job has two annotations: the failure \"Process completed with exit code 1.\" and a notice about macOS arm64 queue times.",
+    "command": "gh api \"repos/jesselpalmer/codepail/check-runs/156126324793/annotations?per_page=100&page=1\" > /tmp/ci-demo/annotations-156126324793.json; echo \"exit=$?\"; jq -r 'length as $n | \"count=\\($n)\", (.[] | [.annotation_level, .path, (.start_line|tostring), .title, (.message|.[0:300])] | @tsv)' /tmp/ci-demo/annotations-156126324793.json"
+  },
+  {
+    "n": 16,
+    "summary": "neither annotation carries more detail (empty titles and raw details), and neither mentions billing or a spending limit.",
+    "command": "jq '.' /tmp/ci-demo/annotations-156126324793.json",
+    "excerpt": "[\n  {\n    \"path\": \".github\",\n    \"blob_href\": \"https://github.com/jesselpalmer/codepail/blob/63639a9666568cfa34bdb6e5c24d148a56589e08/.github\",\n    \"start_line\": 232,\n    \"start_column\": null,\n    \"end_line\": 232,\n    \"end_column\": null,\n    \"annotation_level\": \"failure\",\n    \"title\": \"\",\n    \"message\": \"Process completed with exit code 1.\",\n    \"raw_details\": \"\"\n  },\n  {\n    \"path\": \".github\",\n    \"blob_href\": \"https://github.com/jesselpalmer/codepail/blob/63639a9666568cfa34bdb6e5c24d148a56589e08/.github\",\n    \"start_line\": 1,\n    \"start_column\": null,\n    \"end_line\": 1,\n    \"end_column\": null,\n    \"annotation_level\": \"notice\",\n    \"title\": \"\",\n    \"message\": \"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.\",\n    \"raw_details\": \"\"\n  }\n]",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 17,
+    "summary": "check runs per commit are 0, 0, 5 (one failure), 5, 5, 5, 5 for the seven PR commits and 7 for the merge commit; all others succeeded, and every check run comes from `github-actions`.",
+    "command": "cd /tmp/ci-demo && for sha in 71c2c1960f7244794dd5567d57584db1c3e8b9b7 71f125a19a4d00c7aa8cf9037d9bcdb26768a12a 63639a9666568cfa34bdb6e5c24d148a56589e08 16f37ab665a0d8401b011448803319a6cb742d9b d0fbf72384c800ec35d9c09558f704456e49a497 48259b1720a202f68925fad54606fdfcd6eee1fd bd6a5854acf8a0a62f5f1f6e4cc45818aa33650c 73644a036d93d6b925a093911a7bc59787d0fe13; do gh api \"repos/jesselpalmer/codepail/commits/$sha/check-runs?per_page=100&page=1\" > \"/tmp/ci-demo/check-runs-${sha:0:7}.json\"; echo \"== ${sha:0:7} exit=$? total_count=$(jq '.total_count' /tmp/ci-demo/check-runs-${sha:0:7}.json)\"; jq -r '.check_runs | sort_by(.name) | .[] | [.id, .name, .status, (.conclusion//\"null\"), .app.slug, (.check_suite.id|tostring), .started_at, .completed_at] | @tsv' \"/tmp/ci-demo/check-runs-${sha:0:7}.json\"; done"
+  },
+  {
+    "n": 18,
+    "summary": "neither commit has any commit status; each has 8 check suites, of which only `github-actions` completed, and seven other apps have a queued suite with 0 check runs.",
+    "command": "cd /tmp/ci-demo && for sha in 63639a9666568cfa34bdb6e5c24d148a56589e08 bd6a5854acf8a0a62f5f1f6e4cc45818aa33650c; do gh api \"repos/jesselpalmer/codepail/commits/$sha/status?per_page=100&page=1\" > \"/tmp/ci-demo/status-${sha:0:7}.json\"; echo \"== status ${sha:0:7} exit=$?\"; jq -c '{state, total_count, statuses: [.statuses[] | {context, state, description}]}' \"/tmp/ci-demo/status-${sha:0:7}.json\"; gh api \"repos/jesselpalmer/codepail/commits/$sha/check-suites?per_page=100&page=1\" > \"/tmp/ci-demo/check-suites-${sha:0:7}.json\"; echo \"== check-suites ${sha:0:7} exit=$?\"; jq -c '{total_count, suites: [.check_suites[] | {id, app: .app.slug, status, conclusion, head_branch, latest_check_runs_count, rerequestable, runs_rerequestable}]}' \"/tmp/ci-demo/check-suites-${sha:0:7}.json\"; done"
+  },
+  {
+    "n": 19,
+    "summary": "Dead end. the local checkout holds only the merge commit `73644a0`, so the PR's commits cannot be read locally; diffs and old file versions had to come from the API instead.",
+    "command": "git -C /home/claude/codepail log --oneline --graph -n 14 --format='%h %p | %cI | %s' 73644a036d93d6b925a093911a7bc59787d0fe13; echo ---; git -C /home/claude/codepail cat-file -t 63639a9666568cfa34bdb6e5c24d148a56589e08; git -C /home/claude/codepail cat-file -t 3d99613b9c96544e30e38b83b6d17872792123ea 2>&1 | head -2; git -C /home/claude/codepail remote -v; git -C /home/claude/codepail branch -a --format='%(refname) %(objectname:short)'"
+  },
+  {
+    "n": 20,
+    "summary": "`16f37ab`, whose parent is the failing commit `63639a9`, changes only `tests/test_install.py` (+10 −3) to set `PYTHONDONTWRITEBYTECODE=1` for installer runs in the tests; its message attributes the `Library` folder to Apple's Python caching bytecode under `~/Library/Caches`.",
+    "command": "gh api repos/jesselpalmer/codepail/commits/16f37ab665a0d8401b011448803319a6cb742d9b > /tmp/ci-demo/commit-16f37ab.json; echo \"exit=$?\"; jq -r '{sha, parents: [.parents[].sha], author: .commit.author.name, date: .commit.committer.date, stats, files: [.files[] | {filename, status, additions, deletions}]}' /tmp/ci-demo/commit-16f37ab.json; echo '--- message ---'; jq -r '.commit.message' /tmp/ci-demo/commit-16f37ab.json; echo '--- patch ---'; jq -r '.files[] | \"### \\(.filename)\\n\\(.patch)\"' /tmp/ci-demo/commit-16f37ab.json"
+  },
+  {
+    "n": 21,
+    "summary": "logs are available for the other four jobs of CI #1 and for the macOS 3.9 job of CI #2 and CI #5 (the `lint` log, job 156126324938, was downloaded but never needed).",
+    "command": "cd /tmp/ci-demo && for id in 156126324994 156126324974 156126325048 156126324938 156126779191 156135103030; do gh api repos/jesselpalmer/codepail/actions/jobs/$id/logs > /tmp/ci-demo/job-$id.log; echo \"== job $id exit=$? lines=$(wc -l < /tmp/ci-demo/job-$id.log)\"; done"
+  },
+  {
+    "n": 22,
+    "summary": "on the failing commit, only the job using Xcode's CPython 3.9.6 failed (Homebrew 3.15.3 on macOS and uv-downloaded 3.9.25 and 3.15.3 on Ubuntu passed); the macOS 3.9 job on `16f37ab` (CI #2) and on `bd6a585` (CI #5) used the same Xcode interpreter and passed both tests.",
+    "command": "cd /tmp/ci-demo && for id in 156126324793 156126324994 156126324974 156126325048 156126779191 156135103030; do echo \"== job $id\"; grep -n -E 'Complete job name|^.{28} ?Image: |HEAD is now at|Successfully installed uv version|Set UV_PYTHON to|##\\[group\\]Run uv |Using CPython|Downloading cpython|Installed [0-9]+ package|test_invalid_extra_folders_write_nothing|test_unknown_agent_writes_nothing \\(|test_frontmatter_matches_a_yaml_parser|Ran [0-9]+ tests|^.{28} ?(OK|FAILED)|##\\[error\\]' /tmp/ci-demo/job-$id.log | grep -v -E 'FAIL: |File \"' | cut -c1-230; done",
+    "excerpt": "== job 156126324793\n17:2026-12-20T07:45:05.0549050Z Image: macos-26-arm64\n33:2026-12-20T07:45:06.5361690Z Complete job name: test (macos-latest, 3.9)\n112:2026-12-20T07:45:08.0578190Z HEAD is now at 3d99613 Merge 63639a9666568cfa34bdb6e5c24d148a56589e08 into a28549f87286b94bdbdf2b6b4a576a2bbc4da743\n155:2026-12-20T07:45:08.8889320Z Set UV_PYTHON to 3.9\n157:2026-12-20T07:45:08.8916740Z Successfully installed uv version 0.14.0\n164:2026-12-20T07:45:09.2850130Z ##[group]Run uv run --no-dev python -m unittest discover -s tests -v\n172:2026-12-20T07:45:11.2557880Z Using CPython 3.9.6 interpreter at: /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/python3\n210:2026-12-20T07:45:19.9924170Z test_invalid_extra_folders_write_nothing (test_install.InstallerTests) ... test_invalid_or_missing_dependency_writes_nothing (test_install.InstallerTests) ... ok\n229:2026-12-20T07:45:23.8938360Z test_unknown_agent_writes_nothing (test_install.InstallerTests) ... FAIL\n249:2026-12-20T07:45:29.2988480Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests) ... skipped 'PyYAML is not installed'\n392:2026-12-20T07:45:29.3312160Z Ran 82 tests in 17.696s\n394:2026-12-20T07:45:29.3312370Z FAILED (failures=8, skipped=1)\n395:2026-12-20T07:45:29.3348750Z ##[error]Process completed with exit code 1.\n== job 156126324994\n17:2026-12-20T07:45:04.2957450Z Image: macos-26-arm64\n33:2026-12-20T07:45:05.5400400Z Complete job name: test (macos-latest, 3.15)\n112:2026-12-20T07:45:07.0269010Z HEAD is now at\n…\neveloper/usr/bin/python3\n175:2026-12-20T08:16:28.4923080Z Installed 1 package in 1ms\n212:2026-12-20T08:16:41.9088800Z test_invalid_extra_folders_write_nothing (test_install.InstallerTests) ... ok\n232:2026-12-20T08:16:56.2728410Z test_unknown_agent_writes_nothing (test_install.InstallerTests) ... ok\n252:2026-12-20T08:17:05.3075390Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests) ... ok\n260:2026-12-20T08:17:05.3368340Z Ran 82 tests in 36.489s\n262:2026-12-20T08:17:05.3369410Z OK",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 23,
+    "summary": "the workflow, the test file and `pyproject.toml` are readable at the failing commit and at the PR head (the head's `pyproject.toml` was fetched but never needed).",
+    "command": "cd /tmp/ci-demo && mkdir -p /tmp/ci-demo/src-63639a9 /tmp/ci-demo/src-bd6a585 && for ref in 63639a9666568cfa34bdb6e5c24d148a56589e08 bd6a5854acf8a0a62f5f1f6e4cc45818aa33650c; do for f in .github/workflows/ci.yml tests/test_install.py pyproject.toml; do out=\"/tmp/ci-demo/src-${ref:0:7}/$(basename $f)\"; gh api \"repos/jesselpalmer/codepail/contents/$f?ref=$ref\" --jq '.content' | base64 -d > \"$out\"; echo \"${ref:0:7} $f exit=${PIPESTATUS[0]} bytes=$(wc -c < $out)\"; done; done"
+  },
+  {
+    "n": 24,
+    "summary": "at `63639a9` the workflow triggers on `pull_request` and on pushes to `main`, and runs a `test` matrix of 2 operating systems by 2 Python versions with `fail-fast: false`; by the PR head the triggers and matrix are unchanged, the commands gained `--locked`, `--group test` and `REQUIRE_PYYAML`, and a comment was reworded.",
+    "command": "echo '=== ci.yml @ 63639a9 ==='; cat -n /tmp/ci-demo/src-63639a9/ci.yml; echo; echo '=== diff ci.yml 63639a9 -> bd6a585 ==='; diff -u /tmp/ci-demo/src-63639a9/ci.yml /tmp/ci-demo/src-bd6a585/ci.yml; echo; echo '=== pyproject.toml @ 63639a9 ==='; cat -n /tmp/ci-demo/src-63639a9/pyproject.toml",
+    "excerpt": "=== ci.yml @ 63639a9 ===\n     1\tname: CI\n     2\t\n     3\ton:\n     4\t  push:\n     5\t    branches: [main]\n     6\t  pull_request:\n     7\t\n     8\tpermissions:\n     9\t  contents: read\n    10\t\n    11\tjobs:\n    12\t  lint:\n    13\t    runs-on: ubuntu-latest\n    14\t    steps:\n    15\t      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n    16\t      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2\n    17\t      - run: uv lock --check\n    18\t      - run: uv run ruff check --output-format=github .\n    19\t      - run: uv run ruff format --check .\n    20\t\n    21\t  test:\n    22\t    strategy:\n    23\t      fail-fast: false\n    24\t      matrix:\n    25\t        os: [ubuntu-latest, macos-latest]\n    26\t        # The oldest Python the installer supports and the newest release.\n    27\t        python: [\"3.9\", \"3.15\"]\n    28\t    runs-on: ${{ matrix.os }}\n    29\t    steps:\n    30\t      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n    31\t      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2\n    32\t        with:\n    33\t          python-version: ${{ matrix.python }}\n    34\t      # The tests use only the standard library, so skip installing the dev tools.\n    35\t      - run: uv run --no-dev python -m unittest discover -s tests -v\n\n=== diff ci.yml 63639a9 -> bd6a585 ===\n--- /tmp/ci-demo/src-63639a9/ci.yml\t2026-12-20 08:39:20.947095481 +0000\n+++ /tmp/ci-demo/src-bd6a585/ci.yml\t2026-12-20 08:39:21\n…\n[]\n     9\t\n    10\t[dependency-groups]\n    11\tdev = [\"ruff==0.17.8\"]\n    12\t\n    13\t[tool.uv]\n    14\t# This repository is a set of skills and a standalone installer, not a package.\n    15\tpackage = false\n    16\t\n    17\t[tool.ruff]\n    18\ttarget-version = \"py39\"\n    19\tline-length = 120\n    20\t\n    21\t[tool.ruff.lint]\n    22\t# Ruff's defaults plus pycodestyle warnings, import sorting, pyupgrade and bugbear.\n    23\t# Line length is left to the formatter.\n    24\textend-select = [\"W\", \"I\", \"UP\", \"B\"]",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 25,
+    "summary": "each test gets its own temporary home with the checkout copied inside it and runs `install.py` with only `HOME` overridden; line 532 compares the whole home tree before and after, and line 885 expects the home to hold only the checkout (the first block's line numbers printed as `N+43`, a display slip that did not affect the reading).",
+    "command": "f=/tmp/ci-demo/src-63639a9/test_install.py; echo '--- 44-80 ---'; sed -n '44,80p' $f | cat -n | sed 's/^ *\\([0-9]*\\)/\\1+43/' ; echo '--- 505-533 ---'; awk 'NR>=505 && NR<=533 {printf \"%d\\t%s\\n\", NR, $0}' $f; echo '--- 876-886 ---'; awk 'NR>=876 && NR<=886 {printf \"%d\\t%s\\n\", NR, $0}' $f",
+    "excerpt": "--- 44-80 ---\n1+43\t        \"wrap\",\n2+43\t        \"backlog\",\n3+43\t        \"design\",\n4+43\t        \"ci\",\n5+43\t        \"coverage\",\n6+43\t        \"do-the-things\",\n7+43\t    ],\n8+43\t}\n9+43\t\n10+43\t\n11+43\tclass InstallerTests(unittest.TestCase):\n12+43\t    def setUp(self):\n13+43\t        temp = tempfile.TemporaryDirectory()\n14+43\t        self.addCleanup(temp.cleanup)\n15+43\t        self.home = Path(temp.name).resolve()\n16+43\t        self.repo = self.home / \"checkout with spaces\"\n17+43\t        self.dest = self.home / \".agents\" / \"skills\"\n18+43\t        self.claude_dest = self.home / \".claude\" / \"skills\"\n19+43\t        self.antigravity_dest = self.home / \".gemini\" / \"config\" / \"skills\"\n20+43\t        shutil.copytree(ROOT / \"skills\", self.repo / \"skills\")\n21+43\t        shutil.copy2(ROOT / \"install.py\", self.repo)\n22+43\t\n23+43\t    def cli(self, *args, ok=True, cwd=None, repo=None):\n24+43\t        \"\"\"Run a checkout's installer under the temporary home and return its combined output.\"\"\"\n25+43\t        result = subprocess.run(\n26+43\t            [sys.executable, str((repo or self.repo) / \"install.py\"), *args],\n27+43\t            env=dict(os.environ, HOME=str(self.home)),\n28+43\t            cwd=cwd or self.home,\n29+43\t            capture_output=True,\n30+43\t            text=True,\n31+43\t            check=False,\n32+43\t        )\n33+43\t        output = result.stdout + result.stderr\n34+43\t        self.assertEqual(result.returncode == 0, ok, output)\n35+43\t        if ok:\n36+43\t            self.assertEqual(result.\n…\nresult = self.run_with_streams(\"panel\", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)\n880\t        self.assertEqual(result.returncode, 1)\n881\t        self.assertLess(result.stdout.index(\"Skills folder\"), result.stdout.index(\"Installation stopped\"))\n882\t\n883\t    def test_unknown_agent_writes_nothing(self):\n884\t        self.assertIn(\"invalid choice\", self.cli(\"--agent\", \"unknown\", \"panel\", ok=False))\n885\t        self.assertEqual({p.name for p in self.home.iterdir()}, {self.repo.name})\n886\t",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 26,
+    "summary": "skips are unrelated to the failure: \"PyYAML is not installed\" in every CI #1 test job, plus two \"Case-sensitive filesystem\" skips on Ubuntu; the PR head's macOS 3.9 job skips nothing.",
+    "command": "cd /tmp/ci-demo && for id in 156126324793 156126324994 156126324974 156126325048 156126779191 156135103030; do echo \"== job $id\"; grep -n -E '\\.\\.\\. skipped' /tmp/ci-demo/job-$id.log | cut -c30-260; done",
+    "excerpt": "== job 156126324793\n80Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests) ... skipped 'PyYAML is not installed'\n== job 156126324994\n90Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests.test_frontmatter_matches_a_yaml_parser) ... skipped 'PyYAML is not installed'\n== job 156126324974\n85Z test_equivalent_spelling_on_case_insensitive_filesystem (test_install.InstallerTests) ... skipped 'Case-sensitive filesystem'\n71Z test_letter_case_cannot_reach_inside_the_skills_folder (test_install.InstallerTests) ... skipped 'Case-sensitive filesystem'\n12Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests) ... skipped 'PyYAML is not installed'\n== job 156126325048\n12Z test_equivalent_spelling_on_case_insensitive_filesystem (test_install.InstallerTests.test_equivalent_spelling_on_case_insensitive_filesystem) ... skipped 'Case-sensitive filesystem'\n41Z test_letter_case_cannot_reach_inside_the_skills_folder (test_install.InstallerTests.test_letter_case_cannot_reach_inside_the_skills_folder) ... skipped 'Case-sensitive filesystem'\n63Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests.test_frontmatter_matches_a_yaml_parser) ... skipped 'PyYAML is not installed'\n== job 156126779191\n40Z test_frontmatter_matches_a_yaml_parser (test_skills.SkillSpecTests) ... skipped 'PyYAML is not installed'\n== job 156135103030",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 27,
+    "summary": "in CI #2 to #6 all 5 jobs succeeded on attempt 1, and no job has a step that did not succeed.",
+    "command": "cd /tmp/ci-demo && for run in 50598144747 50600369963 50600607410 50600821102 50600946970; do gh api \"repos/jesselpalmer/codepail/actions/runs/$run/jobs?per_page=100&page=1\" > /tmp/ci-demo/jobs-$run.json; echo \"== run $run exit=$? total=$(jq .total_count /tmp/ci-demo/jobs-$run.json)\"; jq -r '.jobs | sort_by(.name) | .[] | [.id, .name, .conclusion, (\"attempt=\"+(.run_attempt|tostring)), .head_sha[0:7], (\"non-success steps: \" + ([.steps[] | select(.conclusion != \"success\") | \"\\(.name)=\\(.conclusion)\"] | join(\"; \")))] | @tsv' /tmp/ci-demo/jobs-$run.json; done"
+  },
+  {
+    "n": 28,
+    "summary": "the macOS 3.9 job in CI #3, #4 and #6 also used Xcode's CPython 3.9.6 and passed both tests.",
+    "command": "cd /tmp/ci-demo && for id in 156133697899 156134443698 156135501207; do gh api repos/jesselpalmer/codepail/actions/jobs/$id/logs > /tmp/ci-demo/job-$id.log; echo \"== job $id exit=$? lines=$(wc -l < /tmp/ci-demo/job-$id.log)\"; grep -n -E 'Complete job name|^.{28} ?Image: |HEAD is now at|Successfully installed uv version|##\\[group\\]Run uv |Using CPython|test_invalid_extra_folders_write_nothing|test_unknown_agent_writes_nothing \\(|Ran [0-9]+ tests|^.{28} ?(OK|FAILED)|##\\[error\\]' /tmp/ci-demo/job-$id.log | cut -c1-230; done"
+  },
+  {
+    "n": 29,
+    "summary": "all six macOS 3.9 jobs ran on image `macos-26-arm64` 20261215.0569.1; the five PR runs checked out `pull/21/merge` (`3d99613`, `075828e`, `7793d98`, `298cb91`, `f9848a2`) and the push run checked out `73644a0` on `main`.",
+    "command": "cd /tmp/ci-demo && for id in 156126324793 156126779191 156133697899 156134443698 156135103030 156135501207; do echo \"== job $id\"; sed -n '16,19p' /tmp/ci-demo/job-$id.log | cut -c30-120 | tr '\\n' '|'; echo; grep -n -E 'git -c protocol.version=2 fetch|git checkout --progress|git log -1 --format=%H' -A1 /tmp/ci-demo/job-$id.log | grep -E 'fetch|checkout --progress|^[0-9]+-.{28} ?[0-9a-f]{40}$' | cut -c1-250; done",
+    "excerpt": "== job 156126324793\n##[group]Runner Image|Image: macos-26-arm64|Version: 20261215.0569.1|Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.05|\n102:2026-12-20T07:45:07.6105530Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +3d99613b9c96544e30e38b83b6d17872792123ea:refs/remotes/pull/21/merge\n111:2026-12-20T07:45:08.0394980Z [command]/opt/homebrew/bin/git checkout --progress --force refs/remotes/pull/21/merge\n115-2026-12-20T07:45:08.1170070Z 3d99613b9c96544e30e38b83b6d17872792123ea\n== job 156126779191\n##[group]Runner Image|Image: macos-26-arm64|Version: 20261215.0569.1|Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.05|\n102:2026-12-20T07:46:46.9559230Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +075828e6c8fbee33e22fd164fc2b381e4d10fd73:refs/remotes/pull/21/merge\n111:2026-12-20T07:46:47.6469110Z [command]/opt/homebrew/bin/git checkout --progress --force refs/remotes/pull/21/merge\n115-2026-12-20T07:46:47.7550300Z 075828e6c8fbee33e22fd164fc2b381e4d10fd73\n== job 156133697899\n##[group]Runner Image|Image: macos-26-arm64|Version: 20261215.0569.1|Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.05|\n102:2026-12-20T08:11:41.0551420Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submo\n…\nSoftware: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.05|\n102:2026-12-20T08:17:45.2502720Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +73644a036d93d6b925a093911a7bc59787d0fe13:refs/remotes/origin/main\n115:2026-12-20T08:17:45.6767270Z [command]/opt/homebrew/bin/git checkout --progress --force -B main refs/remotes/origin/main\n120-2026-12-20T08:17:45.7148950Z 73644a036d93d6b925a093911a7bc59787d0fe13",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 30,
+    "summary": "the merge commit's parents are `a1d7fb3` and `bd6a585`; `main` points at `73644a0`, is not protected, and has no required status checks.",
+    "command": "cd /tmp/ci-demo && gh api repos/jesselpalmer/codepail/commits/73644a036d93d6b925a093911a7bc59787d0fe13 --jq '{sha, parents: [.parents[].sha], message: (.commit.message|split(\"\\n\")[0]), date: .commit.committer.date}'; echo \"exit=$?\"; echo '--- branch main ---'; gh api repos/jesselpalmer/codepail/branches/main --jq '{name, sha: .commit.sha, protected, protection, protection_url}'; echo \"exit=$?\""
+  },
+  {
+    "n": 31,
+    "summary": "no rulesets apply to `main` (`[]`); the protection endpoint answers 404 \"Branch not protected\"; three workflows exist, all active, and `CI` was created at 07:45:01Z, the moment of its first run.",
+    "command": "cd /tmp/ci-demo && echo '--- rules for main ---'; gh api \"repos/jesselpalmer/codepail/rules/branches/main?per_page=100&page=1\"; echo \" exit=$?\"; echo '--- classic protection ---'; gh api repos/jesselpalmer/codepail/branches/main/protection; echo \" exit=$?\"; echo '--- workflows ---'; gh api \"repos/jesselpalmer/codepail/actions/workflows?per_page=100&page=1\" --jq '{total_count, workflows: [.workflows[] | {id, name, path, state, created_at, updated_at}]}'; echo \" exit=$?\""
+  },
+  {
+    "n": 32,
+    "summary": "`63639a9` is the commit that adds `.github/workflows/ci.yml`; the file does not exist at its parent `71f125a` (404), which is why the first two commits have no checks.",
+    "command": "cd /tmp/ci-demo && gh api repos/jesselpalmer/codepail/commits/63639a9666568cfa34bdb6e5c24d148a56589e08 > /tmp/ci-demo/commit-63639a9.json; echo \"exit=$?\"; jq -r '{sha, parents: [.parents[].sha], date: .commit.committer.date, stats, files: [.files[] | {filename, status, additions, deletions}]}' /tmp/ci-demo/commit-63639a9.json; echo '--- ci.yml at the commit before (71f125a) ---'; gh api \"repos/jesselpalmer/codepail/contents/.github/workflows/ci.yml?ref=71f125a19a4d00c7aa8cf9037d9bcdb26768a12a\" --jq '.path'; echo \"exit=$?\""
+  },
+  {
+    "n": 33,
+    "summary": "both failing assertions and the `HOME`-only installer environment already existed on the base commit `a28549f`; the PR head still sets `PYTHONDONTWRITEBYTECODE`.",
+    "command": "cd /tmp/ci-demo && mkdir -p /tmp/ci-demo/src-a28549f && gh api \"repos/jesselpalmer/codepail/contents/tests/test_install.py?ref=a28549f87286b94bdbdf2b6b4a576a2bbc4da743\" --jq '.content' | base64 -d > /tmp/ci-demo/src-a28549f/test_install.py; echo \"exit=${PIPESTATUS[0]} bytes=$(wc -c < /tmp/ci-demo/src-a28549f/test_install.py)\"; grep -n -E 'def test_invalid_extra_folders_write_nothing|def test_unknown_agent_writes_nothing|self.home.rglob\\(\"\\*\"\\)\\), before|self.home.iterdir\\(\\)\\}, \\{self.repo.name\\}|HOME=str\\(self.home\\)' /tmp/ci-demo/src-a28549f/test_install.py; echo '--- same grep at 63639a9 ---'; grep -n -E 'def test_invalid_extra_folders_write_nothing|def test_unknown_agent_writes_nothing|self.home.rglob\\(\"\\*\"\\)\\), before|self.home.iterdir\\(\\)\\}, \\{self.repo.name\\}|HOME=str\\(self.home\\)' /tmp/ci-demo/src-63639a9/test_install.py; echo '--- same grep at bd6a585 (PR head) ---'; grep -n -E 'def test_invalid_extra_folders_write_nothing|def test_unknown_agent_writes_nothing|self.home.rglob\\(\"\\*\"\\)\\), before|self.home.iterdir\\(\\)\\}, \\{self.repo.name\\}|HOME=str\\(self.home\\)|PYTHONDONTWRITEBYTECODE' /tmp/ci-demo/src-bd6a585/test_install.py"
+  },
+  {
+    "n": 34,
+    "summary": "`main` at `73644a0` carries the same workflow and the same test fix as the PR head.",
+    "command": "grep -n -E 'PYTHONDONTWRITEBYTECODE' /home/claude/codepail/tests/test_install.py; echo \"grep exit=$?\"; diff -q /home/claude/codepail/.github/workflows/ci.yml /tmp/ci-demo/src-bd6a585/ci.yml && echo \"ci.yml on local main (73644a0) is identical to the PR head version\"; diff -q /home/claude/codepail/tests/test_install.py /tmp/ci-demo/src-bd6a585/test_install.py && echo \"tests/test_install.py on local main (73644a0) is identical to the PR head version\"",
+    "excerpt": "72:        return {**os.environ, \"HOME\": str(self.home), \"PYTHONDONTWRITEBYTECODE\": \"1\", **extra}\ngrep exit=0\nci.yml on local main (73644a0) is identical to the PR head version\ntests/test_install.py on local main (73644a0) is identical to the PR head version",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 35,
+    "summary": "Refresh before reporting. at 08:41:47Z nothing had changed: PR merged, still 9 runs with only CI #1 failed, 5 of 5 checks green on `bd6a585` and 7 of 7 on `73644a0`.",
+    "command": "cd /tmp/ci-demo && date -u +%Y-%m-%dT%H:%M:%SZ; gh api repos/jesselpalmer/codepail/pulls/21 --jq '{state, merged, merged_at, head_sha: .head.sha, base_sha: .base.sha, merge_commit_sha, updated_at}'; echo \"exit=$?\"; gh api \"repos/jesselpalmer/codepail/actions/runs?per_page=100&page=1\" --jq '{total_count, runs: [.workflow_runs | sort_by(.created_at) | .[] | \"\\(.id) \\(.name) #\\(.run_number) attempt \\(.run_attempt) \\(.event) \\(.head_sha[0:7]) \\(.status)/\\(.conclusion)\"]}'; echo \"exit=$?\"; gh api \"repos/jesselpalmer/codepail/commits/bd6a5854acf8a0a62f5f1f6e4cc45818aa33650c/check-runs?per_page=100&page=1\" --jq '{total_count, runs: [.check_runs | sort_by(.name) | .[] | \"\\(.name): \\(.status)/\\(.conclusion)\"]}'; echo \"exit=$?\"; gh api \"repos/jesselpalmer/codepail/commits/73644a036d93d6b925a093911a7bc59787d0fe13/check-runs?per_page=100&page=1\" --jq '{total_count, runs: [.check_runs | sort_by(.name) | .[] | \"\\(.name): \\(.status)/\\(.conclusion)\"]}'; echo \"exit=$?\""
+  },
+  {
+    "n": 36,
+    "summary": "the exact run, job and commit links to cite, taken from the API responses.",
+    "command": "cd /tmp/ci-demo && jq -r '.workflow_runs | sort_by(.created_at) | .[] | select(.name==\"CI\") | \"\\(.run_number)\\t\\(.html_url)\"' /tmp/ci-demo/runs-p1.json; for run in 50598144747 50600821102 50600946970; do jq -r '.jobs[] | select(.name==\"test (macos-latest, 3.9)\") | \"\\(.name)\\t\\(.html_url)\"' /tmp/ci-demo/jobs-$run.json; done; jq -r '.html_url' /tmp/ci-demo/commit-16f37ab.json /tmp/ci-demo/commit-63639a9.json",
+    "excerpt": "1\thttps://github.com/jesselpalmer/codepail/actions/runs/50597996231\n2\thttps://github.com/jesselpalmer/codepail/actions/runs/50598144747\n3\thttps://github.com/jesselpalmer/codepail/actions/runs/50600369963\n4\thttps://github.com/jesselpalmer/codepail/actions/runs/50600607410\n5\thttps://github.com/jesselpalmer/codepail/actions/runs/50600821102\n6\thttps://github.com/jesselpalmer/codepail/actions/runs/50600946970\ntest (macos-latest, 3.9)\thttps://github.com/jesselpalmer/codepail/actions/runs/50598144747/job/156126779191\ntest (macos-latest, 3.9)\thttps://github.com/jesselpalmer/codepail/actions/runs/50600821102/job/156135103030\ntest (macos-latest, 3.9)\thttps://github.com/jesselpalmer/codepail/actions/runs/50600946970/job/156135501207\nhttps://github.com/jesselpalmer/codepail/commit/16f37ab665a0d8401b011448803319a6cb742d9b\nhttps://github.com/jesselpalmer/codepail/commit/63639a9666568cfa34bdb6e5c24d148a56589e08",
+    "excerpt_source": "Replayed after the run from the API responses and logs the run saved in /tmp/ci-demo; the command is unchanged."
+  },
+  {
+    "n": 37,
+    "summary": "Dead end. the failed run has no artifacts, so nothing shows what was inside `Library`; the output folder `ci-pr-21` exists.",
+    "command": "cd /tmp/ci-demo && gh api \"repos/jesselpalmer/codepail/actions/runs/50597996231/artifacts?per_page=100&page=1\" --jq '{total_count, names: [.artifacts[].name]}'; echo \"exit=$?\"; ls -la /home/claude/work/demo-runs/ 2>&1 | head -20"
+  },
+  {
+    "n": 38,
+    "summary": "the output folder is empty and writable.",
+    "command": "id -un; ls -la /home/claude/work/demo-runs/ci-pr-21/; test -w /home/claude/work/demo-runs/ci-pr-21 && echo writable"
+  },
+  {
+    "n": 39,
+    "summary": "Write the report (file tool). Wrote `/home/claude/work/demo-runs/ci-pr-21/report.md`. Established: nothing new; this is the report for the user."
+  },
+  {
+    "n": 40,
+    "summary": "all 12 links in the report appear verbatim in the API responses, and every log line the report quotes is in the failed job's log word for word.",
+    "command": "cd /tmp/ci-demo && R=/home/claude/work/demo-runs/ci-pr-21/report.md; echo '--- links in report vs API data ---'; grep -o 'https://[^) ]*' \"$R\" | sort -u | while read -r u; do if grep -qF \"\\\"$u\\\"\" /tmp/ci-demo/*.json; then echo \"found  $u\"; else echo \"MISSING $u\"; fi; done; echo '--- quoted log lines vs log (timestamps stripped) ---'; cut -c30- /tmp/ci-demo/job-156126324793.log > /tmp/ci-demo/job-156126324793.notime.log; for s in 'FAIL: test_unknown_agent_writes_nothing (test_install.InstallerTests)' '    self.assertEqual({p.name for p in self.home.iterdir()}, {self.repo.name})' 'AssertionError: Items in the first set but not the second:' \"'Library'\" 'First list contains 74 additional elements.' 'Using CPython 3.9.6 interpreter at: /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/python3' 'FAILED (failures=8, skipped=1)'; do n=$(grep -cxF -- \"$s\" /tmp/ci-demo/job-156126324793.notime.log); echo \"$n x  $s\"; done; echo '--- sizes ---'; wc -lw \"$R\""
+  },
+  {
+    "n": 41,
+    "summary": "Edit the report (file tool). Edited the `bd6a585` row of the report's checks table twice, to add that the PR head's macOS 3.9 job checked out `f9848a2`, GitHub's merge of the head into `main` at `a1d7fb3` (from step 29). Established: nothing new."
+  },
+  {
+    "n": 42,
+    "summary": "Write this log (file tool). Wrote `/home/claude/work/demo-runs/ci-pr-21/actions.md`, then reworded the note under step 24 to mention the unchanged triggers and matrix. Established: nothing new."
+  },
+  {
+    "n": 43,
+    "summary": "Final check. no file in the checkout (its `.git` folder included) changed after step 3, HEAD is still `73644a0`, both deliverables exist, and neither contains a private link or credential. This step was added to the log with the file tool after it ran. No command ran after it.",
+    "command": "echo '--- files in the checkout changed since this run began (expect none) ---'; find /home/claude/codepail -newer /tmp/ci-demo/pr21.json | head -20; echo \"find exit=$?\"; git -C /home/claude/codepail rev-parse HEAD; echo '--- deliverables ---'; ls -la /home/claude/work/demo-runs/ci-pr-21/; grep -c '^```sh$' /home/claude/work/demo-runs/ci-pr-21/actions.md; grep -n -i -E 'claude\\.ai|session_|token|ghp_|ghs_|X-Amz|sig=' /home/claude/work/demo-runs/ci-pr-21/report.md /home/claude/work/demo-runs/ci-pr-21/actions.md; echo \"secret-grep exit=$?\""
+  },
+  {
+    "n": 44,
+    "summary": "Final read and one correction (file tool). Read `report.md` once more and reworded the first row of its checks table. The row had said `63639a9` was already the head when the PR was opened, which the evidence does not establish (the push time is unknown). It now says only that `63639a9` adds `ci.yml` and that CI #1 was the workflow's first run (steps 31 and 32). Established: nothing new."
+  }
+]

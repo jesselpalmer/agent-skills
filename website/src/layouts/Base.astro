@@ -1,0 +1,91 @@
+---
+import type { ComponentProps } from 'astro/types';
+import Analytics from '../components/Analytics.astro';
+import Ext from '../components/Ext.astro';
+import Head from '../components/Head.astro';
+import Logo from '../components/Logo.astro';
+import { counterNames } from '../lib/analytics.ts';
+import { HEAD_SCRIPT } from '../lib/head-script.ts';
+import { analytics } from '../lib/site-analytics.ts';
+import { listJoin } from '../lib/text.ts';
+import { commitUrl, issuesUrl, pagePath, releaseStatus, repoUrl, shortCommit, site, sourceUrl } from '../site.ts';
+// Brand colors first, then the fonts, then the site's one stylesheet.
+import '../../../brand/tokens.css';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
+import '../styles/fonts.css';
+import '../styles/site.css';
+
+/** Everything the page's <head> takes, and which section of the site the page is in. */
+type Props = ComponentProps<typeof Head> & {
+  /** Classes for <main>, such as the page's own layout. */
+  class?: string | undefined;
+};
+
+const { class: className, ...head } = Astro.props;
+const path = pagePath(Astro.url.pathname);
+// Skills and Runs on a skill's or a run's own page mark their section ("true"); a page marks itself ("page").
+const nav = [
+  { href: '/skills', label: 'Skills', section: '/skills' },
+  { href: '/#runs', label: 'Runs', section: '/runs' },
+  { href: '/start', label: 'Get started', section: '/start' },
+  { href: '/trust', label: 'Trust', section: '/trust' },
+  { href: '/about', label: 'About', section: '/about' },
+];
+const current = (section: string) => (path === section ? 'page' : path.startsWith(`${section}/`) ? 'true' : undefined);
+// Only builds that count visits say so (lib/analytics.ts).
+const counters = counterNames(analytics);
+const { author } = site;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head {...head} />
+    <script is:inline set:html={HEAD_SCRIPT} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label={`${site.name}, home`} aria-current={path === '/' ? 'page' : undefined}><Logo /></a>
+        <Ext class="bar-gh" href={repoUrl}>GitHub</Ext>
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+        <nav id="site-nav" class="site-nav" aria-label="Site">
+          <ul>
+            {nav.map((item) => <li><a href={item.href} aria-current={current(item.section)}>{item.label}</a></li>)}
+            <li class="nav-gh"><Ext href={repoUrl}>GitHub</Ext></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class={className} tabindex="-1">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap foot">
+        <div class="colophon" id="site-made">
+          <p class="colophon-head">Made and maintained by {author.name}.</p>
+          <p>Named for the lunch pail you carry to work every day: nothing fancy, packed with what the job needs.</p>
+          <p class="colophon-links"><Ext href={author.github}>Jesse on GitHub</Ext> <span class="sep" aria-hidden="true">·</span> {author.website !== null ? <Ext href={author.website}>Personal site</Ext> : <span class="todo">[personal site]</span>} <span class="sep" aria-hidden="true">·</span> <a href="/about">About the project</a></p>
+        </div>
+        <div class="foot-meta">
+          <ul class="foot-links">
+            <li><Ext href={repoUrl}>Repository</Ext></li>
+            <li><Ext href={issuesUrl}>Report a problem</Ext></li>
+            <li><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext></li>
+            <li><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext></li>
+          </ul>
+          <p class="foot-note">Shown at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>. {releaseStatus()} Warranty: none. <Ext href={sourceUrl('LICENSE')}>{site.license} licensed</Ext>. For agents: <a href="/llms.txt"><code>llms.txt</code></a>.</p>
+          {counters.length > 0 && <p class="foot-note">Visits are counted by {listJoin(counters)}, without cookies.</p>}
+        </div>
+      </div>
+    </footer>
+    <div class="vh" id="site-live" aria-live="polite"></div>
+    <script>
+      import { enhance } from '../scripts/site.ts';
+      enhance();
+    </script>
+    {counters.length > 0 && <Analytics settings={analytics} />}
+  </body>
+</html>

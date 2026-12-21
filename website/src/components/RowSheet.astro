@@ -1,0 +1,49 @@
+---
+/**
+ * What a parts-list row opens to: what the skill does by default, one prompt to try, how to
+ * install just this one, and the way to its own page and its recorded run. Rules, phrases and
+ * files are on the skill's own page.
+ */
+import CommandBlock from './CommandBlock.astro';
+import Md from './Md.astro';
+import PublishNote from './PublishNote.astro';
+import PromptLine from './PromptLine.astro';
+import type { Demo } from '../lib/demos.ts';
+import { tryPrompt } from '../lib/content.ts';
+import { getRepository, type Skill } from '../lib/repo/index.ts';
+import { installerCommand } from '../lib/readme-content.ts';
+
+interface Props {
+  skill: Skill;
+  run?: Demo | undefined;
+  /** Starts the ids in the sheet, which must be unique on the page. */
+  prefix: string;
+}
+
+const { skill, run, prefix } = Astro.props;
+const repo = getRepository();
+const example = tryPrompt(repo, skill);
+---
+
+<div class="row-sheet">
+  {skill.catalog.reach === 'publishes' && <PublishNote />}
+  <div class="row-cols">
+    <dl class="sheet">
+      <div><dt>By default</dt><dd><p><Md text={skill.catalog.bare} /></p></dd></div>
+      <div>
+        <dt>More</dt>
+        <dd><ul class="plain links"><li><a href={`/skills/${skill.name}`}>Full page for <code>{skill.name}</code>: rules, phrases, files and source</a></li>{run !== undefined && <li><a href={`/runs/${run.id}`}>Recorded run of <code>{skill.name}</code>: {run.question}</a></li>}</ul></dd>
+      </div>
+    </dl>
+    <dl class="sheet">
+      <div><dt>Try it</dt><dd><PromptLine skill={example.skill} text={example.text} id={`${prefix}-${skill.name}-try`} /></dd></div>
+      <div>
+        <dt>Install just this one</dt>
+        <dd>
+          <CommandBlock lines={installerCommand(skill.name)} what={`the install command for ${skill.name}`} />
+          <p class="quiet">{skill.installs.length === 0 ? 'Links this skill and nothing else.' : <>Also links {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>}</p>
+        </dd>
+      </div>
+    </dl>
+  </div>
+</div>

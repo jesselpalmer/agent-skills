@@ -1,0 +1,104 @@
+name: Website
+
+# The site is built from website/ and the repository files and folders listed in
+# website/src/lib/repo/inputs.ts (website/README.md, under "Where the content comes from", says
+# what the site takes from each), so a change to any of them can change a page.
+# website/tests/unit/inputs.test.ts checks that both lists of paths below name every one.
+# The unit tests run install.py (with the runner's python3) to check the output the site shows.
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - skills/**
+      - tests/**
+      - README.md
+      - CONTRIBUTING.md
+      - install.py
+      - LICENSE
+      - brand/**
+      - .github/workflows/**
+  pull_request:
+    paths:
+      - website/**
+      - skills/**
+      - tests/**
+      - README.md
+      - CONTRIBUTING.md
+      - install.py
+      - LICENSE
+      - brand/**
+      - .github/workflows/**
+  schedule:
+    # Outside sites change on their own, so their links are checked weekly.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The weekly link check and a push to main share a ref, so the event keeps them from canceling
+# each other.
+concurrency:
+  group: website-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: website
+
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The link check reads files at the commit the recorded runs used, which is in the history.
+          fetch-depth: 0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      # The site with made-up visit counter IDs, for the browser tests and Lighthouse.
+      - run: npm run build:analytics
+      - run: npm run check:links
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run screenshots
+      # Uses the runner's Google Chrome.
+      - id: lighthouse
+        run: npm run lighthouse
+      # Puts the scores in the job summary, so a failure can be read without the artifact.
+      - if: ${{ !cancelled() && steps.lighthouse.outcome != 'skipped' }}
+        run: npm run lighthouse:summary
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: website-reports
+          path: |
+            website/playwright-report/
+            website/screenshots/
+            website/.lighthouseci/
+          if-no-files-found: ignore
+          # Lighthouse writes its reports to a dot folder, which the action skips by default.
+          include-hidden-files: true
+
+  external-links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:external

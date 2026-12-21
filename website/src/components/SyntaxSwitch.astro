@@ -1,0 +1,33 @@
+---
+/**
+ * The reader's agent, which chooses how every example prompt on the site is shown and copied:
+ * /name, $name, or asking for the skill by name, from the README's "How to run a skill" table.
+ * Three native radios: without the script they switch the prompts on this page (site.css); with
+ * it the choice is kept for every page (scripts/site.ts). One per page, beside its first prompt.
+ */
+import { SYNTAXES } from '../lib/head-script.ts';
+import { getRepository } from '../lib/repo/index.ts';
+import { listJoin } from '../lib/text.ts';
+
+interface Props {
+  /** Starts the radios' name, which must be unique on the page. */
+  prefix: string;
+  legend?: string;
+}
+
+const { prefix, legend = 'Your agent' } = Astro.props;
+const rows = getRepository().readme.invocation;
+const total = rows.reduce((sum, row) => sum + row.agents.length, 0);
+// The form most agents share is named by its first agent and "most agents", as one short label.
+const label = (agents: readonly string[]) => (agents.length * 2 > total && agents.length > 1 ? `${agents[0]} and most agents` : listJoin(agents));
+const options = SYNTAXES.map((style) => {
+  const row = rows.find((r) => r.style === style);
+  if (row === undefined) throw new Error(`README's "How to run a skill" table has no ${style} row.`);
+  return { style, label: label(row.agents) };
+});
+---
+
+<fieldset class="seg syn-switch">
+  <legend class="label">{legend}</legend>
+  <div class="seg-opts">{options.map((option, i) => <label class="seg-opt"><input class="syn-in" type="radio" name={`${prefix}-syntax`} value={option.style} checked={i === 0} /><span>{option.label}</span></label>)}</div>
+</fieldset>

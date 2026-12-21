@@ -1,0 +1,53 @@
+---
+/**
+ * Fig. 1: Codepail, opened up. The pail's bail, lid and grip over one tier per job, each tier
+ * holding one reach mark per skill (lib/pail.ts), with the key beside each tier as real text at
+ * every width, a legend of the four marks and a caption. Only the job names are links, to their
+ * groups in the parts list; each skill is named with its reach in words for people who can't see
+ * the marks.
+ */
+import Figure from './Figure.astro';
+import ReachGlyph from './ReachGlyph.astro';
+import { figLid, figTier } from '../lib/pail.ts';
+import { REACH_LEVELS } from '../lib/reach.ts';
+import { getRepository } from '../lib/repo/index.ts';
+import { numberWord } from '../lib/text.ts';
+import { site } from '../site.ts';
+
+interface Props {
+  id: string;
+  /** Where the job names lead: the parts list on this page, or the one on /skills. */
+  partsOn: 'this page' | '/skills';
+}
+
+const { id, partsOn } = Astro.props;
+const repo = getRepository();
+const label = new Map(repo.reach.map((level) => [level.id, level.label]));
+const lid = figLid();
+const tiers = repo.jobs.map((job, i) => ({
+  job,
+  tier: figTier(i, repo.jobs.length, { skills: job.skills.map((skill) => ({ name: skill.name, level: REACH_LEVELS[skill.catalog.reach] })) }),
+}));
+const legend = repo.reach.map((level) => ({ ...level, count: repo.skills.filter((s) => s.catalog.reach === level.id).length }));
+const piece = (viewBox: string, body: string) => `<svg class="fig1-piece" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
+const jobHref = (jobId: string) => `${partsOn === '/skills' ? '/skills' : ''}#job-${jobId}`;
+---
+
+<Figure number={1} id={id} class="fig-1" markdown={false}>
+  <div class="fig1" style={`--fig-n:${repo.jobs.length}`}>
+    <ol class="fig1-rows">
+      <li class="fig1-row fig1-lid" aria-hidden="true"><span class="fig1-draw" set:html={piece(lid.viewBox, lid.body)} /></li>
+      {
+        tiers.map(({ job, tier }, i) => (
+          <li class="fig1-row" style={`--i:${i + 1};--e:${tier.edge}`}>
+            <span class="fig1-draw" set:html={piece(tier.viewBox, tier.body)} />
+            <span class="fig1-no" aria-hidden="true"><span class="balloon">{job.number}</span></span>
+            <span class="fig1-key"><a class="key-job" href={jobHref(job.id)}><span class="vh">{job.number}. </span><span class="label">{job.short}</span></a><span class="key-skills">{job.skills.map((skill, j) => <>{j > 0 && ' '}<span class="key-skill"><code>{skill.name}</code><span class="vh">, {label.get(skill.catalog.reach)?.toLowerCase()}{j === job.skills.length - 1 ? '.' : ';'}</span></span></>)}</span></span>
+          </li>
+        ))
+      }
+    </ol>
+    <ul class="fig1-legend" aria-label={`The ${numberWord(legend.length)} reach marks and how many skills carry each`}>{legend.map((level) => <li><ReachGlyph level={level.id} /><span class="lg-name">{level.label}</span><span class="lg-n">{level.count}</span></li>)}</ul>
+  </div>
+  <Fragment slot="caption">{site.name}, opened up: {numberWord(repo.jobs.length)} jobs, {repo.skills.length} skills. Each mark is one skill, filled by how far it can reach when you add no limits.</Fragment>
+</Figure>
