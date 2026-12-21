@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { installerOption, installerOptions } from '../../src/lib/installer-options.ts';
 
@@ -5,6 +7,25 @@ import { installerOption, installerOptions } from '../../src/lib/installer-optio
 const SWITCH = 'action="store_true"';
 
 describe("the installer's options", () => {
+  test("match what install.py --help shows: each option, its value's name, and its choices, each named in its help text", () => {
+    // A wide terminal keeps each option on a line of its own, with its help after two spaces or on the next line.
+    const run = spawnSync('python3', [path.resolve('..', 'install.py'), '--help'], { encoding: 'utf8', env: { ...process.env, COLUMNS: '1000' } });
+    expect(run.status, run.stderr).toBe(0);
+    const shown = [...run.stdout.matchAll(/^ {2}(-\S.*?)(?: {2,}|$)/gm)].map((m) => {
+      const long = (m[1] ?? '').split(', ').find((part) => part.startsWith('--')) ?? '';
+      const [, flag = '', takes = null] = /^(--[a-z][a-z-]*)(?: (.+))?$/.exec(long) ?? [];
+      return { flag, takes };
+    });
+    const options = installerOptions();
+    expect(options.map((o) => o.flag)).toEqual(shown.map((s) => s.flag).filter((flag) => flag !== '--help'));
+    for (const { flag, takes } of shown.filter((s) => s.flag !== '--help')) {
+      const option = installerOption(flag, options);
+      const choices = /^\{(.*)\}$/.exec(takes ?? '')?.[1]?.split(',');
+      expect(option.metavar, flag).toBe(choices === undefined ? takes : null);
+      for (const choice of choices ?? []) expect(option.help, `${flag} ${choice}`).toMatch(new RegExp(`(?<![\\w-])${choice.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`));
+    }
+  });
+
   test('are read from install.py with their help text', () => {
     const options = installerOptions();
     expect(options.map((o) => o.flag)).toEqual(['--agent', '--into', '--no-detect', '--dry-run']);
@@ -79,8 +100,13 @@ describe("the installer's options", () => {
     expect(() => installerOptions(`parser.add_argument("--z", ${SWITCH}, help="Use (this \\\none.")\n`)).toThrow(/could not read the help text of --z/);
     // A single-quoted string goes on past one too.
     expect(installerOptions(`parser.add_argument("--s", ${SWITCH}, default='a (\\\nb', help="S.")\n`)).toEqual([{ flag: '--s', metavar: null, help: 'S.' }]);
-    // Quotes inside a triple-quoted string are its text, not strings of their own.
+    // Quotes inside a triple-quoted string are its text, not strings of their own, and so are three that a backslash escapes.
     expect(installerOptions(`parser.add_argument("--q", ${SWITCH}, help="""Say ""hi"" now.""")\n`)).toEqual([{ flag: '--q', metavar: null, help: 'Say ""hi"" now.' }]);
+    expect(installerOptions(`parser.add_argument("--q", ${SWITCH}, help="""Say \\"""hi\\""" now.""")\n`)).toEqual([{ flag: '--q', metavar: null, help: 'Say """hi""" now.' }]);
+    const docstring = `"""Quote \\""" here."""\nparser.add_argument("--a", ${SWITCH}, help="A.")\nparser.add_argument("--b", ${SWITCH}, help="B.")\n`;
+    expect(installerOptions(docstring).map((o) => o.flag)).toEqual(['--a', '--b']);
+    // A call inside a string is none.
+    expect(installerOptions(`'''parser.add_argument("--fake", ${SWITCH}, help="No.")'''\nparser.add_argument("--real", ${SWITCH}, help="Yes.")\n`).map((o) => o.flag)).toEqual(['--real']);
     expect(() => installerOptions(`x = 1\nparser.add_argument("--w", ${SWITCH}, help="Open."\n`)).toThrow(/^install\.py line 2: the website found no "\)" that closes this add_argument call\./);
   });
 
@@ -158,21 +184,38 @@ describe("the installer's options", () => {
 
   test("refuse choices written in a way the website can't read, though some of them are strings", () => {
     const agents = 'AGENTS = {"claude": 1, "codex": 2}\n';
-    for (const choices of ['sorted(AGENTS) + ["all"]', '[a for a in AGENTS if a != "x"]', '(*GONE, "all")', '("all", AGENTS)', '{"a": 1}', '("a") + ("b")']) {
+    // ("all") is one string, whose letters argparse would take for the choices.
+    for (const choices of ['sorted(AGENTS) + ["all"]', '[a for a in AGENTS if a != "x"]', '(*GONE, "all")', '("all", AGENTS)', '{"a": 1}', '("a") + ("b")', '("all")']) {
       expect(() => installerOptions(`${agents}parser.add_argument("--agent", choices=${choices}, help="a, b, all, x, claude, codex.")\n`), choices).toThrow(
         `--agent takes one of its choices (choices=${choices}), which the website can't read, and has no metavar.`,
       );
     }
-    // Nor a name assigned twice, or as anything but strings.
-    for (const assigned of ['AGENTS = {"claude": 1}\nAGENTS = {"codex": 2}\n', 'AGENTS = {NAME: 1}\n', 'AGENTS = make()\n']) {
+    // Nor a name assigned twice, as anything but strings, or changed after it is assigned.
+    const assignments = [
+      'AGENTS = {"claude": 1}\nAGENTS = {"codex": 2}\n',
+      'AGENTS = {NAME: 1}\n',
+      'AGENTS = make()\n',
+      'AGENTS = ("claude")\n',
+      'AGENTS = {"claude": 1} | EXTRA\n',
+      'AGENTS = ["claude"] + MORE\n',
+      'AGENTS = {"claude": 1}\nAGENTS["codex"] = 2\n',
+      'AGENTS = {"claude": 1}\nAGENTS |= {"codex": 2}\n',
+      'AGENTS = {"claude": 1}\nAGENTS.update(codex=2)\n',
+    ];
+    for (const assigned of assignments) {
       expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(/\(choices=AGENTS\), which the website can't read/);
     }
   });
 
-  test('refuse nargs on an option, which --help shows in a way the site does not', () => {
+  test('refuse nargs on an option, which --help shows in a way the site does not, and arguments it cannot see', () => {
     expect(() => installerOptions('parser.add_argument("--into", nargs="?", metavar="FOLDER", help="A folder.")\n')).toThrow(
       /the website shows one value after --into, and its nargs="\?" makes --help show it another way\. Remove nargs/,
     );
+    for (const unpacked of ['**{"nargs": "+"}', '**EXTRA', '*MORE']) {
+      expect(() => installerOptions(`parser.add_argument("--into", metavar="FOLDER", help="A folder.", ${unpacked})\n`), unpacked).toThrow(
+        "install.py: the website can't read the arguments of --into that are unpacked with * or **. Write them out.",
+      );
+    }
   });
 
   test('refuse a call whose names it cannot read, rather than take it for a positional argument', () => {
