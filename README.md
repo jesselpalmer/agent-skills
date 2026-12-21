@@ -162,9 +162,9 @@ If you have Node.js 22.20 or later (what skills 1.11.0 requires) and use the [sk
 npx skills add jesselpalmer/codepail -g --skill '*'
 ```
 
-`npx codepail` is a shorter way to run that command. It runs `npx skills add jesselpalmer/codepail` with `-g --skill '*'`, or with the options you give it instead, such as `npx codepail -p --skill prune`. Everything below about the skills CLI applies to it too. On 2026-12-21, `codepail` 0.0.1 installed all 17 skills this way in a fresh home folder and linked them into `~/.claude/skills` for Claude Code, which it detected.
+[`npx codepail`](https://www.npmjs.com/package/codepail) is a shorter way to run that command. It runs the latest skills CLI without asking first, as `npx skills add jesselpalmer/codepail` with `-g --skill '*'`, or with the options you give it instead, such as `npx codepail -p --skill prune`. Everything below about the skills CLI applies to it too. On 2026-12-21, `codepail` 0.0.1 installed all 17 skills this way in a fresh home folder and linked them into `~/.claude/skills` for Claude Code, which it detected.
 
-By default it keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. It asks which agents to install for; to name them instead, add `-a` followed by the agents, such as `-a opencode`. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
+By default the skills CLI keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. It asks which agents to install for; to name them instead, add `-a` followed by the agents, such as `-a opencode`. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
 
 The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
 
