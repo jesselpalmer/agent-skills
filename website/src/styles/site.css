@@ -470,6 +470,23 @@ html.js[data-syn="dollar"] .syn-dollar,
 html:not(.js) body:has(.syn-in[value="dollar"]:checked) .syn-dollar,
 html.js[data-syn="name"] .syn-name,
 html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inline; }
+/* In the Install steps the switch sits under its prompt, so a form that
+   wraps to one more line would push the switch down under the pointer.
+   There all three forms share one grid cell and the hidden ones keep their
+   room (visibility, not display), so the box keeps the height of the
+   longest form whichever is chosen. "html" and the doubled class outrank
+   the display rules above. */
+html .proc-prompt .prompt { display: grid; }
+html .proc-prompt .syn.syn { display: block; grid-area: 1 / 1; visibility: hidden; }
+html .proc-prompt .syn-slash.syn,
+html.js[data-syn="dollar"] .proc-prompt .syn-dollar.syn,
+html:not(.js) body:has(.syn-in[value="dollar"]:checked) .proc-prompt .syn-dollar.syn,
+html.js[data-syn="name"] .proc-prompt .syn-name.syn,
+html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-name.syn { visibility: visible; }
+html.js[data-syn="dollar"] .proc-prompt .syn-slash.syn,
+html.js[data-syn="name"] .proc-prompt .syn-slash.syn,
+html:not(.js) body:has(.syn-in[value="dollar"]:checked) .proc-prompt .syn-slash.syn,
+html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-slash.syn { visibility: hidden; }
 
 /* a segmented control made of native radios */
 .seg { border: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -551,27 +568,63 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
 
 /* ================================================================= Home */
 
-/* ----------------------------------------------------------------- cover */
+/* ----------------------------------------------------------------- cover
+   The first screen says one thing: the H1, one paragraph, two ways in and
+   the drawing. Everything to copy is in the next section, Install, so the
+   cover has room around it. */
 .cover > .wrap { padding-top: 48px; }
-.cover-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
-.cover-label { color: var(--accent); margin-bottom: 16px; }
-.cover h1 { margin-bottom: 24px; }
-.cover .lead { margin-bottom: 12px; }
-.cover-agents { margin-bottom: 24px; color: var(--ink-2); }
+.cover-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; }
+.cover-label { color: var(--accent); margin-bottom: 20px; }
+.cover h1 { font-size: clamp(2.75rem, 6.4vw, 5.25rem); margin-bottom: 32px; }
+.cover .lead { max-width: 29em; margin-bottom: 40px; }
+.cover-actions { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 32px; }
+.cover-agents { color: var(--ink-2); font-size: var(--s-16); }
 .cover-agents .label { color: var(--ink-3); margin-right: 8px; }
 .cover-agents a { white-space: nowrap; }
+
+/* a link drawn as a control, in ink like Copy: never a filled oxide button */
+.action {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: 0 20px;
+  font: 600 var(--s-14)/1 var(--font-text);
+  font-stretch: 122%; letter-spacing: .07em; text-transform: uppercase;
+  border: 1.5px solid var(--ink);
+  color: var(--ink); background: var(--bg);
+  text-decoration: none;
+}
+.action-main { background: var(--ink); color: var(--bg); }
+@media (hover: hover) {
+  .action:hover { background: var(--ink); color: var(--bg); }
+  .action-main:hover { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+}
+@media (max-width: 479px) {
+  .cover-actions { flex-direction: column; align-items: stretch; }
+  .action { justify-content: center; }
+}
+
+@media (min-width: 640px) {
+  .cover > .wrap { padding-top: 72px; }
+}
+@media (min-width: 1100px) {
+  .cover > .wrap { padding-top: 96px; }
+  .cover-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+  .cover-text { grid-column: span 7; padding-bottom: 32px; }
+  .cover-fig { grid-column: 8 / span 5; }
+  .cover .lead { font-size: 1.25rem; line-height: 1.55; }
+}
+
+/* Install: the three steps, with what can push and merge beside them */
+.install-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
 .cover-reach {
   display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px;
-  margin-top: 16px; max-width: 40em;
+  max-width: 40em;
   color: var(--ink-2);
 }
 .cover-reach .reach-glyph { margin-top: 4px; color: var(--ink); }
 .cover-reach b { color: var(--ink); }
-
 @media (min-width: 1100px) {
-  .cover-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: start; }
-  .cover-text { grid-column: span 7; }
-  .cover-fig { grid-column: span 5; padding-top: 8px; }
+  .install-grid { grid-template-columns: minmax(0, 1fr) 17em; gap: 48px; align-items: start; }
+  .cover-reach { padding-top: 12px; border-top: 1px solid var(--rule-strong); }
 }
 
 /* the install procedure: three numbered steps on one panel */
@@ -610,7 +663,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inlin
 .strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 48px;
+  margin-top: 64px;
   border-top: 1px solid var(--rule-strong);
 }
 .strip > div { padding: 12px 16px 16px 0; border-bottom: 1px solid var(--rule); }

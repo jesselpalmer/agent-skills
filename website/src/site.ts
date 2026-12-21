@@ -23,7 +23,7 @@ export const site = {
     name: 'Jesse Palmer',
     github: 'https://github.com/jesselpalmer',
     /** The maintainer's personal site, or null until the maintainer names one: pages then leave the link out. */
-    website: null as string | null,
+    website: 'https://jesselpalmer.com' as string | null,
   },
   /** An SPDX license id: the structured data links to opensource.org/licenses/<id>, and LICENSE must start "<id> License" (about.astro). */
   license: 'MIT',
