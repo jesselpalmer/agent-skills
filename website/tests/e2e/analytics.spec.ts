@@ -85,14 +85,14 @@ test.describe('with JavaScript', () => {
     });
   });
 
-  test('the page names its counters and says it counts visits without cookies', async ({ page, context }) => {
+  test('the page names its counters', async ({ page, context }) => {
     await answerOutsideRequests(context);
     await page.goto('/');
     expect(await settingsOf(page)).toEqual({
       posthog: { token: 'phc_codepailtestbuild', host: 'https://us.i.posthog.com' },
       statcounter: { project: '0', security: '00000000' },
     });
-    await expect(page.locator('.foot-note').filter({ hasText: 'Visits' })).toHaveText('Visits are counted by Statcounter and PostHog, without cookies.');
+    await expect(page.locator('.foot-note').filter({ hasText: 'Visits' })).toHaveText('Visits are counted by Statcounter and PostHog.');
   });
 
   test("Statcounter's counter loads after the page, without cookies, and the policy lets its hits through", async ({ page, context }) => {
@@ -117,7 +117,7 @@ test.describe('with JavaScript', () => {
     expect(problems).toEqual([]);
   });
 
-  test('PostHog starts in cookieless mode, stores nothing and sends page views the policy allows', async ({ page, context }) => {
+  test('PostHog sends page views with a stored visitor ID, and the policy allows them', async ({ page, context }) => {
     const outside = await answerOutsideRequests(context);
     const problems = await watchProblems(page);
     const sent = page.waitForRequest((request) => request.url().startsWith('https://us.i.posthog.com/') && request.method() === 'POST');
@@ -129,10 +129,16 @@ test.describe('with JavaScript', () => {
     const gzipped = body[0] === 0x1f && body[1] === 0x8b;
     const payload = JSON.parse((gzipped ? gunzipSync(body) : body).toString('utf8')) as { batch: { event: string; properties: object }[] };
     const pageview = payload.batch.find((event) => event.event === '$pageview');
-    expect(pageview?.properties).toMatchObject({ distinct_id: '$posthog_cookieless', $cookieless_mode: true, $pathname: '/start' });
+    expect(pageview?.properties).toMatchObject({ $pathname: '/start' });
+    // Not cookieless mode, whose events PostHog drops unless the project turns on Cookieless tracking.
+    expect(pageview?.properties).not.toHaveProperty('$cookieless_mode');
+    expect(pageview?.properties).not.toMatchObject({ distinct_id: '$posthog_cookieless' });
     expect(outside.map((request) => request.url())).toContain('https://us-assets.i.posthog.com/array/phc_codepailtestbuild/config');
-    expect(await context.cookies()).toEqual([]);
-    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    // PostHog keeps its visitor ID on this site only: a first-party cookie or local storage, nothing else.
+    const cookies = (await context.cookies()).map((cookie) => cookie.name);
+    const stored = await page.evaluate(() => Object.keys(localStorage));
+    expect([...cookies, ...stored]).toContain('ph_phc_codepailtestbuild_posthog');
+    expect(cookies.every((name) => name.startsWith('ph_'))).toBe(true);
     expect(problems).toEqual([]);
   });
 
