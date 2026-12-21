@@ -91,6 +91,10 @@ const strip = [
     </div>
   </Section>
 
+  <Section id="skills" label="Skills" heading={`${count} skills, ${numberWord(repo.jobs.length)} jobs.`} lead="Each is a Markdown file your agent reads. Open a row for a prompt to try and the command that installs just that skill.">
+    <div slot="wide"><PartsList prefix="home" groupHeading="h3" /></div>
+  </Section>
+
   <Section id="runs" label="Runs" heading={`${capitalize(numberWord(demos.length))} recorded runs on ${site.name}\u2019s own code.`}>
     <Fragment slot="lead">Each ran on {site.name}’s own repository at commit <code>{short}</code>: {recording.model} in a cloud session on {recording.platform}, given the skill file and the prompt. The reports are shown as the agents wrote them, with what they could not verify.</Fragment>
     <div class="runs tabbed" slot="wide">
@@ -110,10 +114,6 @@ const strip = [
       }
       <p class="runs-note quiet">Commands are shown as each agent logged them. Output appears only where the recording has it: the ci run’s was replayed afterwards from the API responses and logs the run saved, the panel run’s comes from the lead’s log and the reviewers’ reports, and the coverage run’s log kept none. {NOT_RECORDED} Each run’s page says what was logged and what was not.</p>
     </div>
-  </Section>
-
-  <Section id="skills" label="Skills" heading={`${count} skills, ${numberWord(repo.jobs.length)} jobs.`} lead="Each is a Markdown file your agent reads. Open a row for a prompt to try and the command that installs just that skill.">
-    <div slot="wide"><PartsList prefix="home" groupHeading="h3" /></div>
   </Section>
 
   <Section id="control" label="Control" heading="You set the stopping point." lead={`${capitalize(numberWord(publishers.length))} skills can go all the way to a merge when you run them by name. Each one stops where you tell it to, and reports.`} class="band">
