@@ -1,0 +1,29 @@
+---
+/**
+ * Short Markdown text from the repository or the catalog, such as a quote with **bold** or a
+ * `code span`, rendered inline. Plain text skips the Markdown processor. Text from a recorded run
+ * keeps any HTML in it as text, and its flattened commands become code (recordedSummary).
+ */
+import { getRepository } from '../lib/repo/index.ts';
+import { RECORDING_FOLDER, recordedSummary, renderInline } from '../lib/markdown.ts';
+import { readmeAnchors } from '../lib/readme-content.ts';
+
+interface Props {
+  text: string;
+  /** Repository path the text comes from, so relative links resolve. */
+  file?: string;
+}
+
+const { text, file = 'website/src/data/skills.yaml' } = Astro.props;
+const recording = file.startsWith(RECORDING_FOLDER);
+const markdown = recording ? recordedSummary(text) : text;
+const plain = !/[`*_[\]<>&\\]/.test(markdown);
+const html = plain
+  ? null
+  : await renderInline(markdown, file, new Set(getRepository().skills.map((skill) => skill.name)), {
+      ...(file === 'README.md' ? { anchors: readmeAnchors } : {}),
+      ...(recording ? { rawHtml: false } : {}),
+    });
+---
+
+{html === null ? text : <Fragment set:html={html} />}

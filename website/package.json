@@ -1,0 +1,51 @@
+{
+  "name": "codepail-website",
+  "private": true,
+  "type": "module",
+  "description": "The codepail.dev website, generated from the skills in this repository.",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "build:analytics": "node scripts/build-analytics.mjs",
+    "serve": "node scripts/serve.mjs",
+    "check": "astro check",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "screenshots": "SCREENSHOTS=1 playwright test screenshots",
+    "check:links": "node scripts/check-links.mjs",
+    "check:external": "node scripts/check-external-links.mjs",
+    "capture:installer": "node scripts/capture-installer.mjs",
+    "sync:brand": "node scripts/sync-brand.mjs",
+    "review:skills": "node scripts/review-skills.mjs",
+    "lighthouse": "lhci autorun",
+    "lighthouse:summary": "node scripts/lighthouse-summary.mjs",
+    "verify": "npm run check && npm test && npm run build && npm run build:analytics && npm run check:links && npm run test:e2e"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/sitemap": "3.7.8",
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "astro": "7.5.2",
+    "github-slugger": "2.0.0",
+    "hast-util-from-html": "2.1.0",
+    "posthog-js": "1.467.2",
+    "unist-util-visit": "5.2.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "4.14.1",
+    "@lhci/cli": "0.18.0",
+    "@playwright/test": "1.66.1",
+    "@types/hast": "3.0.5",
+    "@types/mdast": "4.0.4",
+    "@types/node": "26.6.12",
+    "mdast-util-from-markdown": "2.1.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

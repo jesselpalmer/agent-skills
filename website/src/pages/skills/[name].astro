@@ -1,0 +1,267 @@
+---
+/**
+ * One page per skill, from its SKILL.md and its catalog entry. The page reads top to bottom as:
+ * what the skill is and how far it can reach, a prompt to try, when to use it, what the agent
+ * loads to decide, what a run does by default, the phrases and rules that shape a run, what comes
+ * back, a recorded run where there is one, how to install it, and the source. A block is left out
+ * when the skill has nothing for it.
+ */
+import type { GetStaticPaths } from 'astro';
+import Code from '../../components/Code.astro';
+import CommandBlock from '../../components/CommandBlock.astro';
+import Ext from '../../components/Ext.astro';
+import Md from '../../components/Md.astro';
+import PromptLine from '../../components/PromptLine.astro';
+import PublishNote from '../../components/PublishNote.astro';
+import Reach from '../../components/Reach.astro';
+import ReachGlyph from '../../components/ReachGlyph.astro';
+import RunResult from '../../components/RunResult.astro';
+import SyntaxSwitch from '../../components/SyntaxSwitch.astro';
+import Base from '../../layouts/Base.astro';
+import { carriesStop, examplePrompts, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, splitPrompt, startupWords, stopPhrases, stopWords, tryPrompt } from '../../lib/content.ts';
+import { getDemos } from '../../lib/demos.ts';
+import { installerCommand } from '../../lib/readme-content.ts';
+import { countWords, getRepository, skillByName } from '../../lib/repo/index.ts';
+import { capitalize, listJoin, lowerFirst, numberWord, plural } from '../../lib/text.ts';
+import { commitUrl, shortCommit, site, sourceUrl } from '../../site.ts';
+
+export const getStaticPaths = (() => getRepository().skills.map((skill) => ({ params: { name: skill.name }, props: { name: skill.name } }))) satisfies GetStaticPaths;
+
+interface Props {
+  name: string;
+}
+
+const repo = getRepository();
+const skill = skillByName(repo, Astro.props.name);
+const { catalog } = skill;
+const reach = repo.reach.find((level) => level.id === catalog.reach);
+const job = repo.jobs.find((j) => j.id === catalog.job);
+if (reach === undefined || job === undefined) throw new Error(`skills.yaml gives ${skill.name} an unknown reach level or job.`);
+const publishes = catalog.reach === 'publishes';
+const order = partsOrder(repo);
+const at = order.findIndex((s) => s.name === skill.name);
+const pager = [
+  { word: 'Previous', cls: 'sp-prev', skill: order[at - 1] },
+  { word: 'Next', cls: 'sp-next', skill: order[at + 1] },
+];
+
+// Prompts: the one to try first, then the others. For a skill that can push and merge, a prompt
+// with none of the stopping words, and no words of the skill's own saying it stops early, is shown
+// without a Copy button, and the page says why.
+const first = tryPrompt(repo, skill);
+const phrases = stopPhrases(repo);
+const others = examplePrompts(skill).filter((prompt) => prompt !== `${first.skill} ${first.text}`.trim());
+const stopsEarly = new Set(skill.catalog.examples.filter((example) => example.stopsEarly !== undefined).map((example) => example.prompt));
+const fullRuns = publishes ? others.filter((prompt) => !carriesStop(prompt, phrases) && !stopsEarly.has(prompt)) : [];
+const safe = others.filter((prompt) => !fullRuns.includes(prompt));
+const [localOnly, leaveOpen] = [stopWords(repo, 'local-only'), stopWords(repo, 'leave-open')];
+
+const notFor = skill.skipWhen === null ? null : capitalize(skill.skipWhen.replace(/^Skip\s+/, ''));
+const descriptionWords = countWords(skill.description);
+const rules = repo.mergeRules;
+const sources = [...new Map(catalog.modifiers.map((m) => phraseSource(skill, m)).filter((s) => s.kind !== 'described').map((s) => [s.tag, s])).values()];
+const described = catalog.modifiers.some((m) => phraseSource(skill, m).kind === 'described');
+const run = getDemos().demos.find((demo) => demo.skill === skill.name);
+const { recording } = getDemos();
+const pushers = skill.installs.filter((name) => skillByName(repo, name).catalog.reach === 'publishes');
+const related = catalog.related.map((r) => skillByName(repo, r.skill));
+---
+
+<Base
+  title={`${skill.name}: ${catalog.line.replace(/\.$/, '')}`}
+  description={`${catalog.line} What the ${site.name} ${skill.name} skill does by default, what it can change, the rules it follows, the phrases that change a run, and how to install it.`}
+  jsonLd={[
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareSourceCode',
+      name: `${site.name} ${skill.name} skill`,
+      description: skill.description,
+      url: `${site.url}/skills/${skill.name}`,
+      codeRepository: sourceUrl(`skills/${skill.name}`, 'tree'),
+      programmingLanguage: 'Markdown',
+      license: `https://opensource.org/licenses/${site.license}`,
+      isPartOf: { '@type': 'SoftwareSourceCode', name: site.name, url: `${site.url}/` },
+      author: { '@type': 'Person', name: site.author.name, url: site.author.github },
+    },
+  ]}
+>
+  <div class="sp-top">
+    <div class="wrap">
+      <div class="sp-top-grid">
+        <div class="sp-title">
+          <p class="sp-crumb"><a href="/skills">Parts list</a><span aria-hidden="true">/</span><a href={`/skills#job-${job.id}`}>{job.number}. {job.label}</a><span aria-hidden="true">/</span><span class="label">Item {skill.number}</span></p>
+          <h1 class="sp-name">{skill.name}</h1>
+          <p class="lead">{catalog.line}</p>
+          {
+            publishes ? (
+              <div class="sp-reach sp-pub"><ReachGlyph level="publishes" /><div><PublishNote /><p class="sp-auth"><Md text={repo.authority.text} /></p></div></div>
+            ) : (
+              <p class="sp-reach"><ReachGlyph level={catalog.reach} /><span><b>{reach.label}.</b> <Md text={reach.text} /></span></p>
+            )
+          }
+        </div>
+        <section class="sp-do" id="try" aria-labelledby="try-h">
+          <h2 class="sp-h" id="try-h">Try it</h2>
+          <PromptLine skill={first.skill} text={first.text} id="try-1" what="the first prompt" />
+          <SyntaxSwitch prefix="skill" />
+          {
+            safe.length > 0 && (
+              <div class="sp-more">
+                <p class="label">More prompts</p>
+                <div class="sp-prompts">{safe.map((prompt, i) => { const p = splitPrompt(prompt); return <PromptLine skill={p.skill} text={p.text} id={`try-${i + 2}`} what={`prompt ${i + 2}`} />; })}</div>
+              </div>
+            )
+          }
+          {
+            fullRuns.length > 0 && (
+              <div class="sp-more sp-full">
+                <p class="sp-full-why"><span class="label">Without stopping words</span> {fullRuns.length === 1 ? 'This prompt has none of the stopping words, so it is shown without a Copy button.' : 'These prompts have none of the stopping words, so they are shown without a Copy button.'} Add <code class="say">{localOnly}</code> or <code class="say">{leaveOpen}</code> to stop before a merge.</p>
+                <div class="sp-prompts">{fullRuns.map((prompt, i) => { const p = splitPrompt(prompt); return <PromptLine skill={p.skill} text={p.text} id={`try-${safe.length + i + 2}`} copy={false} />; })}</div>
+              </div>
+            )
+          }
+          <p class="quiet sp-do-note">Change the words to fit your project.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="sp-body">
+    <div class="wrap">
+      <div class="sp-grid">
+        <section class="sp-block" id="when" aria-labelledby="when-h">
+          <h2 class="sp-h" id="when-h">When to use it</h2>
+          <ul class="plain sp-list">{catalog.useWhen.map((item) => <li><Md text={item} /></li>)}</ul>
+          {notFor !== null && <p class="sp-notfor"><span class="label">Not for</span> <Md text={notFor} file={skill.path} /></p>}
+        </section>
+
+        <section class="sp-block" id="loads" aria-labelledby="loads-h">
+          <h2 class="sp-h" id="loads-h">What your agent loads at startup</h2>
+          <p>When it starts, your agent loads only each skill’s name and description: {plural(startupWords(repo), 'word')} for all {repo.skills.length}. This is the description of <code>{skill.name}</code>, word for word: {descriptionWords} of those words. Your agent uses it to decide when to run the skill.</p>
+          <blockquote class="sp-desc"><p>{skill.description}</p></blockquote>
+          <p>It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls.</p>
+          <p class="quiet">Source: <Ext href={LOADING_SOURCE.url}>{LOADING_SOURCE.title}</Ext></p>
+        </section>
+
+        <section class="sp-block" id="default" aria-labelledby="default-h">
+          <h2 class="sp-h" id="default-h">By default</h2>
+          <p><Md text={catalog.bare} /></p>
+          {catalog.bareNote !== undefined && <p class="quiet"><Md text={catalog.bareNote} /></p>}
+          {
+            catalog.canModify.length > 0 && (
+              <>
+                <h3 class="sp-sub">What it can change, and when</h3>
+                <ul class="plain sp-list">{catalog.canModify.map((change) => <li><b><Md text={change.what} />.</b> <span class="sp-cond"><Md text={change.when} /></span></li>)}</ul>
+              </>
+            )
+          }
+          {
+            publishes && (
+              <>
+                <h3 class="sp-sub">When it merges</h3>
+                <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}.</p>
+                <ul class="plain links"><li><a href="/#control">Where a run stops</a></li><li><a href="/trust#merge">The merge rules in full</a></li><li><Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></li></ul>
+              </>
+            )
+          }
+        </section>
+
+        {
+          catalog.modifiers.length > 0 && (
+            <section class="sp-block" id="phrases" aria-labelledby="phrases-h">
+              <h2 class="sp-h" id="phrases-h">Phrases that change a run</h2>
+              <p>Plain words you add to a prompt. They are not flags: your agent reads them as instructions.</p>
+              <ul class="plain sp-list sp-phrases">
+                {catalog.modifiers.map((m) => { const source = phraseSource(skill, m); return <li>{source.kind === 'described' ? <b class="sp-say">{m.say}</b> : <Code class="say" text={m.say} />}<span class="sp-src">{source.tag}</span><span class="sp-eff"><Md text={m.effect} /></span></li>; })}
+              </ul>
+              <p class="quiet">The tag beside each phrase says where its wording comes from: {sources.map((s, i) => <>{i === 0 ? '' : i === sources.length - 1 ? ' and ' : ', '}<Ext href={s.url}>{s.kind === 'skill' ? <>this skill’s <code>SKILL.md</code></> : s.kind === 'readme' ? 'the README' : <code>{s.tag}</code>}</Ext></>)}.{described && ' “Described” marks a kind of request that has no set wording.'}</p>
+            </section>
+          )
+        }
+
+        {
+          catalog.never.length > 0 && (
+            <section class="sp-block" id="rules" aria-labelledby="rules-h">
+              <h2 class="sp-h" id="rules-h">Rules it follows</h2>
+              <p>Each line is quoted from this skill’s <code>SKILL.md</code>. <Md text={repo.notASandbox.text} /></p>
+              <ul class="plain sp-list sp-rules">{catalog.never.map((rule) => <li>“<Md text={rule.quote} file={rule.source} />”</li>)}</ul>
+            </section>
+          )
+        }
+
+        <section class="sp-block" id="reports" aria-labelledby="reports-h">
+          <h2 class="sp-h" id="reports-h">What it reports</h2>
+          <p><Md text={catalog.output} /></p>
+          {catalog.vocabulary !== undefined && <div class="sp-terms"><p class="label">{catalog.vocabulary.label}</p><ul class="inline">{catalog.vocabulary.terms.map((term) => <li><Code text={term} /></li>)}</ul></div>}
+          <p class="quiet">{run !== undefined ? <>From the skill file. <a href="#run">A recorded run of this skill</a> is below.</> : 'From the skill file. No run of this skill has been recorded, so no result is shown.'}</p>
+        </section>
+
+        {
+          run !== undefined && (
+            <section class="sp-block sp-wide" id="run" aria-labelledby="run-h">
+              <h2 class="sp-h" id="run-h">A recorded run</h2>
+              <div class="sp-run-grid">
+                <div class="sp-run-facts">
+                  <p class="label">What was typed</p>
+                  <PromptLine skill={run.typed.skill} text={run.typed.text} id="run-prompt" fixed={run.typed.prefix} what="the prompt of the recorded run" />
+                  <p>Recorded {recording.date} with {recording.model}, on {run.where}. {run.setup}</p>
+                  <p class="run-more"><a href={`/runs/${run.id}`}>Full log of the {run.skill} run, {run.steps.length} steps</a></p>
+                  <p class="quiet">The log page has every step and says what was recorded and what was not.</p>
+                </div>
+                <RunResult demo={run} prefix="run" heading="h3" />
+              </div>
+            </section>
+          )
+        }
+
+        <section class="sp-block" id="install" aria-labelledby="install-h">
+          <h2 class="sp-h" id="install-h">Install just this one</h2>
+          <CommandBlock lines={installerCommand(skill.name)} what={`the install command for ${skill.name}`} />
+          <p>{skill.installs.length === 0 ? 'Links this skill and nothing else.' : <>Also links {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>}{pushers.length > 0 && <> Of those, {pushers.map((name, i) => <>{i === 0 ? '' : i === pushers.length - 1 ? ' and ' : ', '}<code>{name}</code></>)} can push and merge when you run {pushers.length === 1 ? 'it' : 'them'} by name.</>}</p>
+          <p>Run it in your clone of {site.name}. New here? <a href="/start">Get started</a> has the steps that come before it.</p>
+        </section>
+
+        {
+          catalog.needs.length > 0 && (
+            <section class="sp-block" id="needs" aria-labelledby="needs-h">
+              <h2 class="sp-h" id="needs-h">What it needs</h2>
+              <ul class="plain sp-list">{catalog.needs.map((need) => <li><Md text={need} /></li>)}</ul>
+            </section>
+          )
+        }
+
+        {
+          related.length > 0 && (
+            <section class="sp-block" id="related" aria-labelledby="related-h">
+              <h2 class="sp-h" id="related-h">Related skills</h2>
+              <ul class="plain sp-related">{related.map((other) => <li><a href={`/skills/${other.name}`}><code>{other.name}</code></a><span class="sp-rel">{other.catalog.line} <span class="sp-rel-reach"><Reach level={other.catalog.reach} /></span></span></li>)}</ul>
+            </section>
+          )
+        }
+
+        <section class="sp-block" id="source" aria-labelledby="source-h">
+          <h2 class="sp-h" id="source-h">Source</h2>
+          <p>{capitalize(numberWord(skill.files.length))} {skill.files.length === 1 ? 'file' : 'files'} in <code>skills/{skill.name}/</code>. Your agent follows <code>SKILL.md</code>. Every link is pinned to commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>.</p>
+          <ul class="plain files">{skill.files.map((file) => <li><Ext href={sourceUrl(file.path)}><Code text={file.name} /></Ext> <span class="quiet">{plural(file.lines, 'line')}{file.name === 'SKILL.md' && `, ${plural(skill.words, 'word')}`}</span></li>)}</ul>
+          {skill.checks !== null && <p class="quiet"><Ext href={sourceUrl(skill.checks.file)}><Code text={skill.checks.file} /></Ext> holds {plural(skill.checks.scenarios.length, 'case')} that are run by hand when the skill’s instructions change. They aren’t automated tests.</p>}
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <nav class="sp-pager" aria-label="Skills in parts-list order">
+    <div class="wrap">
+      <div class="sp-pager-grid">
+        {
+          pager.map(({ word, cls, skill: other }) =>
+            other === undefined ? (
+              <a class={cls} href="/skills"><span class="label">{word}</span><span class="sp-pg-name">Parts list</span><span class="quiet">All {repo.skills.length} skills, grouped by job.</span></a>
+            ) : (
+              <a class={cls} href={`/skills/${other.name}`}><span class="label">{word}</span><span class="sp-pg-name"><span class="sp-pg-no">{other.number}</span> <code>{other.name}</code></span><span class="quiet">{other.catalog.line}</span></a>
+            ),
+          )
+        }
+      </div>
+    </div>
+  </nav>
+</Base>

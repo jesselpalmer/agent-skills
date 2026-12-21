@@ -1,0 +1,21 @@
+---
+/**
+ * A prompt on one line of its own, with a Copy button that copies the form showing. A prompt that
+ * would merge is shown and never offered for copying (copy={false}).
+ */
+import CopyButton from './CopyButton.astro';
+import Prompt from './Prompt.astro';
+
+interface Props {
+  skill: string;
+  text: string;
+  id: string;
+  fixed?: '/' | '$' | undefined;
+  copy?: boolean;
+  what?: string | undefined;
+}
+
+const { skill, text, id, fixed, copy = true, what = `the ${skill} prompt` } = Astro.props;
+---
+
+<div class="prompt-line"><Prompt skill={skill} text={text} id={id} fixed={fixed} />{copy && <CopyButton from={id} what={what} />}</div>

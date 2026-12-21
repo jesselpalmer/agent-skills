@@ -1,0 +1,50 @@
+---
+/**
+ * The result of a recorded run: the headline, the summary and a sheet of whichever rows that run
+ * has, then what it touched. Always open, never behind a control. Every line is checked against
+ * the run's report when the site builds (lib/demos.ts).
+ */
+import Md from './Md.astro';
+import type { Demo } from '../lib/demos.ts';
+
+interface Props {
+  demo: Demo;
+  /** Starts the card's id. */
+  prefix: string;
+  /** h4 under a run's heading on the home page, h3 on a skill page, h2 on the run's own page. */
+  heading: 'h2' | 'h3' | 'h4';
+}
+
+const { demo, prefix, heading: Headline } = Astro.props;
+const file = 'website/src/data/demos.yaml';
+---
+
+<div class="result" id={`${prefix}-result`}>
+  <span class="label">Result</span>
+  <Headline class="result-head">{demo.result.headline}</Headline>
+  <p class="result-sum"><Md text={demo.result.summary} file={file} /></p>
+  <dl class="sheet">
+    {
+      demo.result.facts.map((fact) => (
+        <div>
+          <dt>{fact.label}</dt>
+          <dd>
+            {'text' in fact && <><Md text={fact.text} file={file} />{fact.note !== undefined && <> <span class="quiet"><Md text={fact.note} file={file} /></span></>}</>}
+            {'paragraphs' in fact && fact.paragraphs.map((paragraph) => <p><Md text={paragraph} file={file} /></p>)}
+            {
+              'items' in fact && (
+                <>
+                  <ul class="plain">
+                    {fact.items.map((item) => typeof item === 'string' ? <li><Md text={item} file={file} /></li> : <li><Md text={item.text} file={file} />{item.where !== undefined && <> <code class="where">{item.where}</code></>}{item.note !== undefined && <><br /><span class="quiet"><Md text={item.note} file={file} /></span></>}</li>)}
+                  </ul>
+                  {fact.after !== undefined && <p class="quiet"><Md text={fact.after} file={file} /></p>}
+                </>
+              )
+            }
+          </dd>
+        </div>
+      ))
+    }
+    <div><dt>Touched</dt><dd><Md text={demo.touched} file={file} /></dd></div>
+  </dl>
+</div>

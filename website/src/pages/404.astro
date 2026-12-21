@@ -1,0 +1,16 @@
+---
+import DocHead from '../components/DocHead.astro';
+import Base from '../layouts/Base.astro';
+import { site } from '../site.ts';
+---
+
+<Base title="Page not found" noindex class="page-404">
+  <DocHead label="Not found" heading="Nothing in this pail.">That page doesn’t exist. It may have moved when the project was renamed to {site.name}.</DocHead>
+  <div class="wrap lost">
+    <ul class="plain links">
+      <li><a href="/">Home</a></li>
+      <li><a href="/skills">The {site.name} skills</a></li>
+      <li><a href="/start">Get started</a></li>
+    </ul>
+  </div>
+</Base>

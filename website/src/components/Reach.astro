@@ -1,0 +1,18 @@
+---
+/** A reach level: its mark and its words. The words are there either way, shown or for screen readers only. */
+import ReachGlyph from './ReachGlyph.astro';
+import type { ReachId } from '../lib/repo/index.ts';
+import { getRepository } from '../lib/repo/index.ts';
+
+interface Props {
+  level: ReachId;
+  /** Show the words beside the mark (the default), or keep them for screen readers only. */
+  label?: boolean;
+}
+
+const { level, label: shown = true } = Astro.props;
+const label = getRepository().reach.find((r) => r.id === level)?.label;
+if (label === undefined) throw new Error(`No reach level named ${level} in skills.yaml.`);
+---
+
+<span class={`reach reach-${level}`}><ReachGlyph level={level} /><span class={shown ? 'reach-label' : 'vh'}>{label}</span></span>

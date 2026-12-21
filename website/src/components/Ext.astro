@@ -1,0 +1,11 @@
+---
+/** A link that leaves the site, marked with an arrow that assistive technology skips. */
+interface Props {
+  href: string;
+  class?: string | undefined;
+}
+
+const { href, class: className } = Astro.props;
+---
+
+<a class={className} href={href}><slot /><span class="ext" aria-hidden="true">&thinsp;↗</span></a>

@@ -1,0 +1,73 @@
+---
+/**
+ * The stopping-point selector, on the band: a native radio group with one position per stopping
+ * point. CSS shows the chosen position's panel and fills the track up to it (site.css), with no
+ * script; where :has() isn't supported every panel is listed. The true default, a full run, is
+ * chosen first and marked, and its example has no Copy button, because a prompt that would merge
+ * is shown and never offered for copying. Every phrase, quote and example is checked against the
+ * skill or README that says it (skills.yaml).
+ */
+import Code from './Code.astro';
+import Ext from './Ext.astro';
+import PromptLine from './PromptLine.astro';
+import { carriesStop, mergeRulesUrl, splitPrompt, stopPhrases } from '../lib/content.ts';
+import { getRepository } from '../lib/repo/index.ts';
+import { capitalize, listJoin, lowerFirst, numberWord } from '../lib/text.ts';
+
+interface Props {
+  /** Starts the radios' name and the ids inside, which must be unique on the page. */
+  prefix: string;
+}
+
+const { prefix } = Astro.props;
+const repo = getRepository();
+const points = repo.stoppingPoints;
+// site.css draws a track of four positions and has a rule for each one's id.
+if (points.length !== 4) throw new Error(`skills.yaml has ${points.length} stopping points; the selector in site.css is drawn for four.`);
+const full = repo.stages.length;
+const phrases = stopPhrases(repo);
+const publishing = repo.skills.filter((skill) => skill.catalog.reach === 'publishes').map((skill) => skill.name);
+const rules = repo.mergeRules;
+---
+
+<div class="selector">
+  <fieldset class="stops">
+    <legend class="label">Where the run stops</legend>
+    <div class="track"><span class="track-fill" aria-hidden="true"></span>{points.map((point, i) => <label class={`stop stop-${i + 1}`}><input type="radio" name={`${prefix}-stop`} value={point.id} checked={point.stages === full} /><span class="stop-name">{point.label}</span>{point.stages === full && <span class="stop-default label">Default</span>}</label>)}</div>
+  </fieldset>
+  <div class="pos-panels">
+    {
+      points.map((point) => {
+        const example = splitPrompt(point.example.prompt);
+        // These are prompts for the skills that can push and merge, so one without stopping words
+        // would merge: it is shown, never offered for copying.
+        const copy = carriesStop(point.example.prompt, phrases);
+        return (
+          <div class="pos" data-pos={point.id}>
+            <div class="pos-say">
+              <h3 class="pos-name">{point.label}</h3>
+              <p class="pos-words">{point.say.length === 0 ? 'Add no stopping words.' : <>Say {point.say.map((p, i) => <>{i === 0 ? '' : i === point.say.length - 1 ? ' or ' : ', '}<code class="say">{p.phrase}</code></>)}.</>}</p>
+              <p>{point.summary}{point.note !== undefined && ` ${point.note}`}</p>
+              <span class="label">{copy ? 'For example' : 'A full run looks like this'}</span>
+              <PromptLine skill={example.skill} text={example.text} id={`${prefix}-stop-${point.id}-ex`} copy={copy} what={`the example for ${lowerFirst(point.label)}`} />
+            </div>
+            <ul class="stages" aria-label="What a run does at this stopping point">{repo.stages.map((stage, n) => <li class={n < point.stages ? 'yes' : 'no'}><span class="yn label">{n < point.stages ? 'Does' : 'Does not'}</span><span>{stage}</span></li>)}</ul>
+            {
+              point.stages === full && (
+                <div class="merge-rules merge-brief">
+                  <h4 class="label">When the checks permit a merge</h4>
+                  <p>{rules.rule} {capitalize(numberWord(rules.noConsent.length))} exceptions need no further consent: {listJoin(rules.noConsent.map((c) => lowerFirst(c.case)))}. {capitalize(numberWord(rules.consent.length))} need your explicit say-so: {listJoin(rules.consent.map((c) => lowerFirst(c.case)))}. Add <code class="say">{repo.greenCi.phrase}</code> to any prompt to switch off every exception.</p>
+                  <ul class="plain links"><li><a href="/trust#merge">The merge rules in full</a></li><li><Ext href={mergeRulesUrl(repo)}>The same rules in <Code text={rules.source.replace(/^skills\//, '')} /></Ext></li></ul>
+                </div>
+              )
+            }
+          </div>
+        );
+      })
+    }
+  </div>
+  <div class="sel-notes">
+    <p>This applies to the {numberWord(publishing.length)} skills that can push and merge: {publishing.map((name, i) => <>{i === 0 ? '' : i === publishing.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}. {repo.authority.text}</p>
+    <p>{repo.notASandbox.text}</p>
+  </div>
+</div>
