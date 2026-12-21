@@ -17,7 +17,9 @@
   ·
   <a href="#compatibility">Compatibility</a>
   ·
-  <a href="https://github.com/jesselpalmer/codepail/issues">Report an issue</a>
+  <a href="https://github.com/jesselpalmer/codepail/issues/new/choose">Report an issue</a>
+  ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 Codepail's skills help you plan, deliver, review, test, and clean up software work. Use one skill on its own or combine several into a full development workflow. Codepail is created and maintained by [Jesse Palmer](https://github.com/jesselpalmer).
@@ -181,7 +183,7 @@ Agents that ask before running commands, such as Claude Code, Copilot CLI and Ge
 
 The `codepail` plugin was checked separately on 2026-12-20: Claude Code 2.1.336, loading it with `--plugin-dir`, listed all 17 skills as `codepail:<skill>` and ran `/codepail:prune` headless, which returned the read-only inventory. Installing and removing it from the marketplace was checked the same day with Claude Code 2.1.353 and Codex CLI 0.179.0, without running a skill.
 
-To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results in an [issue](https://github.com/jesselpalmer/codepail/issues).
+To check another agent, restart it and ask it to list its skills. If they are missing, rerun the installer with `--into` followed by its skills folder, restart the agent, and check again. Then run `prune` in a Git repository and confirm it returns a read-only inventory. Please report results, good or bad, with the [agent compatibility form](https://github.com/jesselpalmer/codepail/issues/new?template=3-agent-compatibility.yml).
 
 ## How the skills work together
 
@@ -284,7 +286,7 @@ Start with `deps audit only` for a prioritized report. Bare `deps` requests repa
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set up the repository, run the tests and checks, and write commits and pull requests. Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 
-To report a bug, [open an issue](https://github.com/jesselpalmer/codepail/issues) with the details listed in [CONTRIBUTING.md](CONTRIBUTING.md#report-a-bug-or-ask-for-a-change).
+To report a bug, a skill misfire or how the skills ran in your agent, or to ask for a change, [open an issue](https://github.com/jesselpalmer/codepail/issues/new/choose) and pick the form that fits. [CONTRIBUTING.md](CONTRIBUTING.md#report-a-bug-or-ask-for-a-change) describes each one. Report security problems privately, as [SECURITY.md](SECURITY.md) explains. Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
