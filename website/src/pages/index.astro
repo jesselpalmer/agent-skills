@@ -117,7 +117,7 @@ const strip = [
   <Section id="trust" label="Trust" heading="Read it before you run it." lead={`Everything ${site.name} installs is text you can open. This is the start of one skill, exactly as your agent reads it.`}>
     <div slot="wide">
       <div class="trust-grid">
-        <SkillExcerpt id="excerpt" skill="ci" lines={10} />
+        <SkillExcerpt id="excerpt" skill="ci" lines={11} />
         <dl class="sheet trust-sheet">
           <div><dt>What you install</dt><dd>{count} <code>SKILL.md</code> files, {about(words)} words in all. Each has a {agentLength}<code>agents/openai.yaml</code> that gives Codex a display name and default prompt{scripts.map((file, i) => <>{i === 0 ? ', and ' : ' and '}<code>{file.skill}</code> has one {file.lines}-line Python helper</>)}. No runtime, no background process, no telemetry.</dd></div>
           <div><dt>What your agent loads</dt><dd>When it starts, your agent loads only each skill’s name and description: {plural(startupWords, 'word')} for all {count}. It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls. <Ext href="https://agentskills.io/specification#progressive-disclosure">How the format loads skills</Ext></dd></div>

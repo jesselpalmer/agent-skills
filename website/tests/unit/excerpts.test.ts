@@ -2,9 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { carriesStop, stopPhrases, tryPrompt } from '../../src/lib/content.ts';
 import { CAVEATS_HEADING, caveatNotes, commandExcerpt, CUT, HOME_COMMAND, HOME_LINES, logSpans, outputExcerpt, typedPrompt } from '../../src/lib/demos.ts';
 import { firstRef, panelFindings, coverageGaps } from '../../src/lib/findings.ts';
-import { getRepository } from '../../src/lib/repo/index.ts';
+import { getRepository, openingLines } from '../../src/lib/repo/index.ts';
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
+
+describe("the first lines of a SKILL.md on the home page", () => {
+  test('end where a paragraph does, or stop the build', () => {
+    expect(openingLines('a\nb\n\nc\n', 2, 'x.md')).toEqual(['a', 'b']);
+    expect(openingLines('a\nb\n\nc\n', 4, 'x.md')).toEqual(['a', 'b', '', 'c']);
+    for (const count of [1, 3]) expect(() => openingLines('a\nb\n\nc\n', count, 'x.md'), String(count)).toThrow(`x.md: an excerpt of its first ${count} lines ends where no paragraph does.`);
+  });
+});
 
 describe("a step's output on the home page", () => {
   test('is whole when it is short enough', () => {
