@@ -76,26 +76,33 @@ describe("what the site says about install.py", () => {
     ]);
   });
 
-  test("reads the same imports as Python's own parser, all from the standard library", () => {
+  test("reads the same imports as Python's own parser, all from the standard library, which finds no call that runs code by name or starts a program", () => {
     // The checks above read lines; Python's parser reads the file as Python does, so the two must
     // agree on this installer, and every module must be one Python ships.
     const script = [
-      'import ast, json, sys',
+      'import ast, json, re, sys',
       'tree = ast.parse(open(sys.argv[1]).read())',
+      '# What RUNTIME_CODE and OTHER_PROGRAMS look for in lines, found by the parser, which reads strings that span lines as Python does.',
+      'calls = []',
+      'for node in ast.walk(tree):',
+      '    f = getattr(node, "func", None)',
+      '    if isinstance(f, ast.Name) and f.id in ("exec", "eval", "compile", "__import__"): calls.append(f"{f.id}, line {node.lineno}")',
+      '    if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "os" and re.match(r"(system|popen|exec|spawn|posix_spawn|fork)", f.attr): calls.append(f"os.{f.attr}, line {node.lineno}")',
       'found = []',
       'for node in sorted((n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))), key=lambda n: n.lineno):',
       '    names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or "."]',
       '    for name in names:',
       '        top = name.split(".")[0]',
       '        if top not in found: found.append(top)',
-      'print(json.dumps({"imports": found, "outside": [m for m in found if m not in sys.stdlib_module_names]}))',
+      'print(json.dumps({"imports": found, "outside": [m for m in found if m not in sys.stdlib_module_names], "calls": calls}))',
     ].join('\n');
     const run = spawnSync('python3', ['-c', script, path.resolve('..', 'install.py')], { encoding: 'utf8' });
     expect(run.error).toBeUndefined();
     expect(run.status, run.stderr).toBe(0);
-    const parsed = JSON.parse(run.stdout) as { imports: string[]; outside: string[] };
+    const parsed = JSON.parse(run.stdout) as { imports: string[]; outside: string[]; calls: string[] };
     expect(installerFacts(source).imports).toEqual(parsed.imports);
     expect(parsed.outside).toEqual([]);
+    expect(parsed.calls, 'the site says the installer starts no other program and runs no code by name').toEqual([]);
     expect(parsed.imports.every((name) => CHECKED_IMPORTS.has(name))).toBe(true);
   });
 });
@@ -107,17 +114,19 @@ describe('install.py as the site reads it', () => {
 
   test.each([
     ['a carriage return alone', 'x = 1\n# note\rimport socket\n', 'install.py line 2 has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.'],
-    ['a form feed, after which Python reads a line as not indented', 'AGENTS = {"claude": 1}\n    \fAGENTS["codex"] = 2\n', 'install.py line 2 has a form feed, which Python reads in ways the website does not. Remove it, or write \\f where a string holds one.'],
+    ['a form feed, after which Python reads a line as not indented', 'AGENTS = {"claude": 1}\n    \fAGENTS["codex"] = 2\n', 'install.py line 2 has a form feed, which Python reads in ways the website does not.'],
     ['an encoding other than UTF-8', '#!/usr/bin/env python3\n# -*- coding: utf-7 -*-\n', 'install.py line 2 declares the encoding utf-7, and the website reads install.py as UTF-8 only.'],
   ])('refuses %s', (_name, text, message) => {
     expect(() => installerText(text)).toThrow(message);
   });
 
   test('takes an encoding line that Python reads as UTF-8, and one Python reads as a comment', () => {
-    for (const name of ['utf-8', 'UTF8', 'utf_8', 'utf-8-unix', 'utf_8_sig']) expect(installerText(`# -*- coding: ${name} -*-\nx = 1\n`), name).toContain('x = 1');
-    // Past line 2, or on line 2 after a line of code.
+    for (const name of ['utf-8', 'UTF8', 'utf_8', 'utf-8-unix', 'utf_8_sig', 'u8', 'utf', 'cp65001']) expect(installerText(`# -*- coding: ${name} -*-\nx = 1\n`), name).toContain('x = 1');
+    // Past line 2, on line 2 after a line of code, or after a declaration on line 1.
     expect(installerText('#!/usr/bin/env python3\n"""Install."""\n# coding: latin-1\n')).toContain('latin-1');
     expect(installerText('import os\n# coding: latin-1\n')).toContain('latin-1');
+    expect(installerText('# coding: utf-8\n# coding: latin-1\n')).toContain('latin-1');
+    expect(() => installerText('# coding: latin-1\n# coding: utf-8\n')).toThrow('install.py line 1 declares the encoding latin-1');
   });
 });
 

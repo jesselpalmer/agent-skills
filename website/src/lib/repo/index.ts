@@ -159,15 +159,15 @@ export function countLines(text: string): number {
 
 /**
  * A file's first lines, through line `count`, which must end a paragraph: a line of text that is no
- * heading and no --- of front matter, then a blank line or the end of the file. Throws otherwise, so
- * lines added above, as license: MIT was to each SKILL.md, stop the build rather than cut the
- * excerpt short.
+ * heading, no heading's underline and no rule, such as the --- around front matter, then a blank
+ * line or the end of the file. Throws otherwise, so lines added above, as license: MIT was to each
+ * SKILL.md, stop the build rather than cut the excerpt short.
  */
 export function openingLines(text: string, count: number, file: string): string[] {
   const all = text.split('\n');
   const shown = all.slice(0, Math.min(count, countLines(text)));
   const last = (shown.at(-1) ?? '').trim();
-  if (last === '' || last === '---' || /^#{1,6}(?:\s|$)/.test(last) || (all[shown.length] ?? '').trim() !== '') {
+  if (last === '' || /^#{1,6}(?:\s|$)/.test(last) || /^[-=_*](?:[ \t]*[-=_*])*$/.test(last) || (all[shown.length] ?? '').trim() !== '') {
     throw new Error(`${file}: an excerpt of its first ${count} lines ends where no paragraph does. Show it through the last line of a paragraph.`);
   }
   return shown;

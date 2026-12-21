@@ -19,18 +19,16 @@ export function installerText(text: string): string {
   if (odd?.[0] === '\r') {
     throw new Error(`install.py line ${lineAt(odd.index)} has a carriage return with no newline after it, which Python reads as a line end and the website does not. End its lines with \\n.`);
   }
-  if (odd?.[0] === '\f') {
-    throw new Error(`install.py line ${lineAt(odd.index)} has a form feed, which Python reads in ways the website does not. Remove it, or write \\f where a string holds one.`);
-  }
-  // Python reads a declaration on line 2 only when line 1 is blank or a comment, and takes utf8,
-  // utf_8 and any name that starts utf-8-, such as utf-8-unix, for UTF-8.
+  // No advice: how to take a form feed out depends on where it is, in an indent, between words or in a string.
+  if (odd?.[0] === '\f') throw new Error(`install.py line ${lineAt(odd.index)} has a form feed, which Python reads in ways the website does not.`);
+  // Python reads the first declaration on line 1, or on line 2 when line 1 is blank or a comment,
+  // and takes utf8, u8, utf, cp65001 and any name that starts utf-8-, such as utf-8-unix, for UTF-8.
   const [first = '', second = ''] = source.split('\n', 2);
-  for (const [index, line] of (/^[ \t]*(?:#|$)/.test(first) ? [first, second] : [first]).entries()) {
-    const encoding = /^[ \t]*#.*?coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1];
-    const name = encoding?.toLowerCase().replace(/_/g, '-');
-    if (encoding !== undefined && name !== 'utf-8' && name !== 'utf8' && !name?.startsWith('utf-8-')) {
-      throw new Error(`install.py line ${index + 1} declares the encoding ${encoding}, and the website reads install.py as UTF-8 only.`);
-    }
+  const declared = (line: string) => /^[ \t]*#.*?coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1];
+  const [encoding, line] = declared(first) !== undefined ? [declared(first), 1] : /^[ \t]*(?:#|$)/.test(first) ? [declared(second), 2] : [undefined, 0];
+  const name = encoding?.toLowerCase().replace(/_/g, '-');
+  if (encoding !== undefined && !['utf-8', 'utf8', 'u8', 'utf', 'cp65001'].includes(name ?? '') && !name?.startsWith('utf-8-')) {
+    throw new Error(`install.py line ${line} declares the encoding ${encoding}, and the website reads install.py as UTF-8 only.`);
   }
   return source;
 }
