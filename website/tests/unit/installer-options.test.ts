@@ -49,20 +49,40 @@ describe("the installer's options", () => {
     expect(() => installerOptions(`parser.add_argument("--n", ${SWITCH}, help="Two\\nlines.")\n`)).toThrow(/could not read the help text of --n \(help="Two\\nlines\."\)\. Keep it a plain string/);
   });
 
-  test('end a call at the parenthesis that closes it, not at one in a comment or a string', () => {
+  test('end a call at the parenthesis that closes it, not at one in a comment or a string, and skip a call in a comment', () => {
+    // Each parenthesis in a comment or a string is alone, so counting one would end a call early or never.
     const source = [
-      `parser.add_argument("--a", ${SWITCH}, help="First.")  # the first (of two)`,
+      '# parser.add_argument("--old", action="store_true", help="Gone.")',
+      `parser.add_argument("--a", ${SWITCH}, help="First.")  # the first (of`,
       'parser.add_argument(',
       '    "--b",',
-      `    ${SWITCH},  # a switch (no value)`,
-      '    help="Second (and last).",',
+      `    ${SWITCH},  # a switch, no value :)`,
+      '    help="Second :) and last.",',
       ')',
+      'parser.add_argument("--into", metavar="FOLDER", help="A folder (any.")',
       '',
     ].join('\n');
     expect(installerOptions(source)).toEqual([
       { flag: '--a', metavar: null, help: 'First.' },
-      { flag: '--b', metavar: null, help: 'Second (and last).' },
+      { flag: '--b', metavar: null, help: 'Second :) and last.' },
+      { flag: '--into', metavar: 'FOLDER', help: 'A folder (any.' },
     ]);
+  });
+
+  test('read past a string over several lines, and say where a call has no end the site can find', () => {
+    const source = [`parser.add_argument("--x", ${SWITCH}, help="""Open (`, 'and close.""")', `parser.add_argument("--y", ${SWITCH}, help="Y.")`, ''].join('\n');
+    expect(installerOptions(source)).toEqual([
+      { flag: '--x', metavar: null, help: 'Open (\nand close.' },
+      { flag: '--y', metavar: null, help: 'Y.' },
+    ]);
+    // A backslash before a newline goes on with the string, so its "(" is no code; the site still can't read it.
+    expect(() => installerOptions(`parser.add_argument("--z", ${SWITCH}, help="Use (this \\\none.")\n`)).toThrow(/could not read the help text of --z/);
+    expect(() => installerOptions(`x = 1\nparser.add_argument("--w", ${SWITCH}, help="Open."\n`)).toThrow(/^install\.py line 2: the website found no "\)" that closes this add_argument call\./);
+  });
+
+  test("read only the call's own arguments, not those of a call, a list or a tuple inside it", () => {
+    expect(installerOptions(`parser.add_argument("--x", type=make(a, help="Fake.", metavar="NOPE"), ${SWITCH}, help="Real.")\n`)).toEqual([{ flag: '--x', metavar: null, help: 'Real.' }]);
+    expect(installerOptions(`parser.add_argument("--y", default=["a", {"help": "Fake."}], ${SWITCH}, help="Real.")\n`)).toEqual([{ flag: '--y', metavar: null, help: 'Real.' }]);
   });
 
   test('refuse an option with no help text, and read help written with spaces around =', () => {
@@ -72,7 +92,7 @@ describe("the installer's options", () => {
 
   test('read a metavar as they read help, and only a keyword argument, never text inside a string', () => {
     expect(installerOptions('parser.add_argument("--u", metavar = "FOLDER", help="Into.")\n')).toEqual([{ flag: '--u', metavar: 'FOLDER', help: 'Into.' }]);
-    expect(() => installerOptions('parser.add_argument("--v", nargs=2, metavar=("A", "B"), help="Two.")\n')).toThrow(/could not read the metavar of --v \(metavar=\("A", "B"\), help="Two\."\)\. Keep it a plain string/);
+    expect(() => installerOptions('parser.add_argument("--v", nargs=2, metavar=("A", "B"), help="Two.")\n')).toThrow(/could not read the metavar of --v \(metavar=\("A", "B"\)\)\. Keep it a plain string/);
     expect(installerOptions(`parser.add_argument("--w", ${SWITCH}, default="--help=no", help="Real.")\n`)).toEqual([{ flag: '--w', metavar: null, help: 'Real.' }]);
     // A comma before help= inside a string, double or single quoted, is still inside the string.
     expect(installerOptions(`parser.add_argument("--x", ${SWITCH}, default="a, help=no", help="Real.")\n`)).toEqual([{ flag: '--x', metavar: null, help: 'Real.' }]);
@@ -97,14 +117,26 @@ describe("the installer's options", () => {
     expect(installerOptions(source)).toEqual([{ flag: '--into', metavar: 'FOLDER', help: 'Also link into this folder. Repeatable.' }]);
   });
 
-  test('refuse an option that takes a value with no metavar, unless it takes one of its choices', () => {
+  test('refuse an option that takes a value with no metavar, unless it is a switch', () => {
     expect(() => installerOptions('parser.add_argument("--into", action="append", help="A folder.")\n')).toThrow(/--into takes a value but has no metavar, which the website shows after the flag/);
     expect(() => installerOptions('parser.add_argument("--into", help="A folder.")\n')).toThrow(/--into takes a value but has no metavar/);
-    expect(installerOptions('parser.add_argument("--agent", choices=AGENTS, help="One agent.")\n')).toEqual([{ flag: '--agent', metavar: null, help: 'One agent.' }]);
-    for (const action of ['store_true', 'store_false', 'count']) {
-      expect(installerOptions(`parser.add_argument("--s", action="${action}", help="A switch.")\n`), action).toEqual([{ flag: '--s', metavar: null, help: 'A switch.' }]);
+    for (const action of ['"store_true"', '"store_false"', '"count"', 'argparse.BooleanOptionalAction', 'BooleanOptionalAction']) {
+      expect(installerOptions(`parser.add_argument("--s", action=${action}, help="A switch.")\n`), action).toEqual([{ flag: '--s', metavar: null, help: 'A switch.' }]);
     }
-    expect(() => installerOptions('parser.add_argument("--c", action=Custom, help="Its own.")\n')).toThrow(/could not read the action of --c \(action=Custom, help="Its own\."\)/);
+    expect(() => installerOptions('parser.add_argument("--c", action=Custom, help="Its own.")\n')).toThrow(
+      /can't tell whether --c takes a value from its action \(action=Custom\)\. It reads argparse's own actions written as strings, and BooleanOptionalAction\./,
+    );
+  });
+
+  test('or unless it takes one of its choices, written as strings that its help text names as words', () => {
+    expect(installerOptions('parser.add_argument("--mode", choices=["fast", "slow"], help="Either fast or slow.")\n')).toEqual([{ flag: '--mode', metavar: null, help: 'Either fast or slow.' }]);
+    expect(installerOptions('parser.add_argument("--agent", action="append", choices=(*AGENTS, "all"), help="An agent, or all of them.")\n')).toEqual([{ flag: '--agent', metavar: null, help: 'An agent, or all of them.' }]);
+    expect(() => installerOptions('parser.add_argument("--mode", choices=["fast", "slow"], help="How to run.")\n')).toThrow(
+      /--mode takes one of its choices and has no metavar, so the website shows its help text alone, which must name each choice\. It does not name "fast", "slow"\./,
+    );
+    // "all" inside "install" is no name for it.
+    expect(() => installerOptions(`parser.add_argument("--a", choices=('all',), help="Install.")\n`)).toThrow(/It does not name "all"/);
+    expect(() => installerOptions('parser.add_argument("--agent", choices=AGENTS, help="One agent.")\n')).toThrow(/--agent takes one of its choices \(choices=AGENTS\), which the website can't read, and has no metavar/);
   });
 
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {

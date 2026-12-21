@@ -86,7 +86,8 @@
    oxide logo tile never sits on an oxide tint, a tile inside a tile. Links,
    labels, a prompt's skill name and step numbers (--accent) are oxide-300,
    the brand's link color on dark. Signal stays a small solid shape: Fig. 1's
-   grip, which in dark sits on the oxide bail, as it does on the dark logo.
+   grip. In dark it sits on the bail's oxide fill, edged in enamel; on the
+   dark logo it straddles the enamel bail on the oxide tile.
    Everything that changes with the theme is inside this one @supports
    block, the logo included, so a browser takes all of it or none of it. */
 @supports (color: light-dark(#000, #fff)) {

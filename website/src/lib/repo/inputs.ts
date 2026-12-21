@@ -20,7 +20,7 @@ import path from 'node:path';
 export const REPOSITORY_INPUTS = ['skills', 'tests', 'README.md', 'CONTRIBUTING.md', 'install.py', 'LICENSE', 'brand', '.github/workflows'] as const;
 
 /** A path from the repository's root with `.`, `..`, doubled slashes and a trailing slash resolved. */
-function normal(relative: string): string {
+export function normalPath(relative: string): string {
   return path.posix.normalize(relative.split(path.sep).join('/')).replace(/\/$/, '');
 }
 
@@ -33,8 +33,8 @@ const within = (normalPath: string, entry: string) => normalPath === entry || no
  * about the skills must cite an input, never the site's own text (checkCatalog).
  */
 export function isInput(relative: string): boolean {
-  const normalPath = normal(relative);
-  return REPOSITORY_INPUTS.some((input) => within(normalPath, input));
+  const normal = normalPath(relative);
+  return REPOSITORY_INPUTS.some((input) => within(normal, input));
 }
 
 /**
@@ -42,5 +42,5 @@ export function isInput(relative: string): boolean {
  * it. The repository's root itself is neither.
  */
 export function isBuiltFrom(relative: string): boolean {
-  return within(normal(relative), 'website') || isInput(relative);
+  return within(normalPath(relative), 'website') || isInput(relative);
 }

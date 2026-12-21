@@ -45,9 +45,10 @@ function brokenLink(full: string): string | null {
   try {
     statSync(full);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return `a symbolic link to ${to}, which leads back to itself in a loop`;
+    // Too many links to follow: a loop, here or further on, or a chain longer than the system allows.
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return `a symbolic link to ${to}, which ends in a loop of symbolic links`;
   }
-  // A link to another link that leads nowhere exists itself, so say where the chain ends instead.
+  // The target may itself be a link that leads nowhere. It exists, so "does not exist" would be wrong.
   return `a symbolic link to ${to}, which ${entryAt(path.resolve(path.dirname(full), to)) === undefined ? 'does not exist' : 'leads nowhere'}`;
 }
 
@@ -61,7 +62,7 @@ function follow(root: string, relative: string): { readonly target: string } | {
   // existsSync follows links, so the deepest part that exists is reached through any links on the way.
   let existing = full;
   while (existing !== base && !existsSync(existing)) existing = path.dirname(existing);
-  if (!existsSync(existing)) return { target: relative };
+  if (!existsSync(existing)) return { target: slashed(path.relative(base, full)) };
   const rest = path.relative(existing, full);
   if (rest !== '') {
     // The first part that does not exist is either missing, which the caller finds, or a link that leads nowhere.
@@ -72,19 +73,26 @@ function follow(root: string, relative: string): { readonly target: string } | {
   return { target: slashed(path.relative(realpathSync(base), path.join(realpathSync(existing), rest))) };
 }
 
+/** refusal and realPath in one walk: where a path leads once its links are followed, or why the site may not read it. */
+function reach(root: string, relative: string): { readonly target: string } | { readonly refused: string } {
+  if (relative.includes('\0')) return { refused: `${JSON.stringify(relative)} has a NUL character, which no path can have.` };
+  if (!isBuiltFrom(relative)) return { refused: `${relative} ${OUTSIDE}. Add it to inputs.ts if the site needs it.` };
+  const reached = follow(root, relative);
+  if ('broken' in reached) return { refused: reached.broken };
+  if (isBuiltFrom(reached.target)) return reached;
+  return { refused: `${relative} is read through a symbolic link as ${reached.target === '' ? "the repository's root" : reached.target}, which ${OUTSIDE}.` };
+}
+
 /**
  * Why the site may not read a path from the repository's root, or null when it may. It may read a
- * path that isBuiltFrom accepts (inputs.ts), unless following the symbolic links on the way, the
- * file's own or a folder's, ends outside website/ and the inputs, or at a link that leads nowhere.
- * A path that is simply missing is not refused: whether a file exists is the caller's question.
+ * path that isBuiltFrom accepts (inputs.ts) and that has no NUL character, unless following the
+ * symbolic links on the way, the file's own or a folder's, ends outside website/ and the inputs,
+ * or at a link that leads nowhere. A path that is simply missing is not refused: whether a file
+ * exists is the caller's question.
  */
 export function refusal(root: string, relative: string): string | null {
-  if (relative.includes('\0')) return `${JSON.stringify(relative)} has a NUL character, which no path can have.`;
-  if (!isBuiltFrom(relative)) return `${relative} ${OUTSIDE}. Add it to inputs.ts if the site needs it.`;
-  const reached = follow(root, relative);
-  if ('broken' in reached) return reached.broken;
-  if (isBuiltFrom(reached.target)) return null;
-  return `${relative} is read through a symbolic link as ${reached.target === '' ? "the repository's root" : reached.target}, which ${OUTSIDE}.`;
+  const reached = reach(root, relative);
+  return 'refused' in reached ? reached.refused : null;
 }
 
 /**
@@ -93,10 +101,9 @@ export function refusal(root: string, relative: string): string | null {
  * the way reads itself, written in normal form. Throws the refusal for a path the site may not read.
  */
 export function realPath(root: string, relative: string): string {
-  const refused = refusal(root, relative);
-  if (refused !== null) throw new Error(refused);
-  const reached = follow(root, relative);
-  return 'target' in reached ? reached.target : relative;
+  const reached = reach(root, relative);
+  if ('refused' in reached) throw new Error(reached.refused);
+  return reached.target;
 }
 
 /** A path the site may read, joined to the root. Every reader below goes through this, and throws the refusal. */

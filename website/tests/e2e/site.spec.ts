@@ -676,8 +676,8 @@ test.describe('a touch screen as wide as a tablet', () => {
 });
 
 // A code chip inside a sentence is drawn on a color of its own. Where the box under it has that
-// color too, or it has no color at all, the chip disappears, which shows only in one theme or
-// inside one kind of box. Code in a link is drawn as the link, with no chip.
+// color too, or the chip has no color at all, the chip disappears, which shows only in one theme
+// or inside one kind of box. Code in a link is drawn as the link, with no chip.
 test.describe('code chips', () => {
   for (const path of pages) {
     test(`${path} shows every code chip against the box under it, in both themes, with every disclosure open`, async ({ page }) => {

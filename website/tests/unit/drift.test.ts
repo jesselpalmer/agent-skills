@@ -221,6 +221,11 @@ describe('the recorded runs check catches', () => {
       (f) => f.edit(readme, (t) => replaceOnce(t, '- **coverage-installer.** ', '- **coverage.** ')),
       /the note headed \*\*coverage\.\*\* names entries 1 to 66, but the site marks entries only from the note headed with the folder of one of its runs \(coverage-installer, panel, ci\)/,
     ],
+    [
+      'a range of entries in a note with no head',
+      (f) => f.edit(readme, (t) => replaceOnce(t, '- **coverage-installer.** ', '- ')),
+      /a note under "Caveats to keep visible on the site" with no \*\*<folder>\.\*\* head names entries 1 to 66, but the site marks entries only from the note headed with the folder of one of its runs/,
+    ],
     ['two notes on one run', (f) => f.edit(readme, (t) => replaceOnce(t, '- **Linux only.**', '- **panel.** Another note.\n- **Linux only.**')), /has 2 notes headed \*\*panel\.\*\*, and the site reads only the first/],
     ['a README without the caveats heading', (f) => f.edit(readme, (t) => replaceOnce(t, '## Caveats to keep visible on the site\n', '## Caveats\n')), /has no section "Caveats to keep visible on the site", which the caveats quote/],
     ['a platform the notes do not name', (f) => f.edit(yaml, (t) => replaceOnce(t, '  platform: Linux\n', '  platform: macOS\n')), /doesn't say "\*\*macOS only\.\*\*"/],
