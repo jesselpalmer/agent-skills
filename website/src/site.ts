@@ -39,7 +39,7 @@ export const repoUrl = `https://github.com/${site.repo.owner}/${site.repo.name}`
 export const cloneUrl = `${repoUrl}.git`;
 export const issuesUrl = `${repoUrl}/issues`;
 export const newIssueUrl = `${repoUrl}/issues/new`;
-/** The Security tab, where Report a vulnerability opens GitHub's private vulnerability reporting. */
+/** The repository's security page (GitHub's Security and quality tab), where Report a vulnerability opens private vulnerability reporting. */
 export const securityUrl = `${repoUrl}/security`;
 
 let pinned: string | undefined;

@@ -234,6 +234,8 @@ describe('placeholders before a release', () => {
     expect(refusesPlaceholders({ GITHUB_ACTIONS: 'true' })).toBe(true);
     expect(refusesPlaceholders({ VERCEL_ENV: 'preview', GITHUB_ACTIONS: 'true' })).toBe(true);
     expect(refusesPlaceholders({ VERCEL_ENV: 'preview' })).toBe(false);
+    // What a Vercel preview build really has: Vercel sets CI too, so CI alone must not count.
+    expect(refusesPlaceholders({ VERCEL: '1', CI: '1', VERCEL_ENV: 'preview' })).toBe(false);
     expect(refusesPlaceholders({ VERCEL_ENV: 'development' })).toBe(false);
     expect(refusesPlaceholders({ GITHUB_ACTIONS: 'false' })).toBe(false);
     expect(refusesPlaceholders({})).toBe(false);
