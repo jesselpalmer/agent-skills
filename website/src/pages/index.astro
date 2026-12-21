@@ -61,7 +61,7 @@ const strip = [
       codeRepository: repoUrl,
       license: `https://opensource.org/licenses/${site.license}`,
       programmingLanguage: ['Markdown', 'Python'],
-      author: { '@type': 'Person', name: site.author.name, url: site.author.github },
+      author: { '@type': 'Person', name: site.author.name, url: site.author.website ?? site.author.github },
     },
   ]}
 >
@@ -79,7 +79,7 @@ const strip = [
       </div>
       <dl class="strip" aria-label={`${site.name} at a glance`}>
         {strip.map((item) => <div><dt>{item.label}</dt><dd>{item.link !== undefined && <Ext href={item.link}>{item.linkText}</Ext>}{item.text}</dd></div>)}
-        <div><dt>Made by</dt><dd><a href="#site-made">{site.author.name}</a></dd></div>
+        <div><dt>Made by</dt><dd>{site.author.website !== null ? <Ext href={site.author.website}>{site.author.name}</Ext> : <a href="#site-made">{site.author.name}</a>}</dd></div>
       </dl>
     </div>
   </section>

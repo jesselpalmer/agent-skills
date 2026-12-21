@@ -470,6 +470,23 @@ html.js[data-syn="dollar"] .syn-dollar,
 html:not(.js) body:has(.syn-in[value="dollar"]:checked) .syn-dollar,
 html.js[data-syn="name"] .syn-name,
 html:not(.js) body:has(.syn-in[value="name"]:checked) .syn-name { display: inline; }
+/* In the Install steps the switch sits under its prompt, so a form that
+   wraps to one more line would push the switch down under the pointer.
+   There all three forms share one grid cell and the hidden ones keep their
+   room (visibility, not display), so the box keeps the height of the
+   longest form whichever is chosen. "html" and the doubled class outrank
+   the display rules above. */
+html .proc-prompt .prompt { display: grid; }
+html .proc-prompt .syn.syn { display: block; grid-area: 1 / 1; visibility: hidden; }
+html .proc-prompt .syn-slash.syn,
+html.js[data-syn="dollar"] .proc-prompt .syn-dollar.syn,
+html:not(.js) body:has(.syn-in[value="dollar"]:checked) .proc-prompt .syn-dollar.syn,
+html.js[data-syn="name"] .proc-prompt .syn-name.syn,
+html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-name.syn { visibility: visible; }
+html.js[data-syn="dollar"] .proc-prompt .syn-slash.syn,
+html.js[data-syn="name"] .proc-prompt .syn-slash.syn,
+html:not(.js) body:has(.syn-in[value="dollar"]:checked) .proc-prompt .syn-slash.syn,
+html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-slash.syn { visibility: hidden; }
 
 /* a segmented control made of native radios */
 .seg { border: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
