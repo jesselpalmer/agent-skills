@@ -42,7 +42,7 @@ describe('release tags', () => {
     expect(notACheckout(Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' }))).toBe(true);
     expect(notACheckout({ stderr: 'fatal: not a git repository (or any of the parent directories): .git\n' })).toBe(true);
     expect(notACheckout({ status: 128, stderr: 'fatal: unable to access the repository\n' })).toBe(false);
-    // Anything thrown that is not an error object is a real failure, not a missing checkout.
+    // Anything thrown that is not an object, such as null or a string, is a real failure, not a missing checkout.
     expect(notACheckout(null)).toBe(false);
     expect(notACheckout('fatal: not a git repository')).toBe(false);
   });

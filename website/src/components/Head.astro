@@ -1,7 +1,7 @@
 ---
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { repoRoot } from '../lib/repo/files.ts';
+import { readText, repoRoot } from '../lib/repo/files.ts';
 import { markdownPath, pagePath, repoUrl, site } from '../site.ts';
 // The face the first screen's headings and text need; the others load when used.
 import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
@@ -37,7 +37,7 @@ if (!inPublic(image)) throw new Error(`The social image ${image} is not in publi
 const imageUrl = new URL(image, site.url).href;
 // The favicon lines come from the brand folder as they are. scripts/sync-brand.mjs copies the files
 // they name into public/; check here so a missing one stops the build instead of becoming a 404.
-const faviconHead = readFileSync(path.join(repoRoot(), 'brand', 'favicon', 'head.html'), 'utf8').trim();
+const faviconHead = readText(repoRoot(), 'brand/favicon/head.html').trim();
 for (const [, file] of faviconHead.matchAll(/href="([^"]+)"/g)) {
   if (file === undefined || !inPublic(file)) throw new Error(`brand/favicon/head.html links to ${file}, which is not in public/. Run npm run sync:brand.`);
 }

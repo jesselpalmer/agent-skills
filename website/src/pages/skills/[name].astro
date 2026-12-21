@@ -174,7 +174,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               <ul class="plain sp-list sp-phrases">
                 {catalog.modifiers.map((m) => { const source = phraseSource(skill, m); return <li>{source.kind === 'described' ? <b class="sp-say">{m.say}</b> : <Code class="say" text={m.say} />}<span class="sp-src">{source.tag}</span><span class="sp-eff"><Md text={m.effect} /></span></li>; })}
               </ul>
-              <p class="quiet">The tag beside each phrase says where its wording comes from: {sources.map((s, i) => <>{i === 0 ? '' : i === sources.length - 1 ? ' and ' : ', '}<Ext href={s.url}>{s.tag === 'SKILL.md' ? <>this skill’s <code>SKILL.md</code></> : s.tag === 'README' ? 'the README' : <code>{s.tag}</code>}</Ext></>)}.{described && ' “Described” marks a kind of request that has no set wording.'}</p>
+              <p class="quiet">The tag beside each phrase says where its wording comes from: {sources.map((s, i) => <>{i === 0 ? '' : i === sources.length - 1 ? ' and ' : ', '}<Ext href={s.url}>{s.kind === 'skill' ? <>this skill’s <code>SKILL.md</code></> : s.kind === 'readme' ? 'the README' : <code>{s.tag}</code>}</Ext></>)}.{described && ' “Described” marks a kind of request that has no set wording.'}</p>
             </section>
           )
         }

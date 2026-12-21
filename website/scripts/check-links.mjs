@@ -9,7 +9,10 @@
  * network and can fail for reasons outside this repository.
  *
  * Every link to a file in the repository must point into website/ or one of the inputs in
- * src/lib/repo/inputs.ts, since a change anywhere else would not build the site again.
+ * src/lib/repo/inputs.ts, since a change anywhere else would not build the site again. Links to
+ * lines at the recorded runs' commit are the exception: that commit never changes. A link to a
+ * repository file in any other form, such as a raw file or a short hash, is refused, since it
+ * can't be checked.
  *
  * Usage: node scripts/check-links.mjs [dist folder] [repository folder]
  * The commit is CODEPAIL_COMMIT, VERCEL_GIT_COMMIT_SHA or the repository's HEAD, as for the build.
@@ -23,7 +26,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
 import { parse as parseYaml } from 'yaml';
-import { REPOSITORY_INPUTS } from '../src/lib/repo/inputs.ts';
+import { isRepositoryInput } from '../src/lib/repo/inputs.ts';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -193,7 +196,7 @@ function runsCommit() {
     const file = path.join(repoRoot, 'website', 'src', 'data', 'demos.yaml');
     if (!existsSync(file)) {
       recordingCommit = null;
-      fail(`${file} is missing. Its recording.commit names the commit the recorded runs ran on, which pages link to.`);
+      fail('website/src/data/demos.yaml is missing. Its recording.commit names the commit the recorded runs ran on, which pages link to.');
     } else {
       const commit = parseYaml(readFileSync(file, 'utf8'))?.recording?.commit;
       recordingCommit = typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
@@ -243,16 +246,15 @@ function checkRecordingLink(page, url, ref, repoPath, fragment) {
   if (Number(lines[1]) < 1 || last < Number(lines[1]) || last > count) fail(`${page}: ${url} links to lines ${fragment.replace(/L/g, '')}, which ${repoPath} does not have at ${ref.slice(0, 7)}`);
 }
 
+/** Whether the site is built from a path in the repository (isRepositoryInput). The empty path is the repository itself. */
+const builtFrom = (repoPath) => repoPath === '' || isRepositoryInput(repoPath);
+
 /**
- * Whether the site is built from a path in the repository: website/ or one of the inputs in
- * src/lib/repo/inputs.ts. The empty path is the repository itself.
+ * A link to a file of this repository that repositoryFileLink does not read, so nothing here could
+ * check it: a raw file, ?raw=true, HEAD, a short hash, another branch, or the name in other case.
  */
-function builtFrom(repoPath) {
-  if (repoPath === '') return true;
-  const normal = path.posix.normalize(repoPath).replace(/\/$/, '');
-  const inside = (folder) => normal === folder || normal.startsWith(`${folder}/`);
-  return inside('website') || REPOSITORY_INPUTS.some(inside);
-}
+const uncheckableFileLink = (url) => /^https:\/\/(?:github\.com\/jesselpalmer\/codepail\/(?:blob|tree|raw)\/|raw\.githubusercontent\.com\/jesselpalmer\/codepail\/)/i.test(url);
+const UNCHECKABLE = "links to a file of this repository in a form this check can't follow. Link to /blob/ or /tree/ at main or at the commit the site describes";
 
 function checkRepositoryLink(page, url, kind, ref, repoPath, fragment) {
   if (ref !== 'main') {
@@ -297,6 +299,8 @@ for (const [page, { links }] of pages) {
       if (match) {
         repository++;
         checkRepositoryLink(page, url, match[1], match[2], match[3], match[4]);
+      } else if (uncheckableFileLink(url)) {
+        fail(`${page}: ${url} ${UNCHECKABLE}`);
       } else if (/^https?:/.test(resolved.protocol)) {
         external++;
       }
@@ -357,6 +361,7 @@ for (const file of textFiles) {
     if (resolved.origin !== site.origin) {
       const match = repositoryFileLink.exec(url);
       if (match) checkRepositoryLink(where, url, match[1], match[2], match[3], match[4]);
+      else if (uncheckableFileLink(url)) fail(`${where}: ${url} ${UNCHECKABLE}`);
       else if (!/^https?:$/.test(resolved.protocol)) fail(`${where}: ${url} is not a web link`);
       continue;
     }

@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { listFiles } from './files.ts';
+import { listFiles, readBytes } from './files.ts';
 
 /**
  * A short fingerprint of everything in a skill's folder: SKILL.md, its references, scripts and
@@ -17,7 +15,7 @@ export function skillDigest(root: string, name: string): string {
   const hash = createHash('sha256');
   for (const file of listFiles(root, folder)) {
     // Line endings depend on the checkout, not on the skill.
-    const bytes = withUnixLineEndings(readFileSync(path.join(root, folder, ...file.split('/'))));
+    const bytes = withUnixLineEndings(readBytes(root, `${folder}/${file}`));
     hash.update(`${file}\0`);
     hash.update(bytes);
     hash.update('\0');

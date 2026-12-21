@@ -48,6 +48,14 @@ describe('the catalog check', () => {
     expect(problems(data)).toMatch(/skills\.ci\.reachEvidence: cites skills\/ci\/NOTES\.md, which does not exist/);
   });
 
+  test('reports a file the site is not built from as a problem, without stopping the check', () => {
+    const outside = /cites AGENTS\.md, which is outside website\/ and the inputs in src\/lib\/repo\/inputs\.ts/;
+    expect(problems(withSkill('ci', (e) => (e.reachEvidence.source = 'AGENTS.md')))).toMatch(new RegExp(`skills\\.ci\\.reachEvidence: ${outside.source}`));
+    const changed = structuredClone(catalog);
+    changed.mergeRules.source = 'AGENTS.md';
+    expect(problems(changed)).toMatch(new RegExp(`mergeRules\\.source: ${outside.source}`));
+  });
+
   test('catches a stopping-point phrase its source does not use', () => {
     const changed = structuredClone(catalog);
     changed.stoppingPoints[2]!.alsoSaidAs = [{ phrase: 'merge it anyway', source: 'skills/deliver/SKILL.md' }];

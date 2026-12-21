@@ -1235,8 +1235,9 @@ ul.inline { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 32px; }
   white-space: pre;
   tab-size: 2;
 }
-/* a link alone in a table cell: its hit area grows into the cell's padding
-   and no further, so links in neighboring rows don't share any of it */
+/* a link alone in a table cell: its hit area grows 8px up and down, within
+   the cell's padding in a table and into the row's padding in the layout in
+   rows, so links in neighboring rows don't share any of it */
 .md-table a { display: inline-block; padding-block: 8px; margin-block: -8px; }
 /* the line about a link sits under it, so a long one wraps evenly */
 .rp-next .quiet { display: block; max-width: 44em; }

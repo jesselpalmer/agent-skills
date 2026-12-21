@@ -95,7 +95,8 @@ export type PhraseSource =
 /**
  * Where a phrase's wording comes from, as the short tag beside it: a file ("SKILL.md" for the
  * skill's own, "README", or a test file's path) with its link, or "described" for a kind of
- * request with no set wording.
+ * request with no set wording. Any other file stops the build, since the pages have no words for
+ * it.
  */
 export function phraseSource(skill: Skill, modifier: Skill['catalog']['modifiers'][number]): PhraseSource {
   if (modifier.sayIsVerbatim === false) return { kind: 'described', tag: 'described', url: null };

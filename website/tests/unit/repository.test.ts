@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
+import { phraseSource } from '../../src/lib/content.ts';
 import { loadRepository } from '../../src/lib/repo/index.ts';
 import { listFolders, readText } from '../../src/lib/repo/files.ts';
 import { installationOrder } from '../../src/lib/repo/installer.ts';
@@ -9,6 +10,22 @@ const repo = loadRepository();
 describe('the repository the site is built from', () => {
   test('has no consistency problems', () => {
     expect(repo.problems).toEqual([]);
+  });
+
+  test("names each phrase's source by its kind, and stops on a file the site can't name", () => {
+    const kinds = new Set(repo.skills.flatMap((skill) => skill.catalog.modifiers.map((modifier) => phraseSource(skill, modifier).kind)));
+    expect([...kinds].sort()).toEqual(['described', 'readme', 'skill', 'test']);
+    const skill = repo.skills.find((s) => s.catalog.modifiers.some((m) => m.sayIsVerbatim !== false));
+    const modifier = skill?.catalog.modifiers.find((m) => m.sayIsVerbatim !== false);
+    const other = repo.skills.find((s) => s !== skill);
+    if (skill === undefined || modifier === undefined || other === undefined) throw new Error('The catalog has no quoted phrase to test with.');
+    expect(phraseSource(skill, { ...modifier, sayIn: skill.path })).toMatchObject({ kind: 'skill', tag: 'SKILL.md' });
+    expect(phraseSource(skill, { ...modifier, sayIn: 'README.md' })).toMatchObject({ kind: 'readme', tag: 'README' });
+    expect(phraseSource(skill, { ...modifier, sayIn: 'tests/ci.md' })).toMatchObject({ kind: 'test', tag: 'tests/ci.md' });
+    expect(phraseSource(skill, { ...modifier, sayIsVerbatim: false })).toEqual({ kind: 'described', tag: 'described', url: null });
+    for (const file of ['CONTRIBUTING.md', other.path]) {
+      expect(() => phraseSource(skill, { ...modifier, sayIn: file }), file).toThrow(/can name only the skill's own SKILL\.md, the README or a file in tests\//);
+    }
   });
 
   test('gives every skill folder a page', () => {

@@ -4,6 +4,7 @@ import { parseDataYaml } from '../yaml-data.ts';
 import { z } from 'astro/zod';
 import { DIGEST_LENGTH, skillDigest } from './digest.ts';
 import { exists, readText } from './files.ts';
+import { isRepositoryInput } from './inputs.ts';
 
 /**
  * The site's editorial data (src/data/skills.yaml): how the catalog groups each skill and what it
@@ -222,10 +223,15 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   const names = new Set(skillNames);
   // Each cited file is read and prepared once per way of matching, however many quotes cite it.
   const prepared = new Map<string, string | null>();
+  /** Why a cited file can't be read: it is outside what the site is built from, or missing. Null when it can. */
+  const unreadable = (file: string): string | null => {
+    if (!isRepositoryInput(file)) return `cites ${file}, which is outside website/ and the inputs in src/lib/repo/inputs.ts, so a change to it would not build the site again.`;
+    return exists(root, file) ? null : `cites ${file}, which does not exist.`;
+  };
   const textOf = (file: string, match: 'exact' | 'case' | 'loose'): string | null => {
     const key = `${match}\0${file}`;
     if (!prepared.has(key)) {
-      const text = exists(root, file) ? normalize(readText(root, file)) : null;
+      const text = unreadable(file) === null ? normalize(readText(root, file)) : null;
       prepared.set(key, text === null ? null : match === 'loose' ? loose(text) : match === 'case' ? text.toLowerCase() : text);
     }
     return prepared.get(key) ?? null;
@@ -234,7 +240,7 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     const match = hyphens ? 'loose' : ignoreCase ? 'case' : 'exact';
     const text = textOf(file, match);
     if (text === null) {
-      problems.push(`${where}: cites ${file}, which does not exist.`);
+      problems.push(`${where}: ${unreadable(file)}`);
       return;
     }
     const wanted = match === 'loose' ? loose(quote) : match === 'case' ? normalize(quote).toLowerCase() : normalize(quote);
@@ -248,8 +254,9 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
   // also start with a skill's name, because pages show it as /name and split the name off.
   const wholes = new Map<string, ReadonlySet<string>>();
   const checkPrompt = (where: string, prompt: string, file: string, skill?: string) => {
-    if (!exists(root, file)) {
-      problems.push(`${where}: cites ${file}, which does not exist.`);
+    const why = unreadable(file);
+    if (why !== null) {
+      problems.push(`${where}: ${why}`);
       return;
     }
     let whole = wholes.get(file);
@@ -305,8 +312,9 @@ export function checkCatalog(data: Catalog, root: string, skillNames: readonly s
     cases.forEach((c, j) => check(`mergeRules.${key}[${j}].evidence`, c.evidence.quote, c.evidence.source));
   }
   check('mergeRules.strict.evidence', rules.strict.evidence.quote, rules.strict.evidence.source);
-  if (!exists(root, rules.source)) {
-    problems.push(`mergeRules.source: ${rules.source} is not in the repository.`);
+  const rulesUnreadable = unreadable(rules.source);
+  if (rulesUnreadable !== null) {
+    problems.push(`mergeRules.source: ${rulesUnreadable}`);
   } else if (!readText(root, rules.source).split('\n').some((line) => line.replace(/^#+\s*/, '') === rules.heading && line.startsWith('#'))) {
     problems.push(`mergeRules.heading: "${rules.heading}" is not a heading in ${rules.source}.`);
   }

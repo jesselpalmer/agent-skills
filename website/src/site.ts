@@ -119,7 +119,7 @@ function versionTags(): string[] {
   } catch (error) {
     if (notACheckout(error)) return [];
     const said = gitStderr(error);
-    throw new Error(`Could not list the repository's version tags: ${said || String(error)}`);
+    throw new Error(`Could not list the repository's version tags: ${said || String(error)}`, { cause: error });
   }
   return releaseTags(out);
 }

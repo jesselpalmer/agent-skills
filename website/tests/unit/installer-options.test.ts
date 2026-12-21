@@ -54,6 +54,7 @@ describe("the installer's options", () => {
 
   test('refuse an option with no help text, since the site shows it beside the flag', () => {
     expect(() => installerOptions('parser.add_argument("--s", action="store_true")\n')).toThrow(/--s has no help text/);
+    expect(installerOptions('parser.add_argument("--t", help = "Spaced.")\n')).toEqual([{ flag: '--t', metavar: null, help: 'Spaced.' }]);
   });
 
   test('refuse an option with no long flag, since the site shows each by its long flag', () => {
