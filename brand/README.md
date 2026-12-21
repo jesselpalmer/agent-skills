@@ -52,16 +52,46 @@ Use the token names. `tokens.css` and `tokens.json` hold the values.
 | --- | --- | --- | --- |
 | `oxide` | `#6B2B20` | The lead color: logo, links, primary buttons | 9.9:1 on paper, 9.1:1 on enamel |
 | `signal` | `#E05A2B` | The grip. Small solid shapes only: a marker, a cursor, a status dot. Never text or thin lines | 3.5:1 on paper |
-| `enamel` | `#F5EEDF` | Warm white: raised surfaces, and everything drawn on oxide or on dark | 9.1:1 on oxide, 15.6:1 on iron |
+| `enamel` | `#F5EEDF` | Warm white: raised surfaces on light, and everything drawn on oxide or on dark | 9.1:1 on oxide, 15.6:1 on iron |
 | `paper` | `#FBF7EE` | Light page background | |
 | `iron` | `#1B1513` | Text on light backgrounds, and the dark page background | 16.9:1 on paper |
-| `gray-1` to `gray-4` | `#D9D2C5` `#A8A093` `#6F685E` `#3A3430` | Hairlines, disabled states, secondary text, strong secondary text. Only `gray-3` and `gray-4` are for text | `gray-3` is 5.1:1 on paper |
+| `surface-dark` | `#361E18` | Raised surfaces on dark: iron mixed with about a third of oxide | `enamel` is 13.4:1 on it |
+| `gray-1` to `gray-4` | `#D9D2C5` `#A8A093` `#6F685E` `#3A3430` | Hairlines, disabled states, secondary text, strong secondary text. On light, only `gray-3` and `gray-4` are for text. On dark, only `gray-1` and `gray-2` are | `gray-3` is 5.1:1 on paper, `gray-2` is 7.0:1 on iron |
 
 The oxide ramp, `oxide-100` to `oxide-900`, gives tints and shades for hover states, tinted panels and dark themes. `oxide-700` is `oxide`.
 
 - Oxide leads. Signal is a spark: one or two small shapes on a screen, not a second brand color.
 - Signal sits on oxide only inside the logo.
 - On dark backgrounds, text is `enamel`, links are `oxide-300` (`#E59B8A`, 8.1:1 on iron), and filled buttons are `oxide-500` or lighter.
+
+### Light and dark
+
+A page with both themes names its colors by role. Each role has a light and a dark value, and `tokens.json` lists them under `role`.
+
+| Role | For | Light | Dark |
+| --- | --- | --- | --- |
+| `bg` | The page | `paper` | `iron` |
+| `surface` | Code panels, cards, table heads | `enamel` | `surface-dark` |
+| `plate` | The plate a logo is shown on | `enamel` | `iron` |
+| `ink` | Text, control outlines, the selected fill | `iron` | `enamel` |
+| `ink-2` | Secondary text | `gray-4` | `gray-1` |
+| `ink-3` | Labels, step numbers, the quietest text | `gray-3` | `gray-2` |
+| `rule` | Hairlines on the page | `gray-1` | `gray-4` |
+| `rule-2` | Hairlines on a surface | `gray-2` | `gray-3` |
+| `rule-3` | Boxes inside a panel | `gray-3` | `gray-3` |
+| `rule-strong` | Section rules and panel outlines | `iron` | `gray-2` |
+| `accent` | Links, section labels, prompt marks | `oxide` | `oxide-300` |
+| `line` | The lines of a drawing: the pail, a numbered callout | `oxide` | `enamel` |
+| `line-fill` | What a drawn piece or a callout is filled with | `paper` | `oxide` |
+| `mark` | The grip | `signal` | `signal` |
+| `band` | The one full-width band on a page | `oxide` | `oxide` |
+| `on-band` | Everything on the band | `enamel` | `enamel` |
+| `focus` | The keyboard focus ring | `iron` | `enamel` |
+
+- On dark, oxide is a fill and never a line or a letter: it is 1.7:1 on iron. Panels are tinted with it, a drawing of the pail is filled with it and drawn in `enamel`, and the band stays oxide in both themes.
+- Don't build a dark page from `enamel` and `oxide-300` alone. It reads as cream and coral on near-black. Keep an oxide fill in view.
+- Show a logo on `plate`, not on `surface`. On the tinted panel the dark logo's tile would be a tile inside a tile.
+- Text in `ink`, `ink-2`, `ink-3` and `accent` is at least 4.5:1 on `bg` and on `surface` in both themes. The closest is `ink-3` on `surface`: 4.8:1 on light and 6.0:1 on dark.
 
 ## Type
 
