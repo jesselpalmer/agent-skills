@@ -1,6 +1,7 @@
 ---
 name: deliver
 description: Take one software change through implementation, independent local review, and at most one pull request. Full runs can merge and clean up. Use for this workflow on a fix, feature, issue, or existing PR. Skip ordinary edits, standalone reviews, releases, and backlog selection.
+license: MIT
 metadata:
   workflow-version: "3"
 ---
