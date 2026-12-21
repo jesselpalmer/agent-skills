@@ -1,10 +1,11 @@
 /* Codepail brand tokens. Use the names, not the hex values. */
 :root {
-  --oxide: #6B2B20;   /* lead color: logo, links, primary buttons. Not on dark backgrounds. */
+  --oxide: #6B2B20;   /* lead color: logo, links, primary buttons. On dark, a fill only: never text or a line. */
   --signal: #E05A2B;  /* accent: small solid shapes only. Never text or thin lines. */
   --enamel: #F5EEDF;  /* warm white: raised light surfaces, and everything drawn on oxide */
   --paper: #FBF7EE;   /* light page background */
   --iron: #1B1513;    /* warm near-black: text on light, page background on dark */
+  --surface-dark: #361E18;  /* raised surfaces on dark: iron mixed with about a third of oxide */
 
   --oxide-100: #F8E4DD;
   --oxide-200: #F2C6BA;
@@ -16,10 +17,10 @@
   --oxide-800: #4D1F16;
   --oxide-900: #32130E;
 
-  --gray-1: #D9D2C5;  /* hairlines */
-  --gray-2: #A8A093;  /* disabled, decoration. Never text. */
-  --gray-3: #6F685E;  /* secondary text on light (5.1:1 on paper) */
-  --gray-4: #3A3430;  /* strong secondary text */
+  --gray-1: #D9D2C5;  /* hairlines on light, secondary text on dark */
+  --gray-2: #A8A093;  /* disabled, decoration. Never text on light. On dark: labels and strong rules. */
+  --gray-3: #6F685E;  /* secondary text on light (5.1:1 on paper). On dark: rules, never text. */
+  --gray-4: #3A3430;  /* strong secondary text on light, hairlines on dark */
 
   --font-brand: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
