@@ -1,8 +1,7 @@
 /**
- * Statcounter and PostHog count the site's visits, with no consent banner (Jesse's choice). PostHog
- * keeps its visitor ID in a first-party cookie, as it does by default (since 2026-12-21: its
- * cookieless mode needs a project setting that would change Jesse's other sites). Statcounter runs
- * with its client storage disabled, which stops its cookies.
+ * Statcounter and PostHog count the site's visits, with no consent banner. PostHog keeps its visitor
+ * ID in a first-party cookie, as it does by default. Statcounter runs with its client storage
+ * disabled, which stops its cookies.
  *
  * Their tags are built only when their IDs are set as environment variables, and only Vercel's
  * Production environment sets them, so local builds, previews and tests count nothing:
