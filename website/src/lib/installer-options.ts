@@ -128,58 +128,74 @@ function items(text: string, code: string): { readonly text: string; readonly co
   return found;
 }
 
+/** Strings the website read, or why it could not read them, said so that it ends a sentence. */
+type Strings = { readonly strings: readonly string[] } | { readonly problem: string };
+
+/** The line of the source that a position in it is on, counted from 1. */
+const lineAt = (source: string, at: number) => source.slice(0, at).split('\n').length;
+
 /**
  * The strings a name holds when install.py gives it, in the one statement at its top level that
  * names it, a dict, list, tuple or set of plain string literals and nothing more: a dict's keys,
- * such as "claude" in AGENTS = {"claude": Agent(...)}, or the others' items. Null when the text
- * shows it given or changed another way, as by AGENTS["x"] = ..., AGENTS |= ..., or
+ * such as "claude" in AGENTS = {"claude": Agent(...)}, or the others' items. A problem when the
+ * text shows it given or changed another way, as by AGENTS["x"] = ..., AGENTS |= ..., or
  * {...} | EXTRA. A change made inside a function is not seen here: the unit tests compare the
- * choices with what install.py --help shows.
+ * choices with install.py's own parser.
  */
-function namedStrings(source: string, name: string): string[] | null {
+function namedStrings(source: string, name: string): Strings {
   const commentless = blanked(source, { strings: false });
   const code = blanked(source, { strings: true });
-  const statements = [...code.matchAll(new RegExp(String.raw`^${name}\b`, 'gm'))].length;
-  const only = statements === 1 ? new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'm').exec(code) : null;
-  if (only === null) return null;
+  const statements = [...code.matchAll(new RegExp(String.raw`^${name}\b`, 'gm'))].map((m) => lineAt(source, m.index));
+  if (statements.length === 0) return { problem: `install.py gives ${name} no value at its top level` };
+  if (statements.length > 1) return { problem: `${name} is named by ${statements.length} statements at install.py's top level (lines ${statements.join(', ')}), so what it holds may change after it is given` };
+  const only = new RegExp(String.raw`^${name}\s*=\s*[[({]`, 'm').exec(code);
+  if (only === null) return { problem: `${name} is not given a dict, list, tuple or set (line ${statements.join('')})` };
   const open = only.index + only[0].length - 1;
   const close = closing(code, open);
-  // The brackets are the whole value, and a ( holds a tuple, which has a comma, not one string in parentheses.
-  if (close === -1 || !/^[ \t]*(?:\n|$)/.test(code.slice(close + 1))) return null;
-  if (code.charAt(open) === '(' && !outermost(code.slice(open + 1, close)).includes(',')) return null;
+  if (close === -1 || !/^[ \t]*(?:\n|$)/.test(code.slice(close + 1))) return { problem: `the value of ${name} goes on after its brackets (line ${lineAt(source, close === -1 ? open : close)})` };
+  if (code.charAt(open) === '(' && !outermost(code.slice(open + 1, close)).includes(',')) {
+    return { problem: `${name} is given one string in parentheses, which is no tuple. Add a comma after it` };
+  }
   const strings: string[] = [];
   for (const item of items(commentless.slice(open + 1, close), code.slice(open + 1, close))) {
     // A dict's item is key: value, and its key ends at the item's first colon of its own.
     const colon = item.code.indexOf(':');
-    const value = leadingLiterals(colon === -1 ? item.text : item.text.slice(0, colon));
-    if (value === null) return null;
+    const key = colon === -1 ? item.text : item.text.slice(0, colon).trim();
+    const value = leadingLiterals(key);
+    if (value === null) return { problem: `${name} holds ${firstLine(key)}, which is not a plain string` };
     strings.push(value);
   }
-  return strings;
+  return { strings };
 }
 
 /**
  * An option's choices, from the value of its choices= argument: a list, tuple or set of plain
  * string literals and starred names (namedStrings), such as ("fast", "slow") or (*AGENTS, "all"),
- * or one such name alone, such as AGENTS. Null when they are written any other way, such as
+ * or one such name alone, such as AGENTS. A problem when they are written any other way, such as
  * sorted(AGENTS) or a comprehension, which the website can't read.
  */
-function choiceList(value: string, source: string): string[] | null {
+function choiceList(value: string, source: string): Strings {
   const text = value.trim();
   if (/^[A-Za-z_]\w*$/.test(text)) return namedStrings(source, text);
   const code = blanked(text, { strings: true });
-  if (!/^[([{]/.test(text) || closing(code, 0) !== text.length - 1) return null;
-  // ("all") is a string in parentheses, whose choices argparse takes to be its letters.
-  if (text.startsWith('(') && !outermost(code.slice(1, -1)).includes(',')) return null;
+  if (!/^[([{]/.test(text) || closing(code, 0) !== text.length - 1) return { problem: 'they are not a list, a tuple, a set or one name' };
+  if (text.startsWith('(') && !outermost(code.slice(1, -1)).includes(',')) {
+    return { problem: `${firstLine(text)} is one string in parentheses, whose letters argparse would take for the choices. Add a comma after it` };
+  }
   const choices: string[] = [];
   for (const item of items(text.slice(1, -1), code.slice(1, -1))) {
     const literal = leadingLiterals(item.text);
     const starred = /^\*\s*([A-Za-z_]\w*)$/.exec(item.text)?.[1];
-    const strings = literal !== null ? [literal] : starred === undefined ? null : namedStrings(source, starred);
-    if (strings === null) return null;
-    choices.push(...strings);
+    if (literal !== null) {
+      choices.push(literal);
+      continue;
+    }
+    if (starred === undefined) return { problem: `${firstLine(item.text)} is neither a plain string nor a starred name` };
+    const named = namedStrings(source, starred);
+    if ('problem' in named) return named;
+    choices.push(...named.strings);
   }
-  return choices.length > 0 ? choices : null;
+  return choices.length > 0 ? { strings: choices } : { problem: 'there are none' };
 }
 
 /**
@@ -252,12 +268,12 @@ function checkNoMetavar(call: Call, flag: string, help: string, source: string):
   const choices = keywordArgument(call, 'choices');
   if (choices === null) throw new Error(`install.py: ${flag} takes a value but has no metavar, which the website shows after the flag. Add one, such as metavar="FOLDER".`);
   const list = choiceList(choices.value, source);
-  if (list === null) {
+  if ('problem' in list) {
     throw new Error(
-      `install.py: ${flag} takes one of its choices (${choices.written}), which the website can't read, and has no metavar. Add one, or write the choices as strings, or as a starred name such as *AGENTS for a dict or list of strings at the top of install.py, and name each one in the help text.`,
+      `install.py: ${flag} takes one of its choices (${choices.written}), which the website can't read: ${list.problem}. ${flag} has no metavar. Add one, or write the choices as strings, or as a starred name such as *AGENTS for a dict or list of strings given once at the top of install.py, and name each one in the help text.`,
     );
   }
-  const unnamed = list.filter((choice) => !new RegExp(String.raw`(?<![\w-])${literally(choice)}(?![\w-])`).test(help));
+  const unnamed = list.strings.filter((choice) => !new RegExp(String.raw`(?<![\w-])${literally(choice)}(?![\w-])`).test(help));
   if (unnamed.length > 0) {
     throw new Error(`install.py: ${flag} takes one of its choices and has no metavar, so the website shows its help text alone, which must name each choice. It does not name ${unnamed.map((choice) => `"${choice}"`).join(', ')}.`);
   }

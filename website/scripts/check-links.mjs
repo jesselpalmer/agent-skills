@@ -364,10 +364,11 @@ const NO_ADDRESS = 'names no email address. Write it after mailto:, as in mailto
 
 /**
  * One address from a mailto: link's list, the part before any ?: a dot in its domain, and only
- * letters, digits and hyphens in the domain's parts, in any script. someone@example.com and
- * someone@bücher.example, not someone@localhost.
+ * letters, the marks that join some scripts' letters, digits and hyphens in the domain's parts, in
+ * any script. someone@example.com, someone@bücher.example and someone@उदाहरण.भारत, not
+ * someone@localhost.
  */
-const MAIL_ADDRESS = /^[^\s@,<>]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
+const MAIL_ADDRESS = /^[^\s@,<>]+@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+$/u;
 
 /**
  * Why a link that is not on this site and not to the repository's files fails, or null when it

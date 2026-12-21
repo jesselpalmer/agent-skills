@@ -6,23 +6,41 @@ import { installerOption, installerOptions } from '../../src/lib/installer-optio
 /** A switch, which takes no value, so the call needs no metavar. */
 const SWITCH = 'action="store_true"';
 
+/** A pattern for a text as a whole word, as checkNoMetavar looks for a choice in help text. */
+const word = (text: string) => new RegExp(String.raw`(?<![\w-])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\w-])`);
+
 describe("the installer's options", () => {
-  test("match what install.py --help shows: each option, its value's name, and its choices, each named in its help text", () => {
-    // A wide terminal keeps each option on a line of its own, with its help after two spaces or on the next line.
-    const run = spawnSync('python3', [path.resolve('..', 'install.py'), '--help'], { encoding: 'utf8', env: { ...process.env, COLUMNS: '1000' } });
+  test("match install.py's own parser: each option, its help text as --help shows it, its value's name, and its choices, each named in the help", () => {
+    // install.py runs as far as reading its arguments, where the parser prints its options instead.
+    const script = [
+      'import argparse, json, runpy, sys',
+      'def report(self, args=None, namespace=None):',
+      '    formatter = self._get_formatter()',
+      '    options = [a for a in self._actions if a.option_strings and not isinstance(a, argparse._HelpAction)]',
+      '    print(json.dumps([{"flags": a.option_strings, "metavar": a.metavar, "nargs": a.nargs,',
+      '        "choices": None if a.choices is None else [str(c) for c in a.choices],',
+      '        "help": None if a.help is None else formatter._expand_help(a)} for a in options]))',
+      '    sys.exit(0)',
+      'argparse.ArgumentParser.parse_known_args = report',
+      'sys.argv = [sys.argv[1]]',
+      'runpy.run_path(sys.argv[0], run_name="__main__")',
+    ].join('\n');
+    const run = spawnSync('python3', ['-c', script, path.resolve('..', 'install.py')], { encoding: 'utf8', env: { ...process.env, PYTHON_COLORS: '0', NO_COLOR: '1' } });
+    expect(run.error).toBeUndefined();
     expect(run.status, run.stderr).toBe(0);
-    const shown = [...run.stdout.matchAll(/^ {2}(-\S.*?)(?: {2,}|$)/gm)].map((m) => {
-      const long = (m[1] ?? '').split(', ').find((part) => part.startsWith('--')) ?? '';
-      const [, flag = '', takes = null] = /^(--[a-z][a-z-]*)(?: (.+))?$/.exec(long) ?? [];
-      return { flag, takes };
-    });
+    const parsed = JSON.parse(run.stdout) as { flags: string[]; metavar: string | null; nargs: number | string | null; choices: string[] | null; help: string | null }[];
     const options = installerOptions();
-    expect(options.map((o) => o.flag)).toEqual(shown.map((s) => s.flag).filter((flag) => flag !== '--help'));
-    for (const { flag, takes } of shown.filter((s) => s.flag !== '--help')) {
+    expect(options.map((o) => o.flag)).toEqual(parsed.map((p) => p.flags.find((flag) => flag.startsWith('--'))));
+    for (const { flags, metavar, nargs, choices, help } of parsed) {
+      const flag = flags.find((name) => name.startsWith('--')) ?? '';
       const option = installerOption(flag, options);
-      const choices = /^\{(.*)\}$/.exec(takes ?? '')?.[1]?.split(',');
-      expect(option.metavar, flag).toBe(choices === undefined ? takes : null);
-      for (const choice of choices ?? []) expect(option.help, `${flag} ${choice}`).toMatch(new RegExp(`(?<![\\w-])${choice.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`));
+      expect(option.help, flag).toBe(help);
+      // A switch takes no value (nargs 0). An option that takes one takes one value, shown by its metavar or else its choices.
+      expect([null, 0], `${flag} nargs`).toContain(nargs);
+      expect(option.metavar, flag).toBe(nargs === 0 || metavar === '' ? null : metavar);
+      if (nargs === 0 || metavar !== null) continue;
+      expect(choices, `${flag} would show its name in capitals, which the site does not`).not.toBeNull();
+      for (const choice of choices ?? []) expect(option.help, `${flag} ${choice}`).toMatch(word(choice));
     }
   });
 
@@ -106,7 +124,7 @@ describe("the installer's options", () => {
     const docstring = `"""Quote \\""" here."""\nparser.add_argument("--a", ${SWITCH}, help="A.")\nparser.add_argument("--b", ${SWITCH}, help="B.")\n`;
     expect(installerOptions(docstring).map((o) => o.flag)).toEqual(['--a', '--b']);
     // A call inside a string is none.
-    expect(installerOptions(`'''parser.add_argument("--fake", ${SWITCH}, help="No.")'''\nparser.add_argument("--real", ${SWITCH}, help="Yes.")\n`).map((o) => o.flag)).toEqual(['--real']);
+    expect(installerOptions(`'''\nparser.add_argument("--fake", ${SWITCH}, help="No.")\n'''\nparser.add_argument("--real", ${SWITCH}, help="Yes.")\n`).map((o) => o.flag)).toEqual(['--real']);
     expect(() => installerOptions(`x = 1\nparser.add_argument("--w", ${SWITCH}, help="Open."\n`)).toThrow(/^install\.py line 2: the website found no "\)" that closes this add_argument call\./);
   });
 
@@ -182,29 +200,40 @@ describe("the installer's options", () => {
     expect(() => installerOptions(option('(*AGENTS, "all")', 'claude, or all.'))).toThrow(/It does not name "codex"\./);
   });
 
-  test("refuse choices written in a way the website can't read, though some of them are strings", () => {
+  test("refuse choices written in a way the website can't read, though some of them are strings, and say why", () => {
     const agents = 'AGENTS = {"claude": 1, "codex": 2}\n';
-    // ("all") is one string, whose letters argparse would take for the choices.
-    for (const choices of ['sorted(AGENTS) + ["all"]', '[a for a in AGENTS if a != "x"]', '(*GONE, "all")', '("all", AGENTS)', '{"a": 1}', '("a") + ("b")', '("all")']) {
+    const refusals: [string, string][] = [
+      ['sorted(AGENTS) + ["all"]', 'they are not a list, a tuple, a set or one name'],
+      ['("a") + ("b")', 'they are not a list, a tuple, a set or one name'],
+      ['[a for a in AGENTS if a != "x"]', 'a for a in AGENTS if a != "x" is neither a plain string nor a starred name'],
+      ['("all", AGENTS)', 'AGENTS is neither a plain string nor a starred name'],
+      ['{"a": 1}', '"a": 1 is neither a plain string nor a starred name'],
+      ['(*GONE, "all")', 'install.py gives GONE no value at its top level'],
+      // One string, whose letters argparse would take for the choices.
+      ['("all")', '("all") is one string in parentheses, whose letters argparse would take for the choices. Add a comma after it.'],
+    ];
+    for (const [choices, why] of refusals) {
       expect(() => installerOptions(`${agents}parser.add_argument("--agent", choices=${choices}, help="a, b, all, x, claude, codex.")\n`), choices).toThrow(
-        `--agent takes one of its choices (choices=${choices}), which the website can't read, and has no metavar.`,
+        `--agent takes one of its choices (choices=${choices}), which the website can't read: ${why}`,
       );
     }
-    // Nor a name assigned twice, as anything but strings, or changed after it is assigned.
-    const assignments = [
-      'AGENTS = {"claude": 1}\nAGENTS = {"codex": 2}\n',
-      'AGENTS = {NAME: 1}\n',
-      'AGENTS = make()\n',
-      'AGENTS = ("claude")\n',
-      'AGENTS = {"claude": 1} | EXTRA\n',
-      'AGENTS = ["claude"] + MORE\n',
-      'AGENTS = {"claude": 1}\nAGENTS["codex"] = 2\n',
-      'AGENTS = {"claude": 1}\nAGENTS |= {"codex": 2}\n',
-      'AGENTS = {"claude": 1}\nAGENTS.update(codex=2)\n',
+    // Nor a name given twice, as anything but strings, or changed after it is given.
+    const assignments: [string, string][] = [
+      ['AGENTS = {"claude": 1}\nAGENTS = {"codex": 2}\n', 'AGENTS is named by 2 statements at install.py\'s top level (lines 1, 2), so what it holds may change after it is given.'],
+      ['AGENTS = {"claude": 1}\nAGENTS["codex"] = 2\n', 'AGENTS is named by 2 statements'],
+      ['AGENTS = {"claude": 1}\nAGENTS |= {"codex": 2}\n', 'AGENTS is named by 2 statements'],
+      ['AGENTS = {"claude": 1}\nAGENTS.update(codex=2)\n', 'AGENTS is named by 2 statements'],
+      ['AGENTS = make()\n', 'AGENTS is not given a dict, list, tuple or set (line 1).'],
+      ['AGENTS = {"claude": 1} | EXTRA\n', 'the value of AGENTS goes on after its brackets (line 1).'],
+      ['AGENTS = ["claude"] + MORE\n', 'the value of AGENTS goes on after its brackets'],
+      ['AGENTS = ("claude")\n', 'AGENTS is given one string in parentheses, which is no tuple. Add a comma after it.'],
+      ['AGENTS = {NAME: 1}\n', 'AGENTS holds NAME, which is not a plain string.'],
     ];
-    for (const assigned of assignments) {
-      expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(/\(choices=AGENTS\), which the website can't read/);
+    for (const [assigned, why] of assignments) {
+      expect(() => installerOptions(`${assigned}parser.add_argument("--agent", choices=AGENTS, help="claude, codex.")\n`), assigned).toThrow(`(choices=AGENTS), which the website can't read: ${why}`);
     }
+    // AGENTS_DIR is another name, not a second statement about AGENTS.
+    expect(installerOptions(`${agents}AGENTS_DIR = ".agents"\nparser.add_argument("--agent", choices=(*AGENTS, "all"), help="claude, codex or all.")\n`)[0]?.help).toBe('claude, codex or all.');
   });
 
   test('refuse nargs on an option, which --help shows in a way the site does not, and arguments it cannot see', () => {
@@ -216,6 +245,9 @@ describe("the installer's options", () => {
         "install.py: the website can't read the arguments of --into that are unpacked with * or **. Write them out.",
       );
     }
+    // On a line of its own, as install.py writes each argument, but not a star inside choices or a string.
+    expect(() => installerOptions('parser.add_argument(\n    "--into",\n    metavar="FOLDER",\n    help="A folder.",\n    **EXTRA,\n)\n')).toThrow("can't read the arguments of --into that are unpacked");
+    expect(installerOptions('AGENTS = {"claude": 1}\nparser.add_argument("--agent", choices=("all", *AGENTS), default="a, *b", help="all or claude.")\n')[0]?.help).toBe('all or claude.');
   });
 
   test('refuse a call whose names it cannot read, rather than take it for a positional argument', () => {
