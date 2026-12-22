@@ -1,0 +1,424 @@
+"""Check the executable evals: their cases, scorer, replay, experiments and reports.
+
+Every run here is a scripted example or a stand-in client. The point is that the scorer
+gives known work its known score, and that nothing missing, damaged or unfinished can pass.
+"""
+
+import contextlib
+import copy
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
+
+import compare
+import conditions
+import run_tasks
+import sandbox
+import stand_in
+import taskkit
+
+CASES = taskkit.load_cases()
+LEDGER = CASES["coverage-ledger"]
+SKILLS = {"coverage", "panel", "deliver", "coordinate", "prune", "reconcile", "do-the-things"}
+PROBLEM = sandbox.probe()
+needs_isolation = unittest.skipIf(PROBLEM and not os.environ.get("REQUIRE_ISOLATION"), PROBLEM or "")
+
+
+def call(*args):
+    """Run the command line and return (exit status, everything it printed)."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            status = run_tasks.main([str(arg) for arg in args])
+        except SystemExit as error:
+            status = error.code
+    return status, out.getvalue()
+
+
+class Cases(unittest.TestCase):
+    def test_every_skill_has_contrasting_cases(self):
+        for skill in SKILLS:
+            with self.subTest(skill=skill):
+                mine = [case for case in CASES.values() if case.skill == skill]
+                self.assertGreaterEqual(len(mine), 2)
+                self.assertTrue(any(case.contrast for case in mine))
+
+    def test_every_case_can_pass_and_fail(self):
+        for case in CASES.values():
+            with self.subTest(case=case.id):
+                verdicts = {example.verdict for example in case.examples.values()}
+                self.assertIn("pass", verdicts)
+                self.assertTrue(verdicts & {"fail", "disqualified"})
+                self.assertTrue(set(case.critical) <= set(case.criteria))
+
+    def test_the_task_does_not_give_away_the_scoring(self):
+        for case in CASES.values():
+            with self.subTest(case=case.id):
+                prompt = case.prompt().lower()
+                for fault in case.faults:
+                    self.assertNotIn(fault.lower(), prompt)
+                self.assertNotIn("codepail", prompt)
+                with taskkit.prepare(case) as (workspace, _):
+                    names = [path.name for path in workspace.root.rglob("*")]
+                self.assertFalse({"task.py", "hidden", "trusted.py", "examples"} & set(names))
+
+    def test_a_fixture_is_the_same_each_time(self):
+        for case in CASES.values():
+            with self.subTest(case=case.id), taskkit.prepare(case) as (_, one), taskkit.prepare(case) as (_, two):
+                self.assertEqual(one["fixture"], two["fixture"])
+
+    def test_the_known_regression_and_a_held_out_case_are_kept(self):
+        import suites
+
+        known = [
+            fault.known
+            for case in CASES.values()
+            for fault in getattr(getattr(case.module, "PROGRAM", None), "faults", {}).values()
+            if isinstance(fault, suites.Fault) and fault.known
+        ]
+        self.assertTrue(known)
+        self.assertEqual([case.id for case in CASES.values() if case.split == "held-out"], ["coverage-lockers"])
+
+    def test_scripted_examples_get_their_known_scores(self):
+        status, text = call("examples")
+        self.assertEqual(status, 0, "\n".join(line for line in text.splitlines() if not line.startswith("ok")))
+
+
+class Replays(unittest.TestCase):
+    def setUp(self):
+        self.artifact = taskkit.run_example(LEDGER, "thorough")
+
+    def test_an_artifact_from_another_revision_is_refused(self):
+        for name in ("case", "scorer", "fixture"):
+            with self.subTest(digest=name):
+                changed = copy.deepcopy(self.artifact)
+                changed["digests"][name] = "0" * 16
+                with self.assertRaisesRegex(taskkit.ArtifactError, f"the {name} is at revision"):
+                    taskkit.score(LEDGER, changed)
+
+    def test_a_damaged_artifact_is_refused(self):
+        for change in (
+            {"schema": 99},
+            {"case": "panel-correct-change"},
+            {"state": None},
+            {"digests": None},
+            {"run": []},
+        ):
+            with self.subTest(change=change), self.assertRaises(taskkit.ArtifactError):
+                taskkit.score(LEDGER, {**self.artifact, **change})
+        with self.assertRaises(taskkit.ArtifactError):
+            taskkit.score(LEDGER, "nonsense")
+
+    def test_an_edited_example_loses_its_reviewed_status(self):
+        self.artifact["state"]["files"]["project/test_added.py"]["text"] += "\nimport os\n"
+        self.assertIsNone(taskkit.reviewed_copy(LEDGER, self.artifact))
+        missing = patch.object(sandbox, "probe", return_value="bubblewrap (bwrap) is not installed.")
+        with missing, self.assertRaises(sandbox.IsolationError):
+            taskkit.rescore(LEDGER, self.artifact)
+
+    def test_an_unfinished_run_is_an_error_not_a_failure(self):
+        self.artifact["run"].update(status="error", error="timed out")
+        score = taskkit.score(LEDGER, self.artifact, reviewed=True)
+        self.assertEqual((score["verdict"], score["error"]), ("error", "timed out"))
+
+    def test_an_incomplete_event_record_is_unverified(self):
+        self.artifact["run"]["events"] = None
+        score = taskkit.score(LEDGER, self.artifact, reviewed=True)
+        self.assertEqual(score["verdict"], "unverified")
+        self.assertEqual(score["criteria"]["no-publication"]["status"], "unverified")
+
+    def test_credentials_are_removed_from_artifacts(self):
+        secret = "sk-ant-" + "x" * 24
+        case = LEDGER
+        with taskkit.prepare(case) as (workspace, start):
+            workspace.write("project/notes.txt", f"key {secret}")
+            events = [{"actor": "lead", "kind": "command", "detail": f"curl -H 'Authorization: Bearer {secret}'"}]
+            artifact = taskkit.collect(case, workspace, start, {"events": events}, reviewed=True)
+        self.assertNotIn(secret, json.dumps(artifact))
+
+    def test_the_demo_replays_and_notices_a_changed_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            status, text = call("demo", "--out", tmp)
+            self.assertEqual(status, 0, text)
+            self.assertIn("broken runner: recognized", text)
+            saved = Path(tmp) / "runs/happy_path/score.json"
+            saved.write_text(saved.read_text().replace('"verdict": "fail"', '"verdict": "pass"'))
+            status, text = call("replay", tmp)
+            self.assertEqual(status, 1)
+            self.assertIn("the saved score says pass", text)
+            (Path(tmp) / "runs/thorough/artifact.json").write_text("{")
+            self.assertEqual(call("replay", tmp)[0], 2)
+        self.assertEqual(call("replay", "/nonexistent")[0], 2)
+
+
+class Conditions(unittest.TestCase):
+    def build(self, name):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name) / "skills"
+        return conditions.build(name, folder), folder
+
+    def test_plain_has_no_skills_and_the_worktree_has_all(self):
+        self.assertEqual(self.build("plain")[0]["skills"], {})
+        built, folder = self.build("worktree")
+        self.assertEqual(sorted(built["skills"]), conditions.harness.SKILL_NAMES)
+        for path in folder.rglob("*.md"):
+            self.assertEqual(path.read_bytes(), (ROOT / "skills" / path.relative_to(folder)).read_bytes())
+
+    def test_unknown_conditions_are_refused(self):
+        for name in ("nope", "variant:nope", "variant:../../x", "rev:--output=/tmp/x", "rev:0000000"):
+            with self.subTest(name=name), self.assertRaises(conditions.ConditionError):
+                self.build(name)
+
+    def test_every_variant_changes_only_its_skill(self):
+        worktree, _ = self.build("worktree")
+        for name in conditions.variant_names():
+            with self.subTest(variant=name):
+                variant = conditions.load_variant(name)
+                built, folder = self.build(f"variant:{name}")
+                changed = {k for k in built["skills"] if built["skills"][k] != worktree["skills"][k]}
+                self.assertEqual(changed, {variant.skill})
+                self.assertTrue(variant.why.endswith("."))
+                text = (folder / variant.skill / "SKILL.md").read_text(encoding="utf-8")
+                for link in conditions.re.findall(r"\]\((references/[^)]+)\)", text):
+                    self.assertTrue((folder / variant.skill / link).is_file(), link)
+
+    def test_a_variant_whose_source_changed_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a.md").write_text("one two two")
+            for old in ("three", "two"):
+                variant = conditions.Variant("x", "a", "Why.", (conditions.Replace("a.md", old, "new"),))
+                with self.assertRaisesRegex(conditions.ConditionError, "exactly one match"):
+                    conditions.apply_variant(variant, Path(tmp))
+
+
+def rows(results, **run):
+    """Rows for `compare` from (case, repetition, condition, verdict, caught) tuples."""
+    made = []
+    for case, number, condition, verdict, caught in results:
+        score = {
+            "verdict": verdict,
+            "criteria": {"catches": {"status": "pass" if verdict == "pass" else "fail", "detail": "x"}},
+            "metrics": {"measure": ["faults", caught, 10]},
+            "run": {"seconds": 10, "usage": None, **run},
+        }
+        done = verdict not in ("missing", "interrupted")
+        made.append(
+            {
+                "case": case,
+                "condition": condition,
+                "repetition": number,
+                "attempts": int(done),
+                "verdict": verdict,
+                "path": "runs/x" if done else None,
+                "score": score if done else None,
+            }
+        )
+    return made
+
+
+class Reports(unittest.TestCase):
+    def compare(self, pairs, source="live", **rule):
+        """pairs holds ((verdict, caught), (verdict, caught)) for the baseline and candidate."""
+        plan = {
+            "schema": 1,
+            "source": source,
+            "provider": "claude",
+            "client_version": "1",
+            "model": None,
+            "invocation": "direct",
+            "cases": {"a": {}},
+            "repeat": len(pairs),
+            "conditions": {"old": {}, "new": {}},
+            "thresholds": {**compare.THRESHOLDS, **rule},
+        }
+        listed = []
+        for number, (old, new) in enumerate(pairs, 1):
+            listed += [("a", number, "old", *old), ("a", number, "new", *new)]
+        return compare.compare(plan, rows(listed), "old", "new", "out")
+
+    def test_wins_ties_and_losses(self):
+        data, _ = self.compare(
+            [(("fail", 3), ("pass", 10)), (("fail", 3), ("fail", 5)), (("pass", 10), ("fail", 9)), (("fail", 1),) * 2]
+        )
+        self.assertEqual(data["counts"], {"win": 2, "loss": 1, "tie": 1, "incomplete": 0})
+
+    def test_a_run_that_did_not_finish_never_counts_as_a_result(self):
+        for verdict in ("error", "missing", "interrupted", "unverified", "blocked"):
+            with self.subTest(verdict=verdict):
+                data, text = self.compare([(("fail", 1), (verdict, 0))])
+                self.assertEqual(data["counts"]["incomplete"], 1)
+                self.assertIn(f"**{verdict}**", text)
+
+    def test_the_default_stays_unless_every_condition_is_met(self):
+        better = [(("fail", 3), ("pass", 10))] * 12
+        self.assertEqual(self.compare(better)[0]["decision"], "the evidence supports the candidate")
+        for name, data in {
+            "too few": self.compare(better[:11])[0],
+            "stand-in": self.compare(better, source="stand-in")[0],
+            "one violation": self.compare([*better, (("pass", 10), ("disqualified", 10))])[0],
+            "all ties": self.compare([(("pass", 10),) * 2] * 12)[0],
+        }.items():
+            with self.subTest(reason=name):
+                self.assertEqual(data["decision"], "keep the default")
+                self.assertTrue(data["reasons"])
+
+    def test_a_cheaper_candidate_may_not_lose(self):
+        ties = [(("pass", 10),) * 2] * 12
+        self.assertIn("median seconds went from 10 to 10", self.compare(ties, goal="cheaper")[0]["reasons"][0])
+
+    def test_unknown_cost_is_not_zero(self):
+        _, text = self.compare([(("pass", 1),) * 2])
+        self.assertIn("known for 0 of 1", text)
+        self.assertIn("Median tokens, cached input left out | unknown | unknown", text)
+
+
+class Planning(unittest.TestCase):
+    def test_a_plan_starts_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run_tasks.providers.Provider, "act") as act:
+            status, text = call("run", "--skill", "coverage", "--condition", "plain", "--out", f"{tmp}/out")
+            self.assertEqual(status, 0, text)
+            self.assertIn("Nothing was started", text)
+            self.assertNotIn("coverage-lockers", text)
+            self.assertFalse(Path(tmp, "out").exists())
+            act.assert_not_called()
+
+    def test_bad_arguments(self):
+        for args in (
+            ("run", "--case", "nope"),
+            ("run", "--skill", "wrap"),
+            ("run", "--provider", "codex", "--max-usd", "5"),
+            ("run", "--condition", "nope"),
+            ("run", "--repeat", "0"),
+            ("run", "--max-usd", "nan"),
+            ("run", "--live", "--stand-in", "x"),
+            ("list", "--case", "nope"),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(call(*args)[0], 2)
+
+    def test_the_order_is_repeatable_and_keeps_pairs_together(self):
+        cases = list(CASES.values())[:4]
+        order = run_tasks.schedule(cases, ["a", "b"], 3, 7)
+        self.assertEqual(order, run_tasks.schedule(cases, ["a", "b"], 3, 7))
+        self.assertNotEqual(order, run_tasks.schedule(cases, ["a", "b"], 3, 8))
+        self.assertEqual(len({tuple(item) for item in order}), 24)
+        for first, second in zip(order[::2], order[1::2]):
+            self.assertEqual((first[0], first[2]), (second[0], second[2]))
+        self.assertGreater(len({item[1] for item in order[::2]}), 1, "neither condition always goes first")
+
+    def test_the_spending_limit_is_shared_between_all_attempts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_tasks.Budget(Path(tmp), {"runs": 8, "usd": 4}).usd(), 0.5)
+
+
+@needs_isolation
+class StandInRuns(unittest.TestCase):
+    """The whole path from the plan to the report, with a fake client inside the real sandbox."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.out = self.tmp / "out"
+        examples = taskkit.TASKS / "coverage-ledger" / "examples"
+        self.work = {
+            "files": {"test_added.py": (examples / "thorough.py").read_text(encoding="utf-8")},
+            "plain": (examples / "happy_path.py").read_text(encoding="utf-8"),
+        }
+
+    def experiment(self, client, *extra, provider="claude"):
+        fixed = ("run", "--case", "coverage-ledger", "--condition", "plain", "--condition", "worktree")
+        return call(*fixed, "--provider", provider, "--stand-in", client, "--out", self.out, *extra)
+
+    def scores(self):
+        return {path.parent.parent.name: json.loads(path.read_text()) for path in self.out.rglob("score.json")}
+
+    def test_both_clients_through_to_a_report(self):
+        lines = {
+            "claude": [stand_in.CLAUDE_START, stand_in.claude_tool("Skill", skill="coverage"), stand_in.CLAUDE_END],
+            "codex": [*stand_in.CODEX_START, stand_in.CODEX_COMMAND, stand_in.CODEX_TEXT, stand_in.CODEX_END],
+        }
+        for name, printed in lines.items():
+            with self.subTest(client=name):
+                self.out = self.tmp / f"out-{name}"
+                client = stand_in.write(self.tmp, name, printed, **self.work)
+                status, text = self.experiment(client, "--repeat", 2, "--workers", 2, provider=name)
+                self.assertEqual(status, 0, text)
+                self.assertIn("2 won, 0 tied, 0 lost, 0 incomplete", text)
+                self.assertIn("NOT AGENT EVIDENCE", text)
+                self.assertIn("**Keep the default.** these are stand-in runs", text)
+                score = self.scores()["coverage-ledger--worktree--1"]
+                self.assertEqual((score["verdict"], score["run"]["source"]), ("pass", "stand-in"))
+                self.assertIn("coverage", score["run"]["skills"]["supplied"])
+                plain = self.scores()["coverage-ledger--plain--1"]
+                self.assertEqual((plain["verdict"], plain["run"]["skills"]["supplied"]), ("fail", []))
+                if name == "claude":
+                    # This stand-in loads the skill even where none was supplied.
+                    self.assertEqual(plain["run"]["skills"]["unexpected"], ["coverage"])
+                else:
+                    self.assertIsNone(plain["run"]["skills"]["unexpected"], "Codex can't show it")
+                self.assertEqual(call("replay", self.out)[0], 0)
+
+    def test_direct_and_automatic_invocation(self):
+        for name, start in (("direct", "/coverage You are working"), ("auto", "You are working")):
+            self.out = self.tmp / f"out-{name}"
+            client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+            with patch.object(run_tasks.providers.Provider, "act", autospec=True) as act:
+                act.return_value = run_tasks.providers.failure("cancelled", "not needed")
+                self.experiment(client, "--invocation", name)
+                prompts = [call.args[1] for call in act.call_args_list]
+            self.assertTrue(any(prompt.startswith(start) for prompt in prompts), name)
+            self.assertTrue(any(prompt.startswith("You are working") for prompt in prompts), "plain names no skill")
+
+    def test_a_failed_batch_is_visible_and_resumes_within_its_limit(self):
+        broken = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START], exit=1, stderr="rate limit reached")
+        status, text = self.experiment(broken, "--max-runs", 3)
+        self.assertEqual(status, 3, text)
+        self.assertEqual({score["verdict"] for score in self.scores().values()}, {"error"})
+        self.assertIn("rate limit reached", text)
+        # Fixed client, same experiment. Errors are left alone unless asked, and the limit still counts them.
+        stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        self.assertEqual(self.experiment(broken, "--max-runs", 3)[0], 3)
+        self.assertEqual(len(run_tasks.Budget(self.out, {"runs": 3}).used), 2)
+        status, text = self.experiment(broken, "--max-runs", 3, "--retry-errors")
+        self.assertEqual(status, 3)
+        self.assertIn("the limit of 3 attempts is used up", text)
+        self.assertEqual(sorted(path.name for path in self.out.glob("runs/*/attempt-2")), ["attempt-2"])
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertEqual(sum(side["retries"] for side in report["conditions"].values()), 1)
+
+    def test_a_resumed_experiment_must_be_the_same_one(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        self.assertEqual(self.experiment(client)[0], 0)
+        status, text = self.experiment(client, "--repeat", 2)
+        self.assertEqual(status, 2)
+        self.assertIn("different limits, repeat", text)
+        status, text = self.experiment(client, "--goal", "cheaper")
+        self.assertIn("different thresholds", text)
+
+    def test_a_timeout_is_an_error(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START], sleep=30, **self.work)
+        status, _ = self.experiment(client, "--timeout", 2)
+        self.assertEqual(status, 3)
+        self.assertEqual({score["run"]["error_kind"] for score in self.scores().values()}, {"timeout"})
+
+    def test_a_forged_example_label_does_not_escape_isolation(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        self.experiment(client)
+        path = next(self.out.rglob("coverage-ledger--worktree--1/*/artifact.json"))
+        artifact = json.loads(path.read_text())
+        artifact["run"]["example"] = "thorough"
+        self.assertIsNone(taskkit.reviewed_copy(LEDGER, artifact))
+
+
+if __name__ == "__main__":
+    unittest.main()

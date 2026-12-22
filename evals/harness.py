@@ -6,6 +6,7 @@ API key or a signed-in account, and run on macOS and Linux. Everything here uses
 standard library, like the installer and tests.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
@@ -190,12 +192,24 @@ def load_triggers(path=None):
     return data["queries"]
 
 
-def make_project(with_skills=True):
+def case_key(intro, case):
+    """What a case says, as a short digest. Unlike its id, it survives moving the row."""
+    parts = [case["file"], agent_notes(intro), case["prompt"], case["expected_output"]]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
+
+
+def take_batch(pairs, number, count):
+    """Batch `number` of `count`. Every case lands in exactly one, whatever order the rows are in."""
+    ordered = sorted(pairs, key=lambda pair: case_key(*pair))
+    return ordered[number - 1 :: count]
+
+
+def make_project(with_skills=True, folder=".claude/skills"):
     """A temporary project that holds a copy of every skill, or none for a baseline run."""
     project = Path(tempfile.mkdtemp(prefix="codepail-eval-"))
     try:
         if with_skills:
-            target = project / ".claude" / "skills"
+            target = project / folder
             target.mkdir(parents=True)
             for name in SKILL_NAMES:
                 shutil.copytree(SKILLS / name, target / name)
@@ -245,19 +259,28 @@ def environment():
     return {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
 
 
-def run_claude(command, cwd, timeout, stop_at_first_tool=False):
-    """Run `claude -p` and return its JSON events.
+class Stream(NamedTuple):
+    """What a provider's client printed, before anyone decides what it means."""
 
-    Raises RunError when the run times out, exits with an error, or reports an error result.
-    Claude Code reports failures such as a bad API key with `"is_error": true` in its result,
-    even when the result's subtype says success. With stop_at_first_tool the run is stopped
-    at its first tool call, which is all a trigger eval needs.
+    events: list
+    garbled: int  # Lines that were not JSON objects, which means the record has holes.
+    returncode: int
+    timed_out: bool
+    stopped: bool  # The runner had what it needed and stopped the client early.
+    detail: str  # The end of standard error.
+
+
+def stream(command, cwd, timeout, env=None, stop_when=None):
+    """Run a client that prints JSON lines and return them, stopping everything it started.
+
+    With stop_when, the run ends at the first event for which it returns true.
     """
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:
         process = subprocess.Popen(
             command,
             cwd=cwd,
-            env=environment(),
+            env=environment() if env is None else env,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=stderr,
             text=True,
@@ -282,7 +305,7 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
             LIVE.add(process)
 
         def stop():
-            # Kill the group even when claude itself has exited: something it started may
+            # Kill the group even when the client itself has exited: something it started may
             # still hold the output open.
             timed_out.set()
             kill()
@@ -305,7 +328,7 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
                     garbled += 1
                     continue
                 events.append(event)
-                if stop_at_first_tool and any(block.get("type") == "tool_use" for block in content(event)):
+                if stop_when and stop_when(event):
                     stopped = True
                     break
         finally:
@@ -318,23 +341,46 @@ def run_claude(command, cwd, timeout, stop_at_first_tool=False):
                 LIVE.discard(process)
             process.stdout.close()
             process.wait()
-        if stopped:
-            return events
         stderr.seek(0)
         detail = " ".join(stderr.read().split())[-300:]
-    result = next((event for event in reversed(events) if event.get("type") == "result"), None)
+    return Stream(events, garbled, process.returncode, timed_out.is_set(), stopped, detail)
+
+
+def calls_tool(event):
+    return any(block.get("type") == "tool_use" for block in content(event))
+
+
+def run_claude(command, cwd, timeout, stop_at_first_tool=False):
+    """Run `claude -p` and return its JSON events.
+
+    Raises RunError when the run times out, exits with an error, or reports an error result.
+    With stop_at_first_tool the run is stopped at its first tool call, which is all a trigger
+    eval needs.
+    """
+    return claude_events(stream(command, cwd, timeout, stop_when=calls_tool if stop_at_first_tool else None), timeout)
+
+
+def claude_events(done, timeout):
+    """The events of a finished Claude Code run, or RunError when it did not finish cleanly.
+
+    Claude Code reports failures such as a bad API key with `"is_error": true` in its result,
+    even when the result's subtype says success.
+    """
+    if done.stopped:
+        return done.events
+    result = next((event for event in reversed(done.events) if event.get("type") == "result"), None)
     # A run whose result arrived just as the timer fired still finished.
-    if timed_out.is_set() and result is None:
+    if done.timed_out and result is None:
         raise RunError(f"timed out after {timeout} seconds")
     failed = result is None or result.get("is_error") or result.get("subtype", "success") != "success"
-    if (process.returncode and not timed_out.is_set()) or failed:
+    if (done.returncode and not done.timed_out) or failed:
         result = result or {}
         subtype = result.get("subtype") if result.get("subtype") != "success" else None
-        reason = str(result.get("result") or subtype or detail or "no result")
-        if garbled:
-            reason += f" ({garbled} unreadable output lines)"
-        raise RunError(f"claude exited {process.returncode}: {reason}")
-    return events
+        reason = str(result.get("result") or subtype or done.detail or "no result")
+        if done.garbled:
+            reason += f" ({done.garbled} unreadable output lines)"
+        raise RunError(f"claude exited {done.returncode}: {reason}")
+    return done.events
 
 
 def main_guard(main):
