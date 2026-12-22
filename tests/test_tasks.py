@@ -10,6 +10,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -321,6 +322,26 @@ class Replays(unittest.TestCase):
         with patch.object(suites, "run_matrix", side_effect=[stuck, {}, good]):
             self.assertEqual(taskkit.score(LEDGER, self.artifact, reviewed=True)["verdict"], "fail")
 
+    def test_a_path_that_is_too_long_is_listed(self):
+        with taskkit.prepare(LEDGER) as (workspace, start):
+            command = "import os\nfor _ in range(25): os.mkdir('d' * 200); os.chdir('d' * 200)"
+            subprocess.run([sys.executable, "-c", command], cwd=workspace.project, check=True)
+            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+        self.assertTrue(artifact["state"]["omitted"])
+
+    def test_a_sandbox_that_fails_with_a_long_message_gets_another_try(self):
+        real, failed = sandbox.run, []
+
+        def run(command, *rest, **options):
+            if not failed and any(str(word).endswith("suite_runner.py") for word in command):
+                failed.append(1)
+                return sandbox.Finished(1, "", "bwrap: Can't bind mount " + "/long" * 100, False)
+            return real(command, *rest, **options)
+
+        with patch.object(sandbox, "run", run):
+            self.assertEqual(taskkit.score(LEDGER, self.artifact, reviewed=True)["verdict"], "pass")
+        self.assertTrue(failed)
+
     def test_a_folder_that_cannot_be_read_is_listed(self):
         def walk(root, onerror):
             onerror(PermissionError(13, "no", str(Path(root) / "locked")))
@@ -364,7 +385,7 @@ class Replays(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("REFUSED", text)
             self.assertEqual(text.count("replayed "), 2)
-        for damaged in ({"case": []}, {"digests": [1]}):
+        for damaged in ({"case": []}, {"digests": [1]}, {"run": [1]}, {"run": {"example": []}}):
             path = out / "runs/happy_path/artifact.json"
             path.write_text(json.dumps({**json.loads(path.read_text()), **damaged}))
             self.assertEqual(call("replay", out)[0], 2)

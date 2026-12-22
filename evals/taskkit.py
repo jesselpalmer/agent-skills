@@ -25,7 +25,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -242,7 +242,7 @@ def read_tree(root):
     for folder, names, leaves in os.walk(root, onerror=unreadable):
         relative = Path(folder).relative_to(root)
         names[:] = sorted(n for n in names if n not in CACHES and not n.endswith(".git"))
-        links = [n for n in names if (Path(folder) / n).is_symlink()]
+        links = [n for n in names if os.path.islink(Path(folder) / n)]
         for name in sorted(leaves) + links:
             path = Path(folder) / name
             key = (relative / name).as_posix()
@@ -274,9 +274,10 @@ def open_folders(root):
     """Give this user access to every folder again, so that work can't hide by locking one."""
 
     def unlock(path):
-        mode = path.lstat().st_mode
-        if stat.S_ISDIR(mode) and mode & stat.S_IRWXU != stat.S_IRWXU:
-            path.chmod(stat.S_IMODE(mode) | stat.S_IRWXU)
+        with suppress(OSError):  # Whatever stays out of reach is listed as omitted.
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode) and mode & stat.S_IRWXU != stat.S_IRWXU:
+                path.chmod(stat.S_IMODE(mode) | stat.S_IRWXU)
 
     unlock(Path(root))
     for folder, names, _ in os.walk(root):
@@ -664,7 +665,8 @@ def reviewed_copy(case, artifact):
     A saved file can't claim to be reviewed. Its contents have to match what this checkout's own
     example makes, and then that fresh copy is scored in its place.
     """
-    name = (artifact.get("run") or {}).get("example") if isinstance(artifact, dict) else None
+    run = artifact.get("run") if isinstance(artifact, dict) else None
+    name = str(run.get("example")) if isinstance(run, dict) else None
     if name not in case.examples:
         return None
     fresh = run_example(case, name)

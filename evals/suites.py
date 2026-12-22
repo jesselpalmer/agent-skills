@@ -105,7 +105,8 @@ def run_suite(folder, program, source, tests, seed="0", reviewed=False):
     try:
         return classify(read_report(report / "report.json"))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
-        return Ran("runner-error", " ".join(done.err.split())[-200:] or "no usable report")
+        text = " ".join(done.err.split())
+        return Ran("runner-error", (text[:200] if text.startswith("bwrap:") else text[-200:]) or "no usable report")
 
 
 def classify(summary):
