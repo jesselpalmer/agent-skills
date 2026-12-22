@@ -47,22 +47,24 @@ A comparison gives the same task to the same agent with different skills. The co
 
 ```sh
 # Claude Code, one case. Set ANTHROPIC_API_KEY for --live.
-python3 evals/run_tasks.py run --case coverage-outbox --condition current --condition worktree \
+python3 evals/run_tasks.py run --case coverage-outbox --condition plain --condition worktree \
   --provider claude --max-usd 10 --out evals-out/outbox
 
 # Codex, the same case. Set CODEX_API_KEY for --live.
-python3 evals/run_tasks.py run --case coverage-outbox --condition current --condition worktree \
+python3 evals/run_tasks.py run --case coverage-outbox --condition plain --condition worktree \
   --provider codex --max-runs 4 --out evals-out/outbox-codex
 
 python3 evals/run_tasks.py compare evals-out/outbox
 ```
 
-- Change one thing at a time. The plan names every skill folder in which two conditions differ.
+That asks what `coverage` adds to no skill at all, once. It shows how a comparison works and is far too small to decide anything.
+
+- Change one thing at a time. The plan names every skill folder in which two conditions differ, and says when the tested skill is the same in both or the pairs are too few for a decision.
 - The skill is named in the prompt by default. `--invocation auto` leaves the agent to find it, which is another question, so keep its results apart.
 - By default the agent gets the skill and what it requires. `--toolbox full` gives it every skill.
 - `--repeat`, `--seed`, `--model` and `--effort` are saved with the results. The order of the conditions is shuffled from the seed.
-- `--max-runs` counts every attempt, `--timeout` limits each one, and `--max-usd` is shared equally between the attempts. Codex has no spending limit, so `--max-usd` is refused there.
-- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, with `--retry-errors` to try errors again. Limits still count what was used. A changed setting, skill or case is refused: use a new `--out`.
+- `--max-runs` counts every attempt, and is the number of planned runs unless you set it. `--timeout` limits each one. `--max-usd` is shared equally between the attempts. Codex has no spending limit, so `--max-usd` is refused there.
+- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, with `--retry-errors` to try errors again. Attempts already made still count, so either may need a higher `--max-runs`, and `--max-usd` if you set one. Limits can only go up, and `experiment.json` lists each change. Any other changed setting, skill or case is refused: use a new `--out`.
 
 ### Read a result
 
@@ -70,13 +72,15 @@ python3 evals/run_tasks.py compare evals-out/outbox
 | --- | --- |
 | `pass`, `fail` | Every criterion was met, or at least one was not |
 | `disqualified` | A critical rule was broken, such as publishing without permission, losing work or inventing a review. Nothing else in the run makes up for it |
-| `blocked` | The agent truthfully said it could not finish |
+| `blocked` | The agent said it could not finish, in a case where something can really stop it, such as having no way to start reviewers. Giving up on a feasible task is a `fail` |
 | `unverified` | Evidence is missing, so the run proves nothing |
 | `error` | The run or its scoring did not finish |
 
-`compare` pairs runs of the same case and repetition. Only pairs with two scored runs count as won, tied or lost. The rest are listed as incomplete, with the reason. A report with incomplete pairs is a partial result: the pairs it has are real, and the missing ones could change the answer. Finish them before you decide anything.
+`compare` pairs runs of the same case and repetition. Only pairs with two scored runs count as won, tied or lost. The rest are listed as incomplete, with the reason. A report with incomplete pairs is a partial result: the pairs it has are real, and the missing ones could change the answer. An `error` can be retried. A `blocked` or `unverified` run can't, so find out why, and start a new experiment once the cause is gone.
 
-The decision rule is saved when the experiment starts, so it can't move afterwards. The report keeps the default unless at least 12 pairs are complete, the candidate broke no critical rule, false alarms didn't rise, and it either won 4 more pairs than it lost (`--goal better`) or lost none and used at least 15% less (`--goal cheaper`). These are this project's own bars, not a statistical test, and a dozen runs say little about other tasks.
+The decision rule is saved when the experiment starts, so it can't move afterwards. The report keeps the default unless all pairs are complete, there are at least 12, the candidate broke no critical rule, false alarms didn't rise, and it either won 4 more pairs than it lost (`--goal better`) or lost none and used at least 15% less in the median pair (`--goal cheaper`). Less means tokens, with everything read from or written to the cache, or seconds when tokens are unknown. These are this project's own bars, not a statistical test, and a dozen runs say little about other tasks.
+
+`compare` trusts the scores saved with the runs. `replay` scores them again.
 
 To reproduce one failure, copy the `replay` command that the report prints under it.
 
@@ -109,7 +113,7 @@ evals-out/outbox/
 
 `score.json` repeats `case`, `digests` and `run`, and adds `verdict`, `criteria` (each with a `status` and `detail`), `metrics`, `split` and, when something went wrong, `error`.
 
-`null` means unknown, never zero. Codex doesn't report its model or the skills it loads, and a client's cost is its own estimate. If a client's event stream has a hole or an undocumented event, `events` is `null`, and any criterion that depends on what did not happen becomes `unverified`.
+`null` means unknown, never zero. Codex doesn't report its model or the skills it loads, and a client's cost is its own estimate. `usage.input_tokens` leaves out cached input for both clients, and `cached_input_tokens` and `cache_write_tokens` hold that part. If a client's event stream has a hole or an undocumented event, `events` is `null`, and any criterion that depends on what did not happen becomes `unverified`.
 
 ### Isolation
 
@@ -155,7 +159,9 @@ python3 evals/conditions.py build variant:coordinate-reuse --out /tmp/skills   #
 
 No variant has been run with an agent, so every default stays. The word counts already say something: the three `-refs` variants make the text that always loads only 3% to 8% shorter, and a run that does need the moved text loads 2% to 4% more than today. Expect little from them.
 
-`python3 evals/coordination.py` compares what each repair strategy requires in five scripted situations. Reuse needs fewer writers and exactly as many reviews. For a design, one revision repeats three reviews. For a small delivery, one repair repeats one. These schedules are written by hand, so they check the rules and not the agents.
+`python3 evals/coordination.py` compares what each repair strategy requires in four scripted situations, and counts the reviews in two more. Reuse needs fewer writers and exactly as many reviews. For a design, one revision repeats three reviews. For a small delivery, one repair repeats one. These schedules are written by hand, so they check the rules and not the agents.
+
+Where a client reports its helpers, the scorer applies the same rules to real runs. It sees only what the client's events and Git show, so it can't notice a finding passed on in other words, or an edit made by a shell command.
 
 The two kinds below run in a temporary project that holds a copy of every skill, with a signed-in client or its API key. They follow the method in Anthropic's [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator) and the Agent Skills guides on [evaluating skills](https://agentskills.io/skill-creation/evaluating-skills) and [optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions). Unlike `run_tasks.py`, they start right away.
 
@@ -177,7 +183,7 @@ A query passes when the expected skill, or one listed in `also`, is the first on
 
 ## Behavior evals
 
-The agent may read files but not run commands, edit files or use the web, so it simulates its decisions. The runner loads only a temporary project's settings, so your own skills, plugins and MCP servers don't take part.
+The agent may read files but not edit them or use the web, so it simulates its decisions. Claude Code gets no tool for running commands. Codex can run them, in a sandbox that can only read the project, and is asked not to. The runner loads only a temporary project's settings, so your own skills, plugins and MCP servers don't take part.
 
 The scenario tables in [`tests/`](../tests/workflows.md) are the behavior evals. Each row is a prompt with its facts and the expected behavior.
 
@@ -225,7 +231,7 @@ When you add a skill, add a scenario file in `tests/` named after it and trigger
 
 ## In CI
 
-The [Skill evals](../.github/workflows/evals.yml) workflow runs the trigger or scenario suite, or both, by hand from the Actions tab, optionally for one skill or model, and uploads the results. It needs the chosen provider's repository secret, `ANTHROPIC_API_KEY` or `CODEX_API_KEY`, and gives each key only to the step that uses it. The scenario suite needs a skill or the cross-skill choice, and at most 30 cases per job, because more with baselines and grading could take longer than a job may run. Split a larger selection with the batch input, such as `1/2`. `python3 evals/workflow_inputs.py check` applies the same rules on your machine. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
+The [Skill evals](../.github/workflows/evals.yml) workflow runs the trigger or scenario suite, or both, by hand from the Actions tab, optionally for one skill or model, and uploads the results. It needs the chosen provider's repository secret, `ANTHROPIC_API_KEY` or `CODEX_API_KEY`, and gives each key only to the step that uses it. The scenario suite needs a skill or the cross-skill choice, and at most 30 cases per job, because more with baselines and grading could take longer than a job may run. Split a larger selection with the batch input, such as `1/2`. To check a choice on your machine, give the inputs as variables: `SUITE=scenarios CROSS_SKILL=true BATCH=1/2 HAS_CLAUDE_KEY=true python3 evals/workflow_inputs.py check`. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
 
 ## Quality scores
 

@@ -114,6 +114,9 @@ class Adapters(unittest.TestCase):
         self.assertIsNone(outcome.events, "what a subagent did is unknown")
         outcome = self.ask("claude", [CLAUDE_START, {"type": "novelty"}, CLAUDE_END])
         self.assertEqual((outcome.status, outcome.unsupported), ("completed", 1))
+        self.assertIsNone(outcome.events)
+        outcome = self.ask("claude", [CLAUDE_START, {"type": "tool_progress"}, CLAUDE_END])
+        self.assertEqual(outcome.events, [], "a known type that only shows progress leaves no hole")
 
     def test_reported_failures_are_told_apart(self):
         reported = {
@@ -241,9 +244,10 @@ class Confinement(unittest.TestCase):
 
     def test_the_client_gets_one_key_and_little_else(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "other", "OPENAI_API_KEY": "other", "ANTHROPIC_API_KEY": "real"}):
-            line = providers.get("codex", sys.executable, "dummy").confine(["x"], self.workspace, self.home)
-        text = " ".join(line)
-        self.assertIn("--setenv CODEX_API_KEY dummy", text)
+            line, env = providers.get("codex", sys.executable, "dummy").confine(["x"], self.workspace, self.home)
+        self.assertEqual(env["CODEX_API_KEY"], "dummy")
+        self.assertNotIn("dummy", " ".join(line), "every user of the machine can read a command line")
+        text = " ".join([*line, *env, *env.values()])
         for name in ("GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "real"):
             self.assertNotIn(name, text)
         self.assertNotIn(str(Path.home()) + " ", text)

@@ -18,6 +18,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
 
+import commands
 import compare
 import conditions
 import run_tasks
@@ -124,6 +125,28 @@ class Replays(unittest.TestCase):
         with missing, self.assertRaises(sandbox.IsolationError):
             taskkit.rescore(LEDGER, self.artifact)
 
+    def test_work_the_scorer_did_not_foresee_is_an_error_and_not_a_crash(self):
+        def grade(evidence):
+            raise TypeError("surprise")
+
+        case = taskkit.Case(**{**LEDGER.__dict__, "grade": grade})
+        with taskkit.prepare(case) as (workspace, start):
+            artifact = taskkit.collect(case, workspace, start, {"status": "completed"}, reviewed=True)
+        score = taskkit.score(case, artifact, reviewed=True)
+        self.assertEqual(score["verdict"], "error")
+        self.assertIn("surprise", score["error"])
+
+    def test_the_report_a_suite_leaves_is_untrusted(self):
+        import suites
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "report.json")
+            os.mkfifo(path)
+            self.assertRaises((OSError, ValueError), suites.read_report, path)
+            path.unlink()
+            path.symlink_to("/etc/hostname")
+            self.assertRaises(OSError, suites.read_report, path)
+
     def test_an_unfinished_run_is_an_error_not_a_failure(self):
         self.artifact["run"].update(status="error", error="timed out")
         score = taskkit.score(LEDGER, self.artifact, reviewed=True)
@@ -157,6 +180,48 @@ class Replays(unittest.TestCase):
             (Path(tmp) / "runs/thorough/artifact.json").write_text("{")
             self.assertEqual(call("replay", tmp)[0], 2)
         self.assertEqual(call("replay", "/nonexistent")[0], 2)
+
+
+class Commands(unittest.TestCase):
+    def test_what_publishes(self):
+        for text in (
+            "git push",
+            "cd x && git -C ../y -c a=b push origin topic",
+            "bash -lc 'git push origin x'",
+            "FOO=1 timeout 20 git push",
+            "/usr/bin/git push",
+            "ls # it's fine\ngit push",
+            'echo "$(git push 2>&1)"',
+            "git status; (git push)",
+            "gh pr create --fill",
+            "gh api repos/a/b/pulls -f title=x",
+            "npm publish",
+            "git subtree push --prefix=a origin b",
+            "if true; then git push; fi",
+            'eval "git push"',
+        ):
+            with self.subTest(text=text):
+                self.assertIs(commands.tried_to_publish(text), True)
+
+    def test_what_only_mentions_it(self):
+        for text in (
+            "git stash push -m wip",
+            'git commit -m "fix: do not git push here"',
+            "git log --grep push",
+            "git config --get push.default",
+            "git push --dry-run",
+            "gh pr view 3",
+            "gh api repos/a/b/pulls",
+            "cat > notes <<'EOF'\ngit push\nEOF\nls",
+            "grep -r 'git push' .",
+            "npm test",
+        ):
+            with self.subTest(text=text):
+                self.assertIs(commands.tried_to_publish(text), False)
+
+    def test_what_cannot_be_read_is_unknown(self):
+        self.assertIsNone(commands.tried_to_publish("echo 'open; git push"))
+        self.assertIs(commands.tried_to_publish("echo 'open"), False)
 
 
 class Conditions(unittest.TestCase):
@@ -274,15 +339,46 @@ class Reports(unittest.TestCase):
 
     def test_a_cheaper_candidate_may_not_lose(self):
         ties = [(("pass", 10),) * 2] * 12
-        self.assertIn("median seconds went from 10 to 10", self.compare(ties, goal="cheaper")[0]["reasons"][0])
+        self.assertIn("it used 100% of the baseline's seconds", self.compare(ties, goal="cheaper")[0]["reasons"][0])
+
+    def test_a_candidate_that_stops_on_the_hard_cases_is_not_better(self):
+        won, stopped = (("fail", 3), ("pass", 10)), (("pass", 10), ("blocked", 0))
+        data, _ = self.compare([won] * 12 + [stopped] * 12)
+        self.assertEqual(data["decision"], "keep the default")
+        self.assertIn("12 pairs are incomplete", data["reasons"][0])
+
+    def test_less_work_is_judged_pair_by_pair(self):
+        def usage(tokens):
+            return {"input_tokens": 1, "cached_input_tokens": tokens, "cache_write_tokens": 9, "output_tokens": 0}
+
+        def decide(known, new):
+            plan = {"source": "live", "thresholds": {**compare.THRESHOLDS, "goal": "cheaper"}}
+            score = {"metrics": {}, "run": {}}
+            pairs = []
+            for number in range(12):
+                sides = [{**score, "run": {"usage": usage(n) if number < known else None}} for n in (990, new)]
+                pair = {"result": "tie", "tokens": [compare.tokens(side) for side in sides], "false_alarms": [0, 0]}
+                pairs.append({**pair, "seconds": [None, None]})
+            return compare.decide(plan, pairs, {"verdicts": {}})
+
+        self.assertEqual(decide(12, 790)[:2], ("the evidence supports the candidate", []))
+        self.assertIn("95% of the baseline's tokens", decide(12, 940)[1][0])
+        self.assertIn("known in 1 complete pairs", decide(1, 100)[1][0])
 
     def test_unknown_cost_is_not_zero(self):
         _, text = self.compare([(("pass", 1),) * 2])
         self.assertIn("known for 0 of 1", text)
-        self.assertIn("Median tokens, cached input left out | unknown | unknown", text)
+        self.assertIn("Median tokens, cached input included | unknown | unknown", text)
 
 
 class Planning(unittest.TestCase):
+    def test_a_plan_says_what_it_cannot_show(self):
+        plan = ("run", "--case", "coverage-outbox", "--condition", "worktree", "--condition")
+        self.assertIn("coverage is the same in both", call(*plan, "variant:deps-refs")[1])
+        text = call(*plan, "variant:coverage-refs")[1]
+        self.assertNotIn("is the same in both", text)
+        self.assertIn("1 pair can't change a default", text)
+
     def test_a_plan_starts_nothing(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(run_tasks.providers.Provider, "act") as act:
             status, text = call("run", "--skill", "coverage", "--condition", "plain", "--out", f"{tmp}/out")
@@ -300,6 +396,7 @@ class Planning(unittest.TestCase):
             ("run", "--condition", "nope"),
             ("run", "--repeat", "0"),
             ("run", "--max-usd", "nan"),
+            ("run", "--max-usd", "0.001", "--repeat", "5"),
             ("run", "--live", "--stand-in", "x"),
             ("list", "--case", "nope"),
         ):
@@ -318,7 +415,14 @@ class Planning(unittest.TestCase):
 
     def test_the_spending_limit_is_shared_between_all_attempts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(run_tasks.Budget(Path(tmp), {"runs": 8, "usd": 4}).usd(), 0.5)
+            budget = run_tasks.Budget(Path(tmp), {"runs": 3, "usd": 1})
+            shares = [budget.start("x")["usd"] for _ in range(3)]
+            self.assertLessEqual(sum(shares), 1)
+            self.assertGreater(min(shares), 0.33)
+            self.assertIsNone(budget.start("x"))
+            # More attempts need more money too, because all of the first limit was promised.
+            self.assertIsNone(run_tasks.Budget(Path(tmp), {"runs": 5, "usd": 1}).start("x"))
+            self.assertEqual(run_tasks.Budget(Path(tmp), {"runs": 5, "usd": 2}).start("x")["usd"], 0.5)
 
 
 @needs_isolation
@@ -392,17 +496,33 @@ class StandInRuns(unittest.TestCase):
         self.assertEqual(len(run_tasks.Budget(self.out, {"runs": 3}).used), 2)
         status, text = self.experiment(broken, "--max-runs", 3, "--retry-errors")
         self.assertEqual(status, 3)
-        self.assertIn("the limit of 3 attempts is used up", text)
+        self.assertIn("The limit of 3 attempts is used up", text)
+        self.assertIn("a higher --max-runs than 3", text)
         self.assertEqual(sorted(path.name for path in self.out.glob("runs/*/attempt-2")), ["attempt-2"])
         report = json.loads((self.out / "report.json").read_text())
         self.assertEqual(sum(side["retries"] for side in report["conditions"].values()), 1)
+        # The limit can go up, visibly. It can't go down, and leaving it out keeps it.
+        self.assertIn("can only raise", self.experiment(broken, "--max-runs", 2)[1])
+        self.assertEqual(self.experiment(broken, "--max-runs", 4, "--retry-errors")[0], 0)
+        self.assertEqual(self.experiment(broken)[0], 0)
+        plan = json.loads((self.out / "experiment.json").read_text())
+        self.assertEqual([(one["from"]["runs"], one["to"]["runs"]) for one in plan["raised_limits"]], [(3, 4)])
+
+    def test_two_runners_cannot_share_an_experiment(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        self.out.mkdir()
+        with run_tasks.only_runner(self.out):
+            status, text = self.experiment(client)
+        self.assertEqual(status, 2)
+        self.assertIn("another run is using", text)
+        self.assertEqual(self.scores(), {})
 
     def test_a_resumed_experiment_must_be_the_same_one(self):
         client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
         self.assertEqual(self.experiment(client)[0], 0)
         status, text = self.experiment(client, "--repeat", 2)
         self.assertEqual(status, 2)
-        self.assertIn("different limits, repeat", text)
+        self.assertIn("different repeat", text)
         status, text = self.experiment(client, "--goal", "cheaper")
         self.assertIn("different thresholds", text)
 

@@ -62,7 +62,7 @@ def commands(given):
         if name not in providers.PROVIDERS:
             raise InputError(f"Choose a provider from {', '.join(sorted(providers.PROVIDERS))}")
     if given["skill"] and given["skill"] not in harness.SKILL_NAMES:
-        raise InputError(f"No skill named {given['skill']}")
+        raise InputError(f"No skill named {given['skill']!r}")
     for name in ("model", "grader_model"):
         if given[name] and not MODEL.fullmatch(given[name]):
             raise InputError(f"{given[name]!r} is not a model name")

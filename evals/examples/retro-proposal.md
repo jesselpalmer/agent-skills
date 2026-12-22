@@ -41,14 +41,14 @@ python3 evals/run_tasks.py run --case coverage-outbox --case coverage-ledger \
   --goal cheaper --repeat 6 --out evals-out/coverage-refs
 ```
 
-That prints the plan. With `--live` it would start 24 runs. Suppose they came back like this (invented):
+That prints the plan. With `--live` it would start 24 runs. Suppose they came back like this. **Everything in this table is invented:**
 
 | | worktree | variant:coverage-refs |
 | --- | --- | --- |
 | Outbox, faults caught | 16, 16, 15, 16, 16, 16 | 16, 14, 15, 16, 14, 16 |
 | Ledger, faults caught | 9 in every run | 9 in every run |
 | Pairs | | 0 won, 10 tied, 2 lost |
-| Median tokens | 41,000 | 40,200 |
+| Median tokens, cached input included | 410,000 | 402,000 |
 
 ## The decision
 

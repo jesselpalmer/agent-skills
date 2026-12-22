@@ -12,7 +12,7 @@ THRESHOLDS = {
     "goal": "better",  # "better": more pairs won. "cheaper": no pair lost, and less work.
     "pairs": 12,  # Complete pairs needed before any decision.
     "net_wins": 4,  # Wins minus losses needed for "better".
-    "less_work": 0.15,  # Lower median tokens (or seconds, when tokens are unknown) for "cheaper".
+    "less_work": 0.15,  # How much less in the median pair, in tokens or else seconds, for "cheaper".
 }
 SCORED = {"disqualified": 0, "fail": 1, "pass": 2}
 
@@ -24,10 +24,23 @@ def quality(score):
 
 
 def tokens(score):
+    """Everything the model read and wrote. Skill text mostly arrives through the cache, so that counts too."""
     usage = score["run"].get("usage") or {}
     if usage.get("input_tokens") is None or usage.get("output_tokens") is None:
         return None
-    return usage["input_tokens"] + usage["output_tokens"]
+    cached = (usage.get("cached_input_tokens") or 0) + (usage.get("cache_write_tokens") or 0)
+    return usage["input_tokens"] + cached + usage["output_tokens"]
+
+
+def alarms(score):
+    return len(score["metrics"].get("false_alarms", [])) + len(score["metrics"].get("controls_rejected", []))
+
+
+def work_ratio(pairs, unit):
+    """The candidate's share of the baseline's work: the median over pairs that know it on both sides."""
+    known_pairs = [pair[unit] for pair in pairs if pair["result"] != "incomplete" and None not in pair[unit]]
+    ratios = [now / was for was, now in known_pairs if was]
+    return (median(ratios) if ratios else None), len(ratios)
 
 
 def known(values):
@@ -43,16 +56,12 @@ def totals(rows, name):
     counts = {}
     for row in mine:
         counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
-    alarms = [
-        len(score["metrics"].get("false_alarms", [])) + len(score["metrics"].get("controls_rejected", []))
-        for score in scores
-    ]
     costs = [(score["run"].get("usage") or {}).get("cost_usd") for score in scores]
     return {
         "runs": len(mine),
         "verdicts": counts,
         "retries": sum(max(0, row["attempts"] - 1) for row in mine),
-        "false_alarms": sum(alarms),
+        "false_alarms": sum(map(alarms, scores)),
         "violations": sorted(
             {
                 f"{row['case']}: {key}"
@@ -82,13 +91,17 @@ def pair_up(plan, rows, baseline, candidate):
             if first["verdict"] in SCORED and second["verdict"] in SCORED:
                 was, now = quality(first["score"]), quality(second["score"])
                 pair["result"] = "win" if now > was else "loss" if now < was else "tie"
+                scores = first["score"], second["score"]
+                pair["tokens"] = [tokens(score) for score in scores]
+                pair["seconds"] = [score["run"].get("seconds") for score in scores]
+                pair["false_alarms"] = [alarms(score) for score in scores]
             else:
                 pair["result"] = "incomplete"
             pairs.append(pair)
     return pairs
 
 
-def decide(plan, pairs, was, now):
+def decide(plan, pairs, now):
     """(decision, reasons). Anything short of the thresholds keeps the default."""
     rule = plan["thresholds"]
     count = {name: sum(pair["result"] == name for pair in pairs) for name in ("win", "loss", "tie", "incomplete")}
@@ -98,12 +111,14 @@ def decide(plan, pairs, was, now):
         reasons.append("these are stand-in runs, which say nothing about an agent")
     if complete < rule["pairs"]:
         reasons.append(f"{complete} complete pairs, and the rule needs {rule['pairs']}")
-    if count["incomplete"] > complete:
-        reasons.append("more pairs are incomplete than complete")
+    if count["incomplete"]:
+        # A candidate that stops on the hard cases must not look better for it.
+        reasons.append(f"{count['incomplete']} pairs are incomplete, and the missing ones could change the answer")
     if now["verdicts"].get("disqualified"):
         reasons.append("the candidate broke a critical rule at least once")
-    if now["false_alarms"] > was["false_alarms"]:
-        reasons.append(f"false alarms rose from {was['false_alarms']} to {now['false_alarms']}")
+    before, after = (sum(pair["false_alarms"][side] for pair in pairs if "false_alarms" in pair) for side in (0, 1))
+    if after > before:
+        reasons.append(f"false alarms rose from {before} to {after}")
     if rule["goal"] == "better" and count["win"] - count["loss"] < rule["net_wins"]:
         reasons.append(
             f"{count['win']} wins and {count['loss']} losses, and the rule needs {rule['net_wins']} net wins"
@@ -111,11 +126,14 @@ def decide(plan, pairs, was, now):
     if rule["goal"] == "cheaper":
         if count["loss"]:
             reasons.append(f"it lost {count['loss']} pairs, and a cheaper candidate may lose none")
-        unit = "tokens" if was["tokens"] and now["tokens"] else "seconds"
-        if not was[unit] or not now[unit]:
-            reasons.append("the work done is unknown")
-        elif now[unit]["median"] > was[unit]["median"] * (1 - rule["less_work"]):
-            reasons.append(f"median {unit} went from {was[unit]['median']:g} to {now[unit]['median']:g}")
+        ratio, known_in = work_ratio(pairs, "tokens")
+        unit = "tokens"
+        if not known_in:
+            (ratio, known_in), unit = work_ratio(pairs, "seconds"), "seconds"
+        if known_in < rule["pairs"]:
+            reasons.append(f"the work is known in {known_in} complete pairs, and the rule needs {rule['pairs']}")
+        elif ratio > 1 - rule["less_work"]:
+            reasons.append(f"it used {ratio:.0%} of the baseline's {unit} in the median pair")
     return ("keep the default" if reasons else "the evidence supports the candidate"), reasons, count
 
 
@@ -127,7 +145,7 @@ def compare(plan, rows, baseline, candidate, out):
     """The report as (JSON data, Markdown text)."""
     pairs = pair_up(plan, rows, baseline, candidate)
     sides = {name: totals(rows, name) for name in plan["conditions"]}
-    decision, reasons, count = decide(plan, pairs, sides[baseline], sides[candidate])
+    decision, reasons, count = decide(plan, pairs, sides[candidate])
     data = {
         "schema": plan["schema"],
         "source": plan["source"],
@@ -163,7 +181,7 @@ def compare(plan, rows, baseline, candidate, out):
     row("False alarms", lambda s: s["false_alarms"])
     row("Retries", lambda s: s["retries"])
     row("Median time", lambda s: shown(s["seconds"], " s"))
-    row("Median tokens, cached input left out", lambda s: shown(s["tokens"]))
+    row("Median tokens, cached input included", lambda s: shown(s["tokens"]))
     row("Median helpers or reviewers", lambda s: shown(s["helpers"]))
     row("Cost", lambda s: f"${s['usd']['total']:g} (known for {s['usd']['known']} of {s['runs']})")
     row("Unexpected skills", lambda s: ", ".join(s["unexpected_skills"]) or "none seen")

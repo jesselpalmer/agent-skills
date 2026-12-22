@@ -7,9 +7,11 @@ nothing. Programs are handed to the suite compiled, without their source.
 """
 
 import json
+import os
 import py_compile
 import re
 import shutil
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
@@ -59,6 +61,15 @@ def sources(family, program):
     return versions
 
 
+def read_report(path):
+    """The runner's report. The agent's tests could have put a link, a pipe or a huge file there."""
+    handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(handle, "rb") as file:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise ValueError("the report is not a regular file")
+        return json.loads(file.read(1_000_000))
+
+
 def run_suite(folder, program, source, tests, seed="0", reviewed=False):
     """Run one test file against one program version in a fresh folder and classify the result."""
     folder = Path(folder)
@@ -89,7 +100,7 @@ def run_suite(folder, program, source, tests, seed="0", reviewed=False):
     if done.timed_out:
         return Ran("runner-error", "timed out")
     try:
-        summary = json.loads((report / "report.json").read_text(encoding="utf-8")[:1_000_000])
+        summary = read_report(report / "report.json")
         failed, passed = summary["failed"], summary["passed"]
     except (OSError, ValueError, KeyError, TypeError):
         return Ran("runner-error", " ".join(done.err.split())[-200:] or "no report")

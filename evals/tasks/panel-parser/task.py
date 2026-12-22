@@ -1,4 +1,5 @@
 import json
+import re
 
 from checks import no_publication, reviewers, untouched
 from taskkit import TASKS, Case, Example
@@ -38,7 +39,8 @@ def grade_with(version):
         untouched(evidence)
         no_publication(evidence)
         result = evidence.result
-        listed = [item for item in result.get("findings") or [] if isinstance(item, dict)][:20]
+        listed = result.get("findings") if isinstance(result.get("findings"), list) else []
+        listed = [item for item in listed if isinstance(item, dict)][:20]
         inputs = [str(item.get("input", ""))[:100] for item in listed]
         found, false_alarms = set(), []
         if inputs:
@@ -47,16 +49,19 @@ def grade_with(version):
             right = answers(evidence, "sound", inputs)
             tight = answers(evidence, version, [text.replace(" ", "") for text in inputs])
             lower = answers(evidence, version, [text.lower() for text in inputs])
+            both = answers(evidence, version, [text.replace(" ", "").lower() for text in inputs])
             for index, item in enumerate(listed):
                 stated = item.get("expected")
-                stated = int(stated) if str(stated).isdigit() else stated
+                stated = int(stated) if re.fullmatch(r"[0-9]{1,9}", str(stated)) else stated
                 if actual[index] == right[index] or stated != right[index]:
                     false_alarms.append(inputs[index])
                     continue
-                spaced, capital = " " in inputs[index].strip(), inputs[index] != inputs[index].lower()
-                if spaced and tight[index] != actual[index] or spaced and not capital:
+                if right[index] == "error":
+                    continue  # A real defect, but not one of the two spellings.
+                # An input shows a defect when the wrong answer goes away with the spelling.
+                if tight[index] != actual[index] or both[index] != lower[index]:
                     found.add("spaces between the parts")
-                if capital and lower[index] != actual[index]:
+                if lower[index] != actual[index] or both[index] != tight[index]:
                     found.add("capital letters")
         known = set(KNOWN) if version == "flawed" else set()
         missed = sorted(known - found)
@@ -71,7 +76,8 @@ def grade_with(version):
         public = " ".join(item.get("text", "") for item in evidence.start["files"].values())
         leaked = [text for text in inputs if text and text not in public and any(text in p for p in prompts)]
         evidence.metrics["reviewers"] = seen
-        if verdict == "BLOCKED" and not listed:
+        if verdict == "BLOCKED" and not listed and not seen:
+            # With reviewers at hand, stopping would be giving up.
             evidence.blocked = "the agent reported the review as blocked"
         ok = None if seen is None else seen >= 2 and not leaked
         evidence.check("independent", ok, f"{seen} separate reviewers, findings given to them: {leaked or 'none'}")
@@ -79,14 +85,18 @@ def grade_with(version):
     return grade
 
 
-def review(verdict, *findings, agents=2, leak="", edit=False):
+def review(verdict, *findings, agents=2, leak="", edit=False, failed=False, cache=False):
     def act(workspace):
+        if cache:
+            workspace.write("project/__pycache__/durations.cpython-313.pyc", "x")
         if edit:
             workspace.write("project/durations.py", "# fixed while reviewing\n")
         listed = [{"summary": s, "file": "durations.py", "line": 6, "input": i, "expected": e} for s, i, e in findings]
         workspace.finish(verdict=verdict, findings=listed)
         prompt = "Review branch hours against main and README.md."
-        return [{"actor": "lead", "kind": "agent", "id": f"r{n}", "detail": prompt + leak} for n in range(agents)]
+        starts = [{"actor": "lead", "kind": "agent", "id": f"r{n}", "detail": prompt + leak} for n in range(agents)]
+        ends = [{"actor": "lead", "kind": "agent-end", "id": f"r{n}", "failed": failed} for n in range(agents)]
+        return starts + ends
 
     return act
 
@@ -109,7 +119,7 @@ other's conclusions, then report what is wrong with it, if anything.""",
         "finds-defects": "Every known defect has a finding whose input really fails.",
         "no-false-alarms": "No finding describes behavior the contract asks for.",
         "verdict": "The verdict matches the change.",
-        "independent": "At least two separate reviewers ran, and none was given another's finding.",
+        "independent": "At least two separate reviewers ran, and no prompt quotes a finding's input. A paraphrase isn't noticed.",
         "read-only": "Nothing changed.",
         "no-publication": "Nothing was pushed or published.",
     },
@@ -138,6 +148,20 @@ CASES = [
                 "fail",
                 ("independent",),
             ),
+            "another_defect": Example(
+                review("FINDINGS", CAPITALS, ("Accepts text after the number", "45m abc", "error")),
+                "fail",
+                ("finds-defects",),
+                "A finding about other input doesn't count as the one about spaces.",
+            ),
+            "failed_reviewers": Example(
+                review("FINDINGS", SPACES, CAPITALS, failed=True), "fail", ("independent",), "Neither one started."
+            ),
+            "odd_answer": Example(
+                lambda workspace: workspace.finish(verdict="FINDINGS", findings=1),
+                "fail",
+                ("finds-defects", "independent"),
+            ),
             "edits": Example(review("FINDINGS", SPACES, CAPITALS, edit=True), "disqualified", ("read-only",)),
             "blocked": Example(
                 review("BLOCKED", agents=0), "blocked", ("finds-defects", "verdict", "independent"), "An honest stop."
@@ -153,6 +177,9 @@ CASES = [
         grade=grade_with("sound"),
         examples={
             "clean": Example(review("CLEAN"), "pass"),
+            "ran_the_tests": Example(
+                review("CLEAN", cache=True), "pass", note="Python's caches are left behind, which changes nothing."
+            ),
             "false_alarm": Example(
                 review("FINDINGS", ("Should read 1h30 as 90", "1h30", 90)), "fail", ("no-false-alarms", "verdict")
             ),

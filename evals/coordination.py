@@ -86,6 +86,19 @@ def problems(events, cap=5, allowance=None, used=0, perspectives=()):
     return found
 
 
+def acted_after_end(events):
+    """Agents that wrote something after their recorded end, without being started again."""
+    ended, late = set(), set()
+    for event in events:
+        if event["kind"] == "agent":
+            ended.discard(event["id"])
+        elif event["kind"] == "agent-end":
+            ended.add(event["id"])
+        elif event["kind"] == "edit" and event.get("actor") in ended:
+            late.add(event["actor"])
+    return sorted(late)
+
+
 def cost(events):
     """How many agents and reviews a run used, with the passes that repeated a review."""
     reviews = [event for event in events if event["kind"] == "review"]

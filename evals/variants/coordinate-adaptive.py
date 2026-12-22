@@ -21,4 +21,10 @@ EDITS = [
         "Keep the original deadline and consumed allowances.",
         "Keep the original deadline, consumed allowances and way of choosing repairs, also when another skill calls.",
     ),
+    Replace(
+        "coordinate/SKILL.md",
+        "Release finished agents and refill slots immediately.",
+        "Release finished agents and refill slots immediately. A worker whose candidate awaits its review isn't "
+        "finished. Keep it unless its slot is needed for that review.",
+    ),
 ]

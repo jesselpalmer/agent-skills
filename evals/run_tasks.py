@@ -24,6 +24,7 @@ arguments or an artifact that doesn't match this checkout, and 3 when runs could
 """
 
 import argparse
+import fcntl
 import json
 import math
 import random
@@ -32,6 +33,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -223,15 +225,17 @@ def confined_version(provider):
         (workspace / "project").mkdir(parents=True)
         home.mkdir()
         provider.secret = provider.secret or "dummy"
-        line = provider.confine(["--version"], workspace, home)
-        done = subprocess.run(line, capture_output=True, text=True, timeout=60, check=False, env={})
-        return "starts" if done.returncode == 0 else f"doesn't start: {done.stderr.strip()[-200:]}"
+        line, env = provider.confine(["--version"], workspace, home)
+        done = sandbox.execute(line, None, env, 60)
+        if done.timed_out:
+            return "doesn't answer --version within a minute"
+        return "starts" if done.code == 0 else f"doesn't start: {done.err.strip()[-200:]}"
 
 
 # Live experiments
 
 
-def settings(args, chosen, built, provider, version):
+def settings(args, chosen, built, provider, version, limits):
     """Everything that defines an experiment. A resumed run has to match all of it."""
     return {
         "schema": taskkit.SCHEMA,
@@ -254,7 +258,8 @@ def settings(args, chosen, built, provider, version):
         "scorer": taskkit.scorer_digest(),
         "repeat": args.repeat,
         "seed": args.seed,
-        "limits": {"runs": args.max_runs, "seconds": args.timeout, "usd": args.max_usd},
+        "limits": limits,
+        "raised_limits": [],
         "thresholds": {**THRESHOLDS, **({"goal": args.goal} if args.goal else {})},
     }
 
@@ -287,19 +292,54 @@ class Budget:
         self.used = [json.loads(line) for line in lines if line.strip()]
 
     def start(self, name):
-        """The number of this attempt, or None when the limit is reached."""
+        """This attempt's entry, or None when a limit is reached."""
         with self.lock:
-            if len(self.used) >= self.limits["runs"]:
+            share = self.share()
+            if len(self.used) >= self.limits["runs"] or share == 0:
                 return None
-            attempt = {"run": name, "attempt": sum(item["run"] == name for item in self.used) + 1}
+            attempt = {"run": name, "attempt": sum(item["run"] == name for item in self.used) + 1, "usd": share}
             with self.path.open("a", encoding="utf-8") as file:
                 file.write(json.dumps({**attempt, "started": int(time.time())}) + "\n")
             self.used.append(attempt)
-            return attempt["attempt"]
+            return attempt
 
-    def usd(self):
-        """An equal share of the spending limit, so all attempts together can't pass it."""
-        return round(self.limits["usd"] / self.limits["runs"], 4) if self.limits["usd"] else None
+    @staticmethod
+    def first_share(limits):
+        return math.floor(limits["usd"] / limits["runs"] * 10_000) if limits["usd"] else None
+
+    def share(self):
+        """What the next attempt may spend: an equal part of what no earlier attempt was promised."""
+        left = self.limits["runs"] - len(self.used)
+        if not self.limits["usd"] or left <= 0:
+            return None
+        promised = sum(item.get("usd") or 0 for item in self.used)
+        # In hundredths of a cent, rounded down, so all shares together can't pass the limit.
+        return max(0, math.floor((self.limits["usd"] - promised) / left * 10_000 + 1e-6)) / 10_000
+
+
+@contextmanager
+def only_runner(out):
+    """Hold an experiment's folder, so two runners can't both count from the same number."""
+    with (out / ".lock").open("w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise conditions.ConditionError(f"another run is using {out}. Wait for it, or use a new --out") from None
+        yield
+
+
+def merge_limits(args, saved, order):
+    """The limits to use: those saved with an experiment, unless a higher one is asked for now."""
+    before = saved["limits"] if saved else {}
+    limits = {
+        "runs": args.max_runs or before.get("runs") or len(order),
+        "seconds": args.timeout,
+        "usd": args.max_usd or before.get("usd"),
+    }
+    lower = [name for name in ("runs", "usd") if before.get(name) and limits[name] < before[name]]
+    if lower or (saved and limits["usd"] and not before["usd"]):
+        raise conditions.ConditionError("a resumed experiment can only raise the limits it started with")
+    return limits
 
 
 def install_skills(source, skill, toolbox, target):
@@ -395,6 +435,14 @@ def print_plan(plan, order, done):
         first, second = (plan["conditions"][name]["skills"] for name in names)
         differ = sorted(name for name in {*first, *second} if first.get(name) != second.get(name))
         print(f"The two differ in: {', '.join(differ) or 'nothing'}")
+        same = sorted({case["skill"] for case in plan["cases"].values()} - set(differ))
+        if same:
+            print(f"  Note: {', '.join(same)} is the same in both, so its cases can't show an effect of its text.")
+    pairs = len(plan["cases"]) * plan["repeat"]
+    if len(names) > 1 and pairs < plan["thresholds"]["pairs"]:
+        print(
+            f"  Note: {pairs} pair{'s' * (pairs > 1)} can't change a default, which takes {plan['thresholds']['pairs']}."
+        )
     minutes = math.ceil(left * limits["seconds"] / 60)
     print(
         f"At most {limits['runs']} attempts in total, {limits['seconds']} s each, so up to {minutes} minutes one at a time"
@@ -417,14 +465,21 @@ def run(args):
             f"{', '.join(too_old)} needs a newer Git than {'.'.join(map(str, git_version()))}"
         )
     order = schedule(chosen, names, args.repeat, args.seed)
-    args.max_runs = args.max_runs or len(order)
+    saved = args.out / "experiment.json" if args.out else None
+    earlier = read_json(saved) if saved and saved.exists() else None
+    limits = merge_limits(args, earlier, order)
+    if Budget.first_share(limits) == 0:
+        raise conditions.ConditionError(f"${args.max_usd:g} is too little for {limits['runs']} attempts")
     with tempfile.TemporaryDirectory(prefix="codepail-conditions-") as tmp:
         folders = {name: Path(tmp) / str(number) for number, name in enumerate(names)}
         built = {name: conditions.build(name, folder) for name, folder in folders.items()}
-        plan = settings(args, chosen, built, provider, provider.version())
-        saved = args.out / "experiment.json" if args.out else None
-        if saved and saved.exists():
-            differ = changed_settings(read_json(saved), plan)
+        plan = settings(args, chosen, built, provider, provider.version(), limits)
+        if earlier:
+            plan["raised_limits"] = earlier.get("raised_limits", [])
+            if earlier["limits"] != limits and earlier["limits"]["seconds"] == limits["seconds"]:
+                plan["raised_limits"] = [*plan["raised_limits"], {"from": earlier["limits"], "to": limits}]
+                earlier = {**earlier, "limits": limits, "raised_limits": plan["raised_limits"]}
+            differ = changed_settings(earlier, plan)
             if differ:
                 raise conditions.ConditionError(
                     f"{args.out} holds an experiment with a different {', '.join(differ)}. "
@@ -441,23 +496,35 @@ def run(args):
         if reason:
             print(f"\nRefusing to start: {reason}", file=sys.stderr)
             return harness.EXIT_UNFINISHED
-        write_json(saved, plan)
-        budget = Budget(args.out, plan["limits"])
+        args.out.mkdir(parents=True, exist_ok=True)
+        with only_runner(args.out):
+            write_json(saved, plan)
+            budget = Budget(args.out, limits)
+            # Another runner may have finished some of these while this one waited to start.
+            pending = [item for item in order if wants_run(args, item)]
 
-        def one(item):
-            case_id, condition, _number = item
-            name = run_id(*item)
-            attempt = budget.start(name)
-            if attempt is None:
-                print(f"{name}: not started, the limit of {plan['limits']['runs']} attempts is used up", flush=True)
-                return
-            folder = args.out / "runs" / name / f"attempt-{attempt}"
-            case = next(case for case in chosen if case.id == case_id)
-            score = attempt_run(case, condition, plan, folders[condition], provider, folder, budget.usd())
-            print(f"{name}: {score['verdict']}. {describe(score)}", flush=True)
+            def one(item):
+                case_id, condition, _number = item
+                name = run_id(*item)
+                attempt = budget.start(name)
+                if attempt is None:
+                    print(f"{name}: not started. {used_up(limits)}", flush=True)
+                    return
+                folder = args.out / "runs" / name / f"attempt-{attempt['attempt']}"
+                case = next(case for case in chosen if case.id == case_id)
+                score = attempt_run(case, condition, plan, folders[condition], provider, folder, attempt["usd"])
+                print(f"{name}: {score['verdict']}. {describe(score)}", flush=True)
 
-        harness.run_pool(one, pending, args.workers)
+            harness.run_pool(one, pending, args.workers)
     return report(args.out, args)
+
+
+def used_up(limits):
+    usd = f" and a higher --max-usd than {limits['usd']:g}" if limits["usd"] else ""
+    return (
+        f"The limit of {limits['runs']} attempts is used up. To go on, run the same command with a higher "
+        f"--max-runs than {limits['runs']}{usd}"
+    )
 
 
 def changed_settings(before, now):

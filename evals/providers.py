@@ -63,6 +63,7 @@ cat "$1/private" >/dev/null 2>&1 && echo leak:private-file
 ( : > "$1/planted" ) 2>/dev/null && echo leak:home-write
 command -v bash >/dev/null && timeout 3 bash -c ": > /dev/tcp/127.0.0.1/$2" 2>/dev/null && echo leak:network
 [ -n "$CODEX_API_KEY" ] && echo leak:key
+cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | grep -aq dummy-key && echo leak:key
 : > ok
 """
 
@@ -177,11 +178,14 @@ class Provider:
         reason = self.problem()
         if reason:
             raise sandbox.IsolationError(f"Refusing to start {self.name}: {reason}")
-        command = self.confine(self.act_arguments(prompt, model, effort, budget), workspace, home)
-        return self.finish(command, str(workspace), timeout, {}, self.parse, keep)
+        command, env = self.confine(self.act_arguments(prompt, model, effort, budget), workspace, home)
+        return self.finish(command, str(workspace), timeout, env, self.parse, keep)
 
     def confine(self, arguments, workspace, home):
-        """The client in bubblewrap: it can see the workspace, its fresh home, itself and the network."""
+        """The client in bubblewrap, which sees the workspace, its fresh home, itself and the network.
+
+        Returns the command and the environment to start it with, which holds the key.
+        """
         self.configure(Path(home), Path(workspace))
         env = {
             **sandbox.clean_env(),
@@ -198,14 +202,14 @@ class Provider:
         if node:
             read += install_roots(Path(os.path.realpath(node)))
             env["PATH"] = f"{Path(os.path.realpath(node)).parent}:{env['PATH']}"
-        return sandbox.command_line(
+        line = sandbox.command_line(
             [client, *arguments],
             Path(workspace) / "project",
             read=[path for path in dict.fromkeys(map(str, read)) if not path.startswith("/usr/")],
             write=[workspace, home],
-            env=env,
             network=True,
         )
+        return line, env
 
     def act_env(self, home):
         return {}
@@ -229,6 +233,13 @@ def install_roots(binary):
 def certificate_files(env):
     names = ("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "CODEX_CA_CERTIFICATE")
     return [env[name] for name in names if env.get(name) and Path(env[name]).exists()]
+
+
+# Documented message types. Those after the first four only say how things are going.
+CLAUDE_EVENTS = (
+    *("assistant", "user", "system", "result", "rate_limit_event", "stream_event", "tool_progress"),
+    *("tool_use_summary", "auth_status", "prompt_suggestion"),
+)
 
 
 class Claude(Provider):
@@ -296,7 +307,7 @@ class Claude(Provider):
         return Outcome(
             "completed",
             text=text,
-            events=events,
+            events=None if unsupported else events,
             skills=skills,
             usage=self.usage(done.events),
             model=self.model(done.events),
@@ -308,7 +319,7 @@ class Claude(Provider):
         events, unsupported, helpers = [], 0, set()
         for event in raw:
             events += self.finished(event, helpers)
-            if event.get("type") not in ("assistant", "user", "system", "result", "rate_limit_event"):
+            if event.get("type") not in CLAUDE_EVENTS:
                 unsupported += 1
             actor = event.get("parent_tool_use_id") or "lead"
             for block in harness.content(event):
@@ -336,8 +347,11 @@ class Claude(Provider):
         """The helpers whose results this event returns. One started in the background seems to end at once."""
         blocks = (event.get("message") or {}).get("content") if event.get("type") == "user" else None
         blocks = [block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else []
-        ended = [block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"]
-        return [{"actor": "lead", "kind": "agent-end", "id": name} for name in ended if name in helpers]
+        ended = [
+            block for block in blocks if block.get("type") == "tool_result" and block.get("tool_use_id") in helpers
+        ]
+        ended = {block["tool_use_id"]: bool(block.get("is_error")) for block in ended}
+        return [{"actor": "lead", "kind": "agent-end", "id": name, "failed": bad} for name, bad in ended.items()]
 
     def usage(self, raw):
         result = next((event for event in reversed(raw) if event.get("type") == "result"), {})
@@ -345,6 +359,7 @@ class Claude(Provider):
         found = {
             "input_tokens": counts.get("input_tokens"),
             "cached_input_tokens": counts.get("cache_read_input_tokens"),
+            "cache_write_tokens": counts.get("cache_creation_input_tokens"),
             "output_tokens": counts.get("output_tokens"),
             "turns": result.get("num_turns"),
             "cost_usd": result.get("total_cost_usd"),
@@ -447,8 +462,8 @@ class Codex(Provider):
             (home / "private").write_text("dummy credential", encoding="utf-8")
             arguments = ["sandbox", "-P", "eval", "-C", workspace / "project", "--", "/bin/sh", "-c", TOOL_PROBE]
             checked = Codex(self.binary, secret="dummy-key-for-the-check")
-            line = checked.confine([*arguments, "probe", home, listener.getsockname()[1]], workspace, home)
-            done = sandbox.execute(line, None, {}, 60)
+            line, env = checked.confine([*arguments, "probe", home, listener.getsockname()[1]], workspace, home)
+            done = sandbox.execute(line, None, env, 60)
             if "started" not in done.out:
                 return f"could not start: {' '.join(done.err.split())[-200:]}"
             leaks = [word for word in ("private-file", "home-write", "network", "key") if f"leak:{word}" in done.out]

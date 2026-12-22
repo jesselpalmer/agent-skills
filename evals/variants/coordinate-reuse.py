@@ -12,4 +12,10 @@ EDITS = [
         "every other verdict. Start a fresh fixer only when the worker is gone. It counts in the pool for as long as "
         "you keep it. A worker or fixer never reviews any item in the run.",
     ),
+    Replace(
+        "coordinate/SKILL.md",
+        "Release finished agents and refill slots immediately.",
+        "Release finished agents and refill slots immediately. A worker whose candidate awaits its review isn't "
+        "finished. Keep it unless its slot is needed for that review.",
+    ),
 ]

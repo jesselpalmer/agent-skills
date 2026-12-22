@@ -90,10 +90,14 @@ def python():
     return os.path.realpath(sys.executable)
 
 
-def command_line(command, cwd, read=(), write=(), env=None, network=False):
-    """The bubblewrap command that runs `command`. Paths keep their own names inside."""
+def command_line(command, cwd, read=(), write=(), network=False):
+    """The bubblewrap command that runs `command`. Paths keep their own names inside.
+
+    It passes on its own environment, so start it with exactly what the command may see. A
+    value on the command line would be visible to every user of the machine.
+    """
     line = [shutil.which("bwrap") or "bwrap", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts"]
-    line += ["--unshare-cgroup-try", "--die-with-parent", "--new-session", "--clearenv"]
+    line += ["--unshare-cgroup-try", "--die-with-parent", "--new-session"]
     if not network:
         line.append("--unshare-net")
     # An empty /tmp comes first, so a folder bound below /tmp is not hidden by it.
@@ -102,8 +106,6 @@ def command_line(command, cwd, read=(), write=(), env=None, network=False):
         line += ["--ro-bind", str(path), str(path)]
     for path in write:
         line += ["--bind", str(path), str(path)]
-    for key, value in (env or {}).items():
-        line += ["--setenv", key, value]
     return [*line, "--chdir", str(cwd), "--", *map(str, command)]
 
 
@@ -171,13 +173,13 @@ def run(command, cwd, read=(), write=(), env=None, timeout=20, reviewed=False):
     problem = probe()
     if problem:
         raise IsolationError(f"Refusing to run untrusted code: {problem}")
-    return execute(command_line(command, cwd, read, write, env), None, {}, timeout)
+    return execute(command_line(command, cwd, read, write), None, env, timeout)
 
 
 PROBE = textwrap.dedent(
     """\
     import os, socket, sys
-    secret, outside, port, inside = sys.argv[1:]
+    secret, outside, port, inside, allowed = sys.argv[1:]
     problems = []
     try:
         open(secret).read()
@@ -194,8 +196,8 @@ PROBE = textwrap.dedent(
         problems.append("the network was reachable")
     except OSError:
         pass
-    if "CODEPAIL_PROBE_SECRET" in os.environ:
-        problems.append("the environment leaked a credential")
+    if set(os.environ) - set(allowed.split(",")):
+        problems.append("the environment holds more than it was given")
     open(inside, "w").write("ok")
     print("; ".join(problems) or "isolated")
     """
@@ -217,10 +219,16 @@ def probe():
         inside.mkdir()
         (root / "secret").write_text("dummy credential\n", encoding="utf-8")
         (inside / "probe.py").write_text(PROBE, encoding="utf-8")
-        args = [root / "secret", root / "planted", listener.getsockname()[1], inside / "ok"]
-        line = command_line([python(), inside / "probe.py", *args], inside, write=[inside], env=clean_env())
+        args = [
+            root / "secret",
+            root / "planted",
+            listener.getsockname()[1],
+            inside / "ok",
+            ",".join([*clean_env(), "PWD", "LC_CTYPE"]),
+        ]
+        line = command_line([python(), inside / "probe.py", *args], inside, write=[inside])
         try:
-            done = execute(line, None, {"CODEPAIL_PROBE_SECRET": "dummy"}, 20)
+            done = execute(line, None, clean_env(), 20)
         except OSError as error:
             return f"bubblewrap could not start: {error}"
         if done.code or not (inside / "ok").is_file():

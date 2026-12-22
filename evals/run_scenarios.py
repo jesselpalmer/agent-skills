@@ -134,25 +134,31 @@ def describe_selection(whole, chosen, args):
 def check_batches(whole, folders):
     """Problems with a set of batch results that should cover a selection exactly once."""
     wanted = {harness.case_key(*pair): pair[1]["id"] for pair in whole}
-    problems, seen = [], {}
+    problems, seen, first = [], {}, None
     for folder in folders:
         try:
             saved = json.loads((folder / "selection.json").read_text(encoding="utf-8"))
             cases = saved["cases"]
+            settings = {k: v for k, v in saved["settings"].items() if k != "max_calls"}
         except (OSError, ValueError, KeyError) as error:
             problems.append(f"{folder}: no usable selection.json ({error})")
             continue
         if saved["selection"] != digest(sorted(wanted)):
             problems.append(f"{folder}: made from a different selection, because cases were edited, added or removed")
+        first = first or (folder, settings)
+        differ = sorted(k for k in {*settings, *first[1]} if settings.get(k) != first[1].get(k))
+        if differ:
+            problems.append(f"{folder}: made with a different {', '.join(differ)} than {first[0]}")
         for case_id, key in cases.items():
             if key in seen:
                 problems.append(f"{case_id}: in both {seen[key]} and {folder}")
             seen[key] = folder
-            grading = read_grading(folder / case_id / "with_skill")
-            if grading is None:
-                problems.append(f"{case_id}: no result in {folder}")
-            elif "error" in grading:
-                problems.append(f"{case_id}: could not finish in {folder}")
+            for config in ("with_skill", *(["without_skill"] if settings.get("baseline") else [])):
+                grading = read_grading(folder / case_id / config)
+                if grading is None:
+                    problems.append(f"{case_id}: no {config} result in {folder}")
+                elif "error" in grading:
+                    problems.append(f"{case_id}: {config} could not finish in {folder}")
     problems += [f"{name}: in no batch" for key, name in wanted.items() if key not in seen]
     return problems
 

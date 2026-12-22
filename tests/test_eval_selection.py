@@ -178,6 +178,13 @@ class Batches(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("made from a different selection", text)
 
+    def test_batches_from_different_experiments_do_not_add_up(self):
+        self.run_batch(1)
+        self.run_batch(2, "--model", "another")
+        code, text = self.check(1, 2)
+        self.assertEqual(code, 1)
+        self.assertIn("made with a different grader_model, model", text)
+
     def test_a_resume_runs_only_what_is_missing(self):
         self.fail_on = (2, 3)  # The first call is the preflight.
         self.assertEqual(self.run_batch(1, "--workers", 1)[0], harness.EXIT_UNFINISHED)
@@ -253,7 +260,7 @@ class WorkflowInputs(unittest.TestCase):
     def test_invalid_choices_say_what_to_change(self):
         for env, words in (
             ({"SUITE": "scenarios"}, "Choose a skill or the cross-skill cases"),
-            ({"SUITE": "scenarios", "SKILL": "workflows"}, "No skill named workflows"),
+            ({"SUITE": "scenarios", "SKILL": "workflows"}, "No skill named 'workflows'"),
             ({"SUITE": "scenarios", "CROSS_SKILL": "true"}, "need at least"),
             ({"SUITE": "scenarios", "CROSS_SKILL": "true", "SKILL": "prune"}, "not both"),
             ({"SUITE": "scenarios", "CROSS_SKILL": "true", "BATCH": "99/99"}, "is empty"),
