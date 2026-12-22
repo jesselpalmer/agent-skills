@@ -25,19 +25,19 @@ from pathlib import Path
 WORKFLOW_VERSION = "3"
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PASSWORD = r"(?:password|passwd|passphrase)"
-SECRET_NAME = rf"[\w.-]*(?:{PASSWORD}|secret|token(?!s)|credential|(?:api|access|private|auth)[_-]?key)[\w.-]*"
+SECRET_NAME = rf"[\w.-]*(?:{PASSWORD}|secret|token(?!s)|credential|(?:api|access|private|auth)[_-]?key)[\w.-]{{0,80}}"
 QUOTED = r"\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'"
 SECRET = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)|"
     # Shapes of well-known providers. The digit keeps ordinary names such as sk-learn-fixes out.
-    r"\b(?:[srp]k[-_](?:ant|proj|live|test|svcacct|or)[-_](?=[\w-]*\d)[\w-]{6,}|[srp]k-(?=[a-zA-Z]*\d)\w{20,}|"
+    r"\b(?:[srp]k[-_](?:ant|proj|live|test|svcacct|admin|or|lf)[-_](?=[\w-]*\d)[\w-]{6,}|[srp]k-(?=[a-zA-Z]*\d)\w{20,}|"
     r"gh[pousr]_\w{16,}|github_pat_\w+|glpat-[\w-]{8,}|npm_\w{16,}|pypi-[\w-]{16,}|hf_\w{16,}|A[KS]IA[0-9A-Z]{16}|"
     r"AIza[\w-]{20,}|ya29\.[\w-]+|xox[a-z]-[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]*)|"
     r"(?i:authorization)[\"']?\s*[=:]\s*[\"']?(?:\w+\s+)?[^\s\"']+|(?i:bearer)\s+[\w.~+/-]{12,}=*|"
-    r"(?i:cookie)\s*:\s*[^\n\"']+|(?<!\S)(?:-u|--user)[ =]?[^\s:]+:\S+|"
-    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*(?:{QUOTED})|(?i:\b{PASSWORD})\s*:\s[^\n\"']+|"
-    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*[^\s\"',;]+|"
-    rf"(?<!\S)--?(?i:{SECRET_NAME})\s+(?:{QUOTED}|[^\s-]\S*)|"
+    r"(?i:cookie)\s*:\s*[^\n\"']+|(?<!\S)(?:-u ?|--user[ =])(?!\d+:\d+(?!\S))[^\s:]+:\S+|"
+    rf"(?<![\w.-])(?i:{SECRET_NAME})[\"']?\s*[=:]\s*(?:{QUOTED})|(?i:\b{PASSWORD})\s*:\s[^\n\"']+|"
+    rf"(?<![\w.-])(?i:{SECRET_NAME})[\"']?\s*[=:]\s*[^\s\"',;]+|"
+    rf"(?<![\w./-])--?(?i:{SECRET_NAME})\s+(?:{QUOTED}|[^\s-]\S*)|"
     r"(?<=://)(?!git@)[^/\s@]+(?=@)",
     re.DOTALL,
 )
@@ -229,7 +229,7 @@ def live(kind, locator, cwd):
         for line in git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", locator, cwd=cwd).splitlines():
             name, oid, *symbolic = line.split()
             if name == locator:
-                return {"oid": oid, "symbolic": "".join(symbolic)}
+                return {"oid": oid, "symbolic": "".join(symbolic), "born": first_entry(name, cwd)}
         return None
     if kind == "service":
         return "a service can only be checked with its own tools"
@@ -254,6 +254,15 @@ def live(kind, locator, cwd):
         found["branch"] = (entry or {}).get("branch", "")
         found["head"] = (entry or {}).get("HEAD", "")
     return found
+
+
+def first_entry(ref, cwd):
+    """A mark of the first line in a branch's reflog. Deleting a branch deletes its reflog, so a later one differs."""
+    try:
+        with open(Path(repository(cwd)["common_dir"], "logs", ref), "rb") as log:
+            return hashlib.sha256(log.readline()).hexdigest()[:16]
+    except OSError:
+        return None
 
 
 def worktree_token(path):
@@ -289,16 +298,16 @@ def same(kind, was, now):
 
 def compare(item, now, record, cwd):
     """Like same(), and tells a branch that moved from another one with its name."""
-    change = same(item["kind"], item.get("identity"), now)
-    if item["kind"] != "branch" or change != "advanced":
+    was = item.get("identity")
+    change = same(item["kind"], was, now)
+    if item["kind"] != "branch" or change not in ("unchanged", "advanced"):
         return change
-    was = item["identity"]["oid"]
-    grew = git("merge-base", "--is-ancestor", was, now["oid"], cwd=cwd, check=False) is not None
-    # Deleting a branch deletes its reflog, so one that still remembers the recorded commit is the same branch.
-    log = Path(record.about["repository"]["common_dir"], "logs", item["locator"])
-    remembers = log.is_file() and was in log.read_text(encoding="utf-8", errors="replace")
-    if remembers or item["locator"] in own_branches(record, cwd):
-        return "advanced" if grew else "rewritten"
+    kept_log = was.get("born") == now["born"]
+    if change == "unchanged" and kept_log:
+        return change
+    grew = git("merge-base", "--is-ancestor", was["oid"], now["oid"], cwd=cwd, check=False) is not None
+    if kept_log and now["born"] or item["locator"] in own_branches(record, cwd):
+        return change if grew else "rewritten"
     return "unproven" if grew else "replaced"
 
 
@@ -340,7 +349,8 @@ def assess(item, record, cwd):
         "unchanged": "matches its recorded identity",
         "advanced": "it has new commits or another branch since it was recorded, as after your own work",
         "rewritten": "it is the same branch with a rewritten history",
-        "unproven": "it contains the recorded commit, but it may be a new branch with the same name",
+        "unproven": "it contains the recorded commit, but it may be a new branch with the same name. If it is this "
+        "run's own, say how you know with confirm --evidence",
         "used": "the same place, used since. Show that nobody replaced it before removing it",
         "replaced": "this is another resource with the same name. Keep it",
     }
@@ -446,15 +456,31 @@ def confirm(args):
 def consumers(args):
     record = Record(args.record)
     adding, consumer = args.command == "use", redact(args.consumer)
-    for _ in range(2 if adding else 1):
+    if not adding:
+        record.add(args.id, "released", consumer=consumer)
+    for _ in range(2 if adding else 0):
         # A removal can start at the same moment, so look again after saving the use.
-        state = record.resource(args.id)["state"]
-        if adding and state in ("pending removal", *FINISHED):
+        item = record.resource(args.id)
+        leaving = [
+            other["id"]
+            for other in record.resources().values()
+            if other["state"] == "pending removal" and item in record.tracking(other["locator"] or "?")
+        ]
+        if leaving or item["state"] in FINISHED:
             record.add(args.id, "released", consumer=consumer)
-            raise Refused(f"{args.id} is {state}, so nothing may start using it")
-        if consumer not in record.resource(args.id)["consumers"] or not adding:
-            record.add(args.id, "used" if adding else "released", consumer=consumer)
+            raise Refused(f"{', '.join(leaving) or args.id} is going or gone, so nothing may start using {args.id}")
+        if consumer not in item["consumers"]:
+            record.add(args.id, "used", consumer=consumer)
     return {"id": args.id, "consumers": record.resource(args.id)["consumers"]}, 0
+
+
+def check_unused(record, item):
+    """Refuse while anyone still needs the resource, or something at or inside its place."""
+    if item["consumers"]:
+        raise Refused(f"{item['id']} is still used by {', '.join(item['consumers'])}")
+    for other in record.tracking(item["locator"]):
+        if other["id"] != item["id"] and (other["consumers"] or other["state"] in ("adopted", "shared", "uncertain")):
+            raise Refused(f"{other['id']} is at or inside {item['locator']} and is still needed or not this run's")
 
 
 def removing(args):
@@ -464,11 +490,7 @@ def removing(args):
     item = record.resource(args.id)
     if item["state"] != "created":
         raise Refused(f"{args.id} is {item['state']}. Only a resource this run is known to have created can be removed")
-    if item["consumers"]:
-        raise Refused(f"{args.id} is still used by {', '.join(item['consumers'])}")
-    for other in record.tracking(item["locator"]):
-        if other["id"] != args.id and (other["consumers"] or other["state"] in ("adopted", "shared", "uncertain")):
-            raise Refused(f"{other['id']} is at or inside {item['locator']} and is still needed or not this run's")
+    check_unused(record, item)
     verdict, note = assess(item, record, args.repo)
     if verdict == "used" and not args.evidence:
         raise Refused(f"{args.id}: {note}. Say how you know with --evidence")
@@ -481,11 +503,12 @@ def removing(args):
         before=live(item["kind"], item["locator"], args.repo),
         evidence=redact(args.evidence or ""),
     )
-    late = record.resource(args.id)["consumers"]
-    if late:
-        note = "nothing was removed, because someone started using it meanwhile"
-        record.add(args.id, "settled", outcome="created", evidence=note)
-        raise Refused(f"{args.id} is now used by {', '.join(late)}")
+    try:
+        check_unused(record, record.resource(args.id))
+    except Refused:
+        # Someone started using it at the same moment.
+        record.add(args.id, "settled", outcome="created", evidence="nothing was removed, because it is in use again")
+        raise
     note = "Intent saved. This is not permission: apply prune's shared cleanup rules before removing anything."
     return {"id": args.id, "state": "pending removal", "live": verdict, "note": note}, 0
 

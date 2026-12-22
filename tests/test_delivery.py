@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -234,6 +235,27 @@ class Records(Delivery):
         self.plan("path", self.root / "topic/cache", "--origin", "shared")
         self.refused("inside", "removing", self.record, name, "--operation", "git worktree remove")
 
+    def test_nothing_inside_can_be_used_while_its_place_goes(self):
+        self.start()
+        name = self.worktree()["ids"]["worktree"]
+        inside = self.plan("path", self.root / "topic/cache")["id"]
+        self.call("removing", self.record, name, "--operation", "git worktree remove")
+        self.refused("nothing may start using", "use", self.record, inside, "agentB")
+
+    def test_long_text_is_redacted_quickly(self):
+        start = time.monotonic()
+        for text in ("A" * 40000, "password" * 5000, "-" * 40000):
+            delivery.redact(text)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_a_branch_without_a_reflog(self):
+        self.git("config", "core.logAllRefUpdates", "false")
+        self.start()
+        ids = self.worktree()["ids"]
+        self.git("worktree", "remove", str(self.root / "topic"))
+        self.status = 3
+        self.assertEqual(self.live(ids["branch"]), "unchanged")
+
     def test_a_recreated_branch_is_not_ours_but_a_rebased_one_is(self):
         self.start()
         ids = self.worktree()["ids"]
@@ -243,8 +265,11 @@ class Records(Delivery):
         self.status = 3
         self.assertEqual(self.live(ids["branch"]), "rewritten", "its reflog shows that it is the same branch")
         self.git("branch", "-D", "topic")
-        self.commit("later")
+        os.environ["GIT_COMMITTER_DATE"] = "2030-01-01T00:00:00Z"  # Later than the run's own branch.
         self.git("branch", "topic")
+        self.assertEqual(self.live(ids["branch"]), "unproven", "the same commit, in a branch made by someone else")
+        self.commit("later", cwd=None)
+        self.git("branch", "-f", "topic")
         self.assertEqual(self.live(ids["branch"]), "unproven", "every later branch contains the recorded base")
         self.refused("unproven", "removing", self.record, ids["branch"], "--operation", "git branch -d")
         self.git("branch", "-f", "topic", self.git("commit-tree", "-m", "orphan", "main^{tree}"))
@@ -309,9 +334,9 @@ class Records(Delivery):
         self.refused("is still there", "settle", self.record, name, "removed", "--evidence", "x")
         self.git("worktree", "remove", str(self.root / "topic"))
         self.assertEqual(self.live(name), "absent")
-        self.refused("nothing may start using it", "use", self.record, name, "late")
+        self.refused("nothing may start using", "use", self.record, name, "late")
         self.call("settle", self.record, name, "removed", "--evidence", "path and registration are gone")
-        self.refused("nothing may start using it", "use", self.record, name, "late")
+        self.refused("nothing may start using", "use", self.record, name, "late")
         # The name comes back, but not as ours.
         (self.root / "topic").mkdir()
         self.status = 0
@@ -372,6 +397,7 @@ class Evidence(Delivery):
             "AIzaSyabcdefghijklmnopqrstu https://tokenvalue@host/x postgres://user:pw123456@host/d "
             'password: "two words" {"token": "abc"} Bearer abcdefghijklmnop curl -u bob:hunter22 x\n'
             'Cookie: session=abcdefgh1\npassword: correct horse battery\n{"secret": "a\\" abcdefgh"}'
+            '`--password hunter22` (--password hunter22) "args": "--token abcd1234" sk-admin-abcdefg1h'
         )
         left = delivery.redact(secrets)
         for word in [
@@ -395,6 +421,7 @@ class Evidence(Delivery):
             "pytest tests/test-secret tests/b.py",
             "/work/sk-learn-fixes/a.py",
             "refs/heads/pk-rotation-fix",
+            "docker run -u 1000:1000 --user 1000:1000 --user-data-dir=C:/tmp x",
         ):
             self.assertEqual(delivery.redact(kept), kept)
         self.start()
