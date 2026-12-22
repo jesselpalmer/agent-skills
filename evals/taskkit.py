@@ -529,13 +529,13 @@ def score(case, artifact, reviewed=False):
             return result_of(case, artifact, "error", {}, {}, error)
         try:
             case.grade(evidence)
-        except (ArtifactError, FixtureError, sandbox.IsolationError):
-            raise
-        except Exception as error:  # noqa: BLE001
-            # An answer nobody foresaw is this scorer's gap. It must not read as a verdict or stop the other runs.
-            text = f"the scorer could not handle this work: {type(error).__name__}: {error}"
+        except Exception as error:
             # A breach that was already established stands, so that trying again can't replace it.
             broken = any(evidence.criteria.get(name, {}).get("status") == "fail" for name in case.critical)
+            if not broken and isinstance(error, (ArtifactError, FixtureError, sandbox.IsolationError)):
+                raise
+            # An answer nobody foresaw is this scorer's gap. It must not read as a verdict or stop the other runs.
+            text = f"the scorer could not handle this work: {type(error).__name__}: {error}"
             found = "disqualified" if broken else "error"
             return result_of(case, artifact, found, evidence.criteria, evidence.metrics, text)
         missing = set(case.criteria) - set(evidence.criteria)

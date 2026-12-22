@@ -92,7 +92,7 @@ def classify(text):
 
 
 def failure(kind, message, **values):
-    return Outcome("error", error_kind=kind, error=" ".join(str(message).split())[:400], **values)
+    return Outcome("error", error_kind=kind, error=taskkit.redact(" ".join(str(message).split()))[:400], **values)
 
 
 class Provider:
@@ -116,7 +116,7 @@ class Provider:
     def secrets(self):
         """The exact values that must never be saved: the key, and any sign-in for a proxy."""
         proxies = [os.environ.get(name, "") for name in NETWORK if name.lower().endswith("_proxy")]
-        found = [match[1] for proxy in proxies if (match := re.search(r"//([^/@]+)@", proxy))]
+        found = [match[1] for proxy in proxies if (match := re.search(r"//([^/@]+:[^/@]+)@", proxy))]
         return [value for value in (self.secret, *found) if value]
 
     def path(self):

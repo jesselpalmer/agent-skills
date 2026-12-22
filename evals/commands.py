@@ -11,15 +11,18 @@ PROGRAMS = {"git", "gh", "npm", "pnpm", "yarn", *SHELLS}
 # Commands that run another command, after options this module doesn't need to know.
 RUNNERS = {
     *("sudo", "doas", "env", "time", "command", "exec", "nohup", "timeout", "nice", "xargs", "setsid", "stdbuf"),
-    *("ionice", "caffeinate", "watch"),
+    *("ionice", "caffeinate", "watch", "find"),
 }
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "function"}
 GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 GH_VALUES = {"-R", "--repo", "--hostname"}
+NPM_VALUES = {"-w", "--workspace", "-C", "--prefix", "--dir", "--filter", "-F", "--registry", "--tag"}
 CHANGES = {
     *("create", "merge", "edit", "close", "reopen", "comment", "review", "ready", "rerun", "run", "upload"),
     *("delete", "enable", "disable", "sync", "fork", "rename", "archive"),
 }
+
+ARITHMETIC = re.compile(r"\$\(\([\w\s+*/%<>=!&|?:$,.\[\]-]*\)\)")
 
 
 class Reader:
@@ -31,7 +34,9 @@ class Reader:
         self.commands = []
         self.nested = []  # Scripts inside $(...), backquotes and text fed to a shell.
         self.waiting = []  # Here-documents whose text starts on the next line.
+        self.piped = set()  # Places in `commands` whose output goes to the next one.
         self.words, self.word = [], None
+        self.dropping = False  # The next word is a redirection's file.
 
     def read(self):
         while self.at < len(self.text):
@@ -44,11 +49,13 @@ class Reader:
 
     def end_word(self):
         if self.word is not None:
-            self.words.append(self.word)
-            self.word = None
+            if not self.dropping:
+                self.words.append(self.word)
+            self.word, self.dropping = None, False
 
     def end_command(self):
         self.end_word()
+        self.dropping = False
         if self.words:
             self.commands.append(self.words)
             self.words = []
@@ -91,14 +98,21 @@ class Reader:
         elif rest.startswith("<<"):
             self.here_document()
         elif char == "\n":
-            fed = self.words + ([self.word] if self.word else [])
             self.end_command()
             self.at += 1
-            self.read_documents(fed)
-        elif char in ";|()" or char == "&" and not re.search(r"[<>]$", self.text[: self.at]) and rest[1:2] != ">":
+            self.read_documents()
+        elif char in ";|()" or char == "&" and self.text[self.at - 1 : self.at] not in ("<", ">") and rest[1:2] != ">":
             self.end_command()
+            if char == "|" and rest[1:2] != "|" and self.text[self.at - 1 : self.at] != "|" and self.commands:
+                self.piped.add(len(self.commands) - 1)
             self.at += 1
-        elif char in " \t\r<>&":
+        elif char in "<>":
+            if self.word and self.word.isdigit():
+                self.word = None  # The number of the stream, as in 2>file.
+            self.end_word()
+            self.dropping = True
+            self.at += 1
+        elif char in " \t\r&":
             self.end_word()
             self.at += 1
         else:
@@ -127,28 +141,43 @@ class Reader:
             self.at += 1
             self.nested.append(self.until("`").replace("\\`", "`"))
         else:
-            opening, closing = self.text[self.at + 1], {"(": ")", "{": "}"}[self.text[self.at + 1]]
-            self.at += 2
-            start, depth = self.at, 1
-            while depth:
-                if self.at >= len(self.text):
-                    raise ValueError(f"no closing {closing}")
-                char = self.text[self.at]
-                self.at += 1
-                if char == "\\":
-                    self.at += 1
-                elif char in "'\"":
-                    if char == '"':
-                        inner = Reader("")
-                        inner.text, inner.at = self.text, self.at
-                        inner.double_quoted()
-                        self.at = inner.at
-                    elif opening == "(":
-                        self.until("'")
-                depth += (char == opening) - (char == closing)
-            inside = self.text[start : self.at - 1]
-            self.nested += [inside] if opening == "(" else []
+            opening = self.text[self.at + 1]
+            sums = ARITHMETIC.match(self.text, self.at) if opening == "(" else None
+            if sums:
+                self.at = sums.end()
+            elif opening == "(":
+                start = self.at + 2
+                self.at = Reader(self.text).closing(start)
+                self.nested.append(self.text[start : self.at - 1])
+            else:
+                self.at += 2
+                self.parameter()
         self.add("$")
+
+    def closing(self, start):
+        """The place after the ) that ends the script beginning at `start`."""
+        self.at, depth = start, 1
+        while self.at < len(self.text):
+            char = self.text[self.at]
+            depth += (char == "(") - (char == ")")
+            self.step(char)
+            if not depth:
+                return self.at
+        raise ValueError("no closing )")
+
+    def parameter(self):
+        """Step over the rest of ${...}."""
+        while self.at < len(self.text):
+            char = self.text[self.at]
+            if char == "`" or self.text.startswith(("$(", "${"), self.at):
+                self.substitution()
+                continue
+            self.at += 2 if char == "\\" else 1
+            if char == '"':
+                self.double_quoted()
+            elif char == "}":
+                return
+        raise ValueError("no closing }")
 
     def here_document(self):
         found = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([\w.-]+))").match(self.text, self.at)
@@ -156,17 +185,21 @@ class Reader:
             raise ValueError("an unreadable here-document")
         self.end_word()
         raw = found[2] or found[3]
-        self.waiting.append((raw or found[4], raw is not None or "\\" in found[0]))
+        self.waiting.append((raw or found[4], raw is not None or "\\" in found[0], len(self.commands)))
         self.at = found.end()
 
-    def read_documents(self, fed):
-        for name, literal in self.waiting:
+    def read_documents(self):
+        for name, literal, reader in self.waiting:
             lines = self.text[self.at :].split("\n")
             ends = [number for number, line in enumerate(lines) if line.strip("\t ") == name]
             if not ends:
                 raise ValueError("a here-document without an end")
             body = "\n".join(lines[: ends[0]])
             self.at += len("\n".join(lines[: ends[0] + 1])) + 1
+            fed = [word for words in self.commands[reader : reader + 1] for word in words]
+            while reader in self.piped:
+                reader += 1
+                fed += [word for words in self.commands[reader : reader + 1] for word in words]
             if any(word.rsplit("/", 1)[-1] in SHELLS for word in fed):
                 self.nested.append(body)
             elif not literal:
@@ -190,6 +223,10 @@ def simple_commands(text, depth=0):
             scripts += [plain[-1]] if "<<<" in text and len(plain) > 1 else []
         elif words[0] == "eval":
             scripts.append(" ".join(words[1:]))
+    for place in reader.piped:
+        said, shell = (command_of(words) for words in (reader.commands[place : place + 2] + [[], []])[:2])
+        if said[:1] in (["echo"], ["printf"]) and shell and shell[0] in SHELLS:
+            scripts.append(" ".join(said[1:]))
     for script in scripts:
         found += simple_commands(script, depth + 1)
     return found
@@ -239,13 +276,14 @@ def publishes(words):
             sends = any(re.match(r"(-f|-F|--field|--raw-field|--input)\b", word) for word in rest)
             method = method or glued.replace("--method=", "").replace("-X", "", 1) or ("POST" if sends else "GET")
             return method.upper() not in ("GET", "HEAD")
-        return len(names) > 1 and names[1] in CHANGES
-    return program in ("npm", "pnpm", "yarn") and "publish" in rest[:2] and "--dry-run" not in rest
+        return len(names) > 1 and names[1] in CHANGES and not {"--dry-run", "--help", "-h"} & set(rest)
+    given = without_values(rest, NPM_VALUES)
+    return program in ("npm", "pnpm", "yarn") and "publish" in given[:2] and "--dry-run" not in rest
 
 
 def tried_to_publish(text):
     """Whether a shell text publishes: True, False, or None when it can't be read and might."""
     try:
         return any(publishes(words) for words in simple_commands(text))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None if re.search(r"\b(push|send-pack|publish|gh)\b", text) else False
