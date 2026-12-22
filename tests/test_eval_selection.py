@@ -387,7 +387,7 @@ class WorkflowInputs(unittest.TestCase):
 
     def test_the_workflow_keeps_transcripts_private(self):
         text = (ROOT / ".github/workflows/evals.yml").read_text(encoding="utf-8")
-        self.assertIn("!evals-out/**/transcript.jsonl", text)
+        self.assertIn("!evals-out/**/transcript*.jsonl", text)
 
     def test_the_workflow_gives_each_step_only_its_keys(self):
         text = (ROOT / ".github/workflows/evals.yml").read_text(encoding="utf-8")

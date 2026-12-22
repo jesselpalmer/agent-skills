@@ -160,5 +160,5 @@ jobs:
           # out, because redaction can miss things and scoring again doesn't need them.
           path: |
             evals-out/
-            !evals-out/**/transcript.jsonl
+            !evals-out/**/transcript*.jsonl
           if-no-files-found: warn
