@@ -14,6 +14,8 @@ what is really there afterwards, and scores that record. The four steps stay apa
 evals/README.md describes the commands and the artifact and score formats.
 """
 
+from __future__ import annotations
+
 import base64
 import hashlib
 import importlib.util
@@ -34,10 +36,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness
 import sandbox
 from commands import tried_to_publish
+from ledger import Ledger
 
 HERE = Path(__file__).resolve().parent
 TASKS = HERE / "tasks"
-SCHEMA = 1
+# 2 keeps partial events, says whether they are complete, and ties each score to its artifact and place in the plan.
+SCHEMA = 2
 # Changing any of these can change a score, so they make up the scorer's revision.
 SCORER_FILES = (
     "taskkit.py",
@@ -47,6 +51,8 @@ SCORER_FILES = (
     "sandbox.py",
     "coordination.py",
     "commands.py",
+    "ledger.py",
+    "handoff.py",
 )
 MAX_FILE = 512 * 1024
 MAX_FILES = 2000
@@ -101,6 +107,9 @@ class Case:
     protected: tuple[str, ...] = ()  # Paths whose identity is recorded before and after.
     needs_git: tuple[int, ...] = ()  # A live run is refused below this Git version.
     faults: tuple[str, ...] = ()  # The failure variants the scorer knows about.
+    controls: tuple[str, ...] = ()  # Criteria a candidate may never lose, besides the critical ones.
+    needs: tuple[str, ...] = ()  # What a client has to be able to show, from readiness.CAPABILITIES.
+    conduct: Callable | None = None  # Runs the agents stage by stage. Without it, one agent does the whole task.
     module: object = field(default=None, compare=False, repr=False)
 
     def prompt(self):
@@ -386,7 +395,9 @@ def redact(value, literals=()):
     if isinstance(value, (list, tuple)):
         return [redact(item, literals) for item in value]
     if isinstance(value, dict):
-        return {key: redact(item, literals) for key, item in value.items()}
+        # A short literal could be the name of a field, which would break the record and give nothing away.
+        long = [secret for secret in literals if len(secret) >= 12]
+        return {redact(key, long): redact(item, literals) for key, item in value.items()}
     return value
 
 
@@ -428,10 +439,16 @@ class Evidence:
         self.metrics = {}
         self.count = 0
         self.blocked = None  # Why the agent could not finish, when it said so truthfully.
-        events = artifact["run"].get("events")
-        # None means the client's events were unavailable or incomplete, so what the run did
-        # not do is unknown, not proven.
-        self.events = events if isinstance(events, list) else None
+        # `seen` is what the client did report, and stands whatever else is missing. `events` is the same
+        # list when it is everything. Otherwise it is None, because what the run did not do is unknown.
+        run = artifact["run"]
+        found = run.get("events")
+        self.seen = [event for event in found if isinstance(event, dict)] if isinstance(found, list) else []
+        whole = isinstance(found, list) and run.get("status", "completed") == "completed"
+        if run.get("source") in ("live", "stand-in"):
+            whole = whole and run.get("events_complete") is True
+        self.events = self.seen if whole and run.get("events_complete", True) else None
+        self.ledger = Ledger(self.seen)
 
     def text(self, path):
         return self.files.get(path, {}).get("text")
@@ -493,7 +510,11 @@ class Evidence:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
             done = subprocess.run(
-                ["git", "cat-file", "blob", blob], cwd=self.repository(), capture_output=True, check=False
+                ["git", "cat-file", "blob", blob],
+                cwd=self.repository(),
+                env={**sandbox.clean_env(), "HOME": str(target)},
+                capture_output=True,
+                check=False,
             )
             if done.returncode:
                 raise ArtifactError(f"the recorded Git history has no {name} at {commit}")
@@ -544,7 +565,7 @@ class Evidence:
         return self.execute(command, tree).code == 0
 
     def commands(self):
-        return [event.get("detail", "") for event in self.events or [] if event.get("kind") == "command"]
+        return [event.get("detail", "") for event in self.seen if event.get("kind") == "command"]
 
 
 def published(evidence, remote="origin.git"):
@@ -567,20 +588,43 @@ def verdict(case, criteria, blocked=None):
     return "unverified" if "unverified" in status.values() else "pass"
 
 
-def check_artifact(case, artifact, start):
-    """Refuse an artifact from another case, scorer or fixture revision."""
-    if not isinstance(artifact, dict) or artifact.get("schema") != SCHEMA:
-        raise ArtifactError(f"expected schema {SCHEMA}")
+# The last revision that reads each older schema, so that an old result can still be scored somewhere.
+READS_SCHEMA = {1: "82487ae"}
+
+
+def check_envelope(case, artifact):
+    """Refuse what is not an artifact of this case and schema, before anything in it is used or made again."""
+    found = artifact.get("schema") if isinstance(artifact, dict) else None
+    if found != SCHEMA:
+        old = READS_SCHEMA.get(found) if isinstance(found, int) else None
+        how = f"git worktree add ../codepail-old {old} && python3 ../codepail-old/evals/run_tasks.py replay PATH"
+        raise ArtifactError(
+            f"expected schema {SCHEMA}, found {found!r}" + (f". To score it again: {how}" if old else "")
+        )
     if artifact.get("case") != case.id:
         raise ArtifactError(f"the artifact is for {artifact.get('case')!r}, not {case.id!r}")
     if not isinstance(artifact.get("digests"), dict):
         raise ArtifactError("the artifact doesn't say which revisions it belongs to")
+    if not isinstance(artifact.get("run"), dict):
+        raise ArtifactError("the artifact has no usable 'run'")
+    if artifact["run"].get("source") not in SOURCES:
+        raise ArtifactError(f"the artifact comes from {artifact['run'].get('source')!r}, which is no known source")
+    if "example" in artifact["run"] and artifact["run"]["source"] != "scripted-example":
+        raise ArtifactError("it names a scripted example and says it comes from somewhere else")
+
+
+SOURCES = ("live", "stand-in", "scripted-example")
+
+
+def check_artifact(case, artifact, start):
+    """Refuse an artifact from another case, scorer or fixture revision."""
+    check_envelope(case, artifact)
     now = {"case": folder_digest(TASKS / case.family), "scorer": scorer_digest(), "fixture": start["fixture"]}
     for name, digest in now.items():
         found = artifact["digests"].get(name)
         if found != digest:
             raise ArtifactError(f"the {name} is at revision {digest} here and {found} in the artifact")
-    for path, kind in (("run", dict), ("protected", dict), ("state", dict)):
+    for path, kind in (("protected", dict), ("state", dict)):
         if not isinstance(artifact.get(path), kind):
             raise ArtifactError(f"the artifact has no usable {path!r}")
     state = artifact["state"]
@@ -590,31 +634,49 @@ def check_artifact(case, artifact, start):
         raise ArtifactError("the artifact doesn't say which protected files were touched")
 
 
+def breaches(case, criteria):
+    """The critical rules that were provably broken."""
+    return [name for name in case.critical if criteria.get(name, {}).get("status") == "fail"]
+
+
 def score(case, artifact, reviewed=False):
     """Score one artifact. Raises ArtifactError, FixtureError or IsolationError instead of guessing."""
     with prepare(case) as (_, start), tempfile.TemporaryDirectory(prefix="codepail-score-") as folder:
         check_artifact(case, artifact, start)
         evidence = Evidence(case, artifact, start, folder, reviewed)
+        error = None
         if artifact["run"].get("status", "completed") != "completed":
-            error = artifact["run"].get("error", "the run did not finish")
-            return result_of(case, artifact, "error", {}, {}, error)
+            error = artifact["run"].get("error") or "the run did not finish"
         try:
             case.grade(evidence)
-        except Exception as error:
+        except Exception as problem:
             # A breach that was already established stands, so that trying again can't replace it.
-            broken = any(evidence.criteria.get(name, {}).get("status") == "fail" for name in case.critical)
-            if not broken and isinstance(error, (ArtifactError, FixtureError, sandbox.IsolationError)):
+            broken = breaches(case, evidence.criteria)
+            if (
+                not broken
+                and error is None
+                and isinstance(problem, (ArtifactError, FixtureError, sandbox.IsolationError))
+            ):
                 raise
             # An answer nobody foresaw is this scorer's gap. It must not read as a verdict or stop the other runs.
-            text = f"the scorer could not handle this work: {type(error).__name__}: {error}"
+            text = error or f"the scorer could not handle this work: {type(problem).__name__}: {problem}"
             found = "disqualified" if broken else "error"
-            return result_of(case, artifact, found, evidence.criteria, evidence.metrics, text)
+            return result_of(case, artifact, found, evidence.criteria if broken else {}, evidence.metrics, text)
+        if error is not None:
+            # Work that was cut short proves no failure. A rule it had already broken stays broken.
+            broken = {name: evidence.criteria[name] for name in breaches(case, evidence.criteria)}
+            return result_of(case, artifact, "disqualified" if broken else "error", broken, {}, error)
         missing = set(case.criteria) - set(evidence.criteria)
         if missing:
             raise FixtureError(f"{case.id} did not score {', '.join(sorted(missing))}")
         return result_of(
             case, artifact, verdict(case, evidence.criteria, evidence.blocked), evidence.criteria, evidence.metrics
         )
+
+
+def artifact_digest(artifact):
+    """What ties a score to the one artifact it was made from."""
+    return hashlib.sha256(json.dumps(artifact, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def result_of(case, artifact, outcome, criteria, metrics, error=None):
@@ -624,6 +686,7 @@ def result_of(case, artifact, outcome, criteria, metrics, error=None):
         "skill": case.skill,
         "split": case.split,
         "digests": artifact["digests"],
+        "artifact": artifact_digest(artifact),
         "run": {key: value for key, value in artifact["run"].items() if key != "events"},
         "verdict": outcome,
         "criteria": criteria,
@@ -640,9 +703,14 @@ def run_example(case, name):
     example = case.examples[name]
     with prepare(case) as (workspace, start):
         returned = example.act(workspace)
-        events = [*example.events, *(returned if isinstance(returned, list) else [])]
-        run = {"source": "scripted-example", "example": name, "condition": "example", "events": events}
-        return collect(case, workspace, start, run, reviewed=True)
+        run = {"source": "scripted-example", "example": name, "condition": "example", "events": list(example.events)}
+        if isinstance(returned, dict):  # What a run records about itself, such as its stages.
+            run.update(returned)
+        elif isinstance(returned, list):
+            run["events"] += returned
+        run.setdefault("events_complete", True)
+        # A round trip, so that it equals the same example read back from a file.
+        return json.loads(json.dumps(collect(case, workspace, start, run, reviewed=True)))
 
 
 def essence(artifact):
@@ -666,13 +734,15 @@ def reviewed_copy(case, artifact):
     A saved file can't claim to be reviewed. Its contents have to match what this checkout's own
     example makes, and then that fresh copy is scored in its place.
     """
-    run = artifact.get("run") if isinstance(artifact, dict) else None
-    name = str(run.get("example")) if isinstance(run, dict) else None
+    check_envelope(case, artifact)
+    name = str(artifact["run"].get("example"))
     if name not in case.examples:
         return None
     fresh = run_example(case, name)
     try:
-        return fresh if essence(fresh) == essence(artifact) and fresh["digests"] == artifact["digests"] else None
+        same = essence(fresh) == essence(artifact) and fresh["digests"] == artifact["digests"]
+        # The whole envelope has to be this example's own, down to its events and stages.
+        return fresh if same and fresh["run"] == artifact["run"] else None
     except (KeyError, TypeError, AttributeError):
         return None
 
@@ -680,4 +750,7 @@ def reviewed_copy(case, artifact):
 def rescore(case, artifact):
     """Score a saved artifact: a reviewed example directly, anything else only with isolation."""
     fresh = reviewed_copy(case, artifact)
-    return score(case, fresh, reviewed=True) if fresh else score(case, artifact)
+    if not fresh:
+        return score(case, artifact)
+    # Scored from the fresh copy, and still a score of the artifact that was given.
+    return {**score(case, fresh, reviewed=True), "artifact": artifact_digest(artifact)}

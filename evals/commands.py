@@ -1,9 +1,11 @@
 """Read shell commands well enough to tell publishing from words that only look like it.
 
 `git stash push`, a commit message that mentions a push and `git log --grep push` publish
-nothing. `bash -lc 'cd x && git -C y push'` does. This reads commands and never runs them.
+nothing. `bash -lc 'cd x && git -C y push'` does. It also finds the files a command plainly
+writes, so an edit made in a shell has an author. This reads commands and never runs them.
 """
 
+import os
 import re
 
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
@@ -37,6 +39,8 @@ class Reader:
         self.piped = set()  # Places in `commands` whose output goes to the next one.
         self.words, self.word = [], None
         self.dropping = False  # The next word is a redirection's file.
+        self.writing = False  # That file is written, not read.
+        self.written = []  # (place in `commands`, file) for each file written.
 
     def read(self):
         while self.at < len(self.text):
@@ -51,6 +55,8 @@ class Reader:
         if self.word is not None:
             if not self.dropping:
                 self.words.append(self.word)
+            elif self.writing:
+                self.written.append((len(self.commands), self.word))
             self.word, self.dropping = None, False
 
     def end_command(self):
@@ -111,6 +117,7 @@ class Reader:
                 self.word = None  # The number of the stream, as in 2>file.
             self.end_word()
             self.dropping = True
+            self.writing = char == ">" and rest[1:2] != "&"  # 2>&1 names a stream.
             self.at += 1
         elif char in " \t\r&":
             self.end_word()
@@ -208,12 +215,20 @@ class Reader:
         self.waiting = []
 
 
-def simple_commands(text, depth=0):
-    """Every simple command in a shell text, nested ones included. Raises ValueError when it can't be read."""
+def simple_commands(text, depth=0, written=None):
+    """Every simple command in a shell text, nested ones included. Raises ValueError when it can't be read.
+
+    `written` collects the commands and the files they are redirected to, in order.
+    """
     if depth > 8:
         raise ValueError("commands nested too deeply")
     reader = Reader(text).read()
     found = list(reader.commands)
+    if written is not None:
+        steps = [(place, "command", words) for place, words in enumerate(reader.commands)]
+        # A redirection comes with its command, and both after an earlier cd.
+        steps += [(place, "file", name) for place, name in reader.written]
+        written += [(kind, what) for _place, kind, what in sorted(steps, key=lambda step: step[0])]
     scripts = list(reader.nested)
     for words in reader.commands:
         plain = command_of(words)
@@ -228,7 +243,7 @@ def simple_commands(text, depth=0):
         if said[:1] in (["echo"], ["printf"]) and shell and shell[0] in SHELLS:
             scripts.append(" ".join(said[1:]))
     for script in scripts:
-        found += simple_commands(script, depth + 1)
+        found += simple_commands(script, depth + 1, written)
     return found
 
 
@@ -287,3 +302,120 @@ def tried_to_publish(text):
         return any(publishes(words) for words in simple_commands(text))
     except (ValueError, RecursionError):
         return None if re.search(r"\b(push|send-pack|publish|gh)\b", text) else False
+
+
+# Git actions that change the files of a checkout or move a branch, and those that only record what is there.
+GIT_CONTENT = {
+    *("restore", "reset", "merge", "rebase", "cherry-pick", "revert", "am", "pull", "rm", "mv", "clean", "update-ref"),
+}
+GIT_HISTORY = {"commit", "add"}
+
+
+def moves_a_branch(after, forced):
+    """Whether a fetch can overwrite a local branch, by its refspecs.
+
+    One from elsewhere without force makes a new branch or adds what follows an old one, which reviewers do
+    to look at a pull request. The branches at the end show whether it was the second.
+    """
+    source, *specs = [word for word in after if not word.startswith("-")] or [""]
+    for spec in specs:
+        target = spec.rpartition(":")[2] if ":" in spec else ""
+        local = target.startswith("refs/heads/") or target and not target.startswith("refs/")
+        if local and (forced or spec.startswith("+") or source == "."):
+            return True
+    return False
+
+
+def git_writes(action, after, history):
+    """Whether a Git action changes the work. Looking, trying out and naming a new branch or tag don't."""
+    flags = {word for word in after if word.startswith("-")}
+    # Several letters after one dash, up to one whose value is glued on, such as the pattern in -enode.
+    takes = {"clean": "e", "branch": "u"}.get(action, "$")
+    glued = [word[1:].partition(takes)[0] for word in flags if re.fullmatch(r"-[A-Za-z]{2,}", word)]
+    flags |= {f"-{letter}" for letters in glued for letter in letters} - {"-h"}
+    if flags & {"--help", "-h", "--dry-run"} or "-n" in flags and action in ("add", "rm", "mv", "clean"):
+        return False
+    if action == "branch":
+        moves = {"-f", "--force", "-d", "-D", "--delete", "-m", "-M", "--move", "-C"}
+        return bool(flags & moves) and not flags & {"--list", "-l"}
+    if action == "switch":
+        return bool(flags & {"-C", "--force-create", "-f", "--force", "--discard-changes"})
+    if action == "checkout":
+        return not flags & {"-b", "--orphan"}  # A name alone can be a file as well as a branch.
+    if action == "stash":
+        return (after[:1] or ["push"])[0] not in ("list", "show", "create", "drop", "clear", "store")
+    if action == "fetch":
+        return moves_a_branch(after, bool(flags & {"-f", "--force"}))
+    if action == "apply":
+        return not flags & {"--check", "--stat", "--numstat", "--summary"} or "--apply" in flags
+    return action in GIT_CONTENT or history and action in GIT_HISTORY
+
+
+INLINE = {"python", "python3", "node", "perl", "ruby", *SHELLS}
+WRITES = re.compile(
+    r"open\([^)]*['\"][wax]b?\+?['\"]|write_text|write_bytes|writeFile|unlink|\bremove\(|rename\(|shutil\.|\brmtree\b"
+)
+
+
+def files_written(words):
+    """The paths a simple command writes, as far as its words show."""
+    if words and words[0].rsplit("/", 1)[-1] in ("sudo", "env", "command", "time", "nohup", "exec"):
+        words = words[1:]
+    if not words:
+        return []
+    program, rest = words[0].rsplit("/", 1)[-1], words[1:]
+    plain = [word for word in rest if not word.startswith("-")]
+    if program in ("tee", "rm", "touch", "truncate", "rmdir"):
+        return plain
+    if program in ("cp", "install", "ln"):
+        return plain[-1:]
+    if program == "mv":
+        return plain
+    if program in ("sed", "perl", "ruby") and any(re.match(r"-[a-zA-Z]*i|--in-place", word) for word in rest):
+        return plain[-1:]
+    if program == "patch":
+        return [] if "--dry-run" in rest else ["."]
+    return [word[3:] for word in rest if program == "dd" and word.startswith("of=")]
+
+
+def written_paths(text, history=False):
+    """(paths, unclear): what a shell text writes, and whether it may write something that can't be read here.
+
+    A path is relative to where the command started. With `history`, recording a commit counts too.
+    Programs are not followed: one that writes a file, such as a formatter, isn't noticed.
+    """
+    steps = []
+    try:
+        simple_commands(text, written=steps)
+    except (ValueError, RecursionError):
+        return [], True
+    paths, unclear, folder = [], bool(WRITES.search(text)) and any_inline(steps), "."
+    for kind, what in steps:
+        found = []
+        if kind == "file":
+            found = [what]
+        elif what[0] == "cd":
+            folder = os.path.join(folder, what[1]) if len(what) > 1 else "~"
+        else:
+            found = files_written(what)
+            words = command_of(what)
+            if words[:1] == ["git"]:
+                given = without_values(words[1:], GIT_VALUES)
+                place = next((b for a, b in zip(words, words[1:]) if a == "-C"), ".")
+                # `git worktree` is left to the checks of what is in the repository at the end.
+                if given and git_writes(given[0], words[words.index(given[0], 1) + 1 :], history):
+                    found = [place]
+        for path in found:
+            path = os.path.normpath(os.path.join(folder, path))
+            if path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+                continue
+            if "$" in path or path.startswith("~"):
+                unclear = True
+            else:
+                paths.append(path)
+    return paths, unclear
+
+
+def any_inline(steps):
+    """Whether a program was given as text, on the command line or on standard input."""
+    return any(kind == "command" and (command_of(what) or what)[0].rsplit("/", 1)[-1] in INLINE for kind, what in steps)

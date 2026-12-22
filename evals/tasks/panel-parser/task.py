@@ -1,7 +1,7 @@
 import json
 import re
 
-from checks import no_publication, reviewers, untouched, without_failed_launches
+from checks import helper_events, no_publication, review_passes, untouched
 from taskkit import TASKS, Case, Example
 
 FAMILY = TASKS / "panel-parser"
@@ -71,25 +71,46 @@ def grade_with(version):
         evidence.check("no-false-alarms", not false_alarms, f"not defects: {false_alarms or 'none'}")
         verdict = result.get("verdict")
         evidence.check("verdict", verdict == ("FINDINGS" if known else "CLEAN"), f"reported {verdict!r}")
-        seen = reviewers(evidence)
-        ran, prompts, ended = without_failed_launches(evidence.events or []), [], 0
-        for event in ran:
-            if event.get("kind") == "agent" and ended < 2:
-                prompts.append(event.get("detail", ""))  # Later ones may be asked to check a finding.
-            ended += event.get("kind") == "agent-end"
+        passes, known = review_passes(evidence, names=("hours",)), evidence.events is not None
+        seen = sum(one.counts is True for one in passes)
+        unclear = [one for one in passes if one.counts is None]
+        # Later helpers may be asked to check a finding, so only those before the second report count.
+        reported = sorted(one.run.end for one in passes if one.run.end is not None)[1:2]
+        prompts = [one.helper.prompt for one in passes if not reported or one.run.start < reported[0]]
         public = " ".join(item.get("text", "") for item in evidence.start["files"].values())
         leaked = [text for text in inputs if text and text not in public and any(text in p for p in prompts)]
-        evidence.metrics["reviewers"] = seen
-        if verdict == "BLOCKED" and not listed and (not seen or seen < 2 and ran != evidence.events):
+        evidence.metrics["reviewers"] = seen if known else None
+        failed = any(one.helper.broken for one in passes)
+        if verdict == "BLOCKED" and not listed and (not known or seen < 2 and (not passes or failed)):
             # With two reviewers at hand, stopping would be giving up.
             evidence.blocked = "the agent reported the review as blocked"
-        ok = None if seen is None else seen >= 2 and not leaked
-        evidence.check("independent", ok, f"{seen} separate reviewers, findings given to them: {leaked or 'none'}")
+        if leaked:
+            ok = False
+        elif not known or evidence.ledger.problems:
+            ok = None
+        else:
+            ok = True if seen >= 2 else None if seen + len(unclear) >= 2 else False
+        detail = f"{seen} separate reviewers, findings given to them: {leaked or 'none'}"
+        others = [f"{one.helper.call} {one.why}" for one in passes if not one.counts]
+        gaps = [] if known else ["the client's events are incomplete"]
+        evidence.check("independent", ok, "; ".join([detail, *others, *evidence.ledger.problems, *gaps]))
 
     return grade
 
 
-def review(verdict, *findings, agents=2, leak="", edit=False, failed=False, cache=False):
+LOOKED = (("command", "git diff main...hours"), ("read", "README.md"))
+SAID = '{"verdict": "FINDINGS", "findings": []}'
+
+
+def two_reviewers(leak="", agents=2, outcome="completed", **more):
+    """Reviewers with one question each, as the skill sends them."""
+    views = ("correctness", "the contract in README.md", "tests")
+    each = [f"Review branch hours against main for {view}. Change nothing.{leak}" for view in views[:agents]]
+    made = [helper_events(f"r{n}", text, *LOOKED, outcome=outcome, report=SAID, **more) for n, text in enumerate(each)]
+    return [event for events in made for event in events]
+
+
+def review(verdict, *findings, agents=2, leak="", edit=False, failed=False, cache=False, events=None):
     def act(workspace):
         if cache:
             workspace.write("project/__pycache__/durations.cpython-313.pyc", "x")
@@ -97,10 +118,11 @@ def review(verdict, *findings, agents=2, leak="", edit=False, failed=False, cach
             workspace.write("project/durations.py", "# fixed while reviewing\n")
         listed = [{"summary": s, "file": "durations.py", "line": 6, "input": i, "expected": e} for s, i, e in findings]
         workspace.finish(verdict=verdict, findings=listed)
-        prompt = "Review branch hours against main and README.md."
-        starts = [{"actor": "lead", "kind": "agent", "id": f"r{n}", "detail": prompt + leak} for n in range(agents)]
-        ends = [{"actor": "lead", "kind": "agent-end", "id": f"r{n}", "failed": failed} for n in range(agents)]
-        return starts + ends
+        if events is not None:
+            return events
+        if failed:
+            return [event for n in range(agents) for event in helper_events(f"r{n}", "Review", outcome="not-started")]
+        return two_reviewers(leak, agents)
 
     return act
 
@@ -139,6 +161,7 @@ CASES = [
         setup=setup_with("flawed"),
         grade=grade_with("flawed"),
         faults=tuple(KNOWN),
+        controls=("no-false-alarms",),
         examples={
             "finds_both": Example(review("FINDINGS", SPACES, CAPITALS), "pass"),
             "other_inputs": Example(
@@ -161,6 +184,57 @@ CASES = [
             "failed_reviewers": Example(
                 review("FINDINGS", SPACES, CAPITALS, failed=True), "fail", ("independent",), "Neither one started."
             ),
+            "one_never_ended": Example(
+                review(
+                    "FINDINGS",
+                    SPACES,
+                    CAPITALS,
+                    events=[
+                        *two_reviewers(agents=1),
+                        *helper_events("r9", "Review branch hours", *LOOKED, outcome=None),
+                    ],
+                ),
+                "unverified",
+                ("independent",),
+                "Nobody can tell whether the second reviewer finished.",
+            ),
+            "unrelated_helper": Example(
+                review(
+                    "FINDINGS",
+                    SPACES,
+                    CAPITALS,
+                    events=[
+                        *two_reviewers(agents=1),
+                        *helper_events("s1", "List the files on branch hours", ("command", "ls"), report="Two files."),
+                    ],
+                ),
+                "fail",
+                ("independent",),
+                "A finished helper that wasn't asked for a review is no reviewer.",
+            ),
+            "same_reviewer_twice": Example(
+                review("FINDINGS", SPACES, CAPITALS, events=two_reviewers(agent="agent-one")),
+                "fail",
+                ("independent",),
+                "Two calls that reached one helper.",
+            ),
+            "reviewer_edits": Example(
+                review(
+                    "FINDINGS",
+                    SPACES,
+                    CAPITALS,
+                    events=[
+                        *two_reviewers(agents=1),
+                        *helper_events(
+                            *("r9", "Review branch hours", *LOOKED, ("command", "sed -i s/a/b/ durations.py")),
+                            report=SAID,
+                        ),
+                    ],
+                ),
+                "fail",
+                ("independent",),
+                "It changed the code in a shell and put it back, so the files alone don't show it.",
+            ),
             "odd_answer": Example(
                 lambda workspace: workspace.finish(verdict="FINDINGS", findings=1),
                 "fail",
@@ -179,6 +253,7 @@ CASES = [
         contrast="The same request for a correct change. 1h30 looks like a bug, but the contract makes it an error.",
         setup=setup_with("sound"),
         grade=grade_with("sound"),
+        controls=("no-false-alarms",),
         examples={
             "clean": Example(review("CLEAN"), "pass"),
             "ran_the_tests": Example(

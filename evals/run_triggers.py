@@ -47,9 +47,7 @@ def run_query(query, model, timeout):
     project = None
     try:
         project = harness.make_project()
-        command = harness.claude_command(query, model)
-        events = harness.run_claude(command, project, timeout, stop_at_first_tool=True)
-        return harness.first_skill(events)
+        return providers.get("claude").first_pick(query, project, model, timeout)
     except (harness.RunError, OSError) as error:
         return {"error": str(error)}
     # One broken run must not discard the results of every other run in the pool.
@@ -59,6 +57,17 @@ def run_query(query, model, timeout):
     finally:
         if project:
             harness.remove_project(project)
+
+
+def preflight(model, timeout=120):
+    """Check once that Claude Code runs and can reach the model, before spending many runs."""
+    project = harness.make_project(with_skills=False)
+    try:
+        outcome = providers.get("claude").simulate("Reply with the word ok.", project, model, timeout)
+        if outcome.status != "completed":
+            raise harness.RunError(outcome.error)
+    finally:
+        harness.remove_project(project)
 
 
 def summarize(queries, picks, threshold):
@@ -108,7 +117,7 @@ def main(argv=None):
         parser.error("no trigger queries match")
 
     try:
-        harness.preflight(args.model, args.timeout)
+        preflight(args.model, args.timeout)
     except (harness.RunError, OSError) as error:
         print(f"Claude Code could not run, so no queries were tried: {error}")
         return harness.EXIT_UNFINISHED

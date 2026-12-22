@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import environment
 import harness
 import providers
 
@@ -114,6 +115,11 @@ def needed_keys(given):
     return [given["provider"]]
 
 
+def keys_for(name, given):
+    """The providers one runner signs in to. Triggers never grade, so they never need the grader's key."""
+    return sorted({given["provider"], given["grader_provider"]}) if name == "scenario" else [given["provider"]]
+
+
 def fail(message):
     print(f"::error::{message}")
 
@@ -139,14 +145,16 @@ def check(env):
 
 def run(env):
     try:
-        found = commands(read(env))
+        given = read(env)
+        found = commands(given)
     except InputError as error:
         fail(error)
         return 2
     worst = 0
     for name, command in found.items():
         script = Path(__file__).with_name(command[0])
-        code = subprocess.run([sys.executable, str(script), *command[1:]], env=env, check=False).returncode
+        only = environment.runner(keys_for(name, given), env)
+        code = subprocess.run([sys.executable, str(script), *command[1:]], env=only, check=False).returncode
         if code:
             fail(EXITS.get(code, f"The {{}} eval runner stopped with exit code {code}.").format(name))
         # Keep the worst code across both suites. 3 says nothing about the skills, so it outranks 1.

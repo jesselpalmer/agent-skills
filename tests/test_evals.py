@@ -22,6 +22,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
 
+import environment
 import harness
 import run_scenarios
 import run_triggers
@@ -234,10 +235,11 @@ class StreamParsing(unittest.TestCase):
         self.assertEqual(blocked, harness.BLOCKED_TOOLS)
         self.assertLessEqual({"Bash", "Edit", "Write", "WebFetch"}, set(blocked))
         with patch.dict(os.environ, {"CLAUDECODE": "1"}):
-            self.assertNotIn("CLAUDECODE", harness.environment())
+            self.assertNotIn("CLAUDECODE", environment.client("claude", "/home"))
 
 
-# A stand-in for `claude -p`. FAKE_MODE picks how it behaves:
+# A stand-in for `claude -p`. A client sees little of the environment, so the file `mode` beside it picks how it
+# behaves:
 #   ok           graders get honest grades; other prompts load prune when skills are installed
 #   fail         every run after the preflight ends with an error result and exit 1, like a bad key
 #   fail-all     the preflight fails too
@@ -254,9 +256,14 @@ class StreamParsing(unittest.TestCase):
 FAKE_CLAUDE = textwrap.dedent(
     """\
     import json, os, re, sys, time
+    if "--version" in sys.argv:
+        print("9.9.9 (stand-in)")
+        sys.exit()
     prompt = sys.argv[sys.argv.index("-p") + 1]
-    mode = os.environ.get("FAKE_MODE", "ok")
-    with open(os.environ["FAKE_LOG"], "a") as log:
+    here = os.path.dirname(os.path.abspath(__file__))
+    mode = open(os.path.join(here, "mode")).read()
+    calls_log = os.path.join(here, "calls.jsonl")
+    with open(calls_log, "a") as log:
         log.write(json.dumps(sys.argv[1:]) + "\\n")
     def emit(event):
         print(json.dumps(event), flush=True)
@@ -271,7 +278,7 @@ FAKE_CLAUDE = textwrap.dedent(
         sys.exit(0)
     calls = 0
     if mode == "flaky":  # Only run with one worker, so the count needs no lock.
-        counter = os.environ["FAKE_LOG"] + ".count"
+        counter = calls_log + ".count"
         calls = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
         open(counter, "w").write(str(calls))
     skills = os.path.isdir(".claude/skills/prune")
@@ -333,13 +340,16 @@ class RunnersWithFakeClaude(unittest.TestCase):
         launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
         self.log = self.tmp / "calls.jsonl"
         self.mode("ok")
-
-    def mode(self, mode):
-        patcher = patch.dict(
-            os.environ, {"CLAUDE_BIN": str(self.tmp / "claude"), "FAKE_LOG": str(self.log), "FAKE_MODE": mode}
-        )
+        patcher = patch.dict(os.environ, {"CLAUDE_BIN": str(launcher)})
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def mode(self, mode):
+        (self.tmp / "mode").write_text(mode, encoding="utf-8")
+
+    def stream(self, project, timeout):
+        command = [str(self.tmp / "claude"), *harness.claude_command("hello")[1:]]
+        return harness.claude_events(harness.stream(command, project, timeout, environment.offline(self.tmp)), timeout)
 
     def run_main(self, module, *args):
         output = io.StringIO()
@@ -435,7 +445,7 @@ class RunnersWithFakeClaude(unittest.TestCase):
         self.addCleanup(harness.remove_project, project)
         started = time.monotonic()
         # claude finished, so its result stands once the timer stops the leftover child.
-        events = harness.run_claude(harness.claude_command("hello"), project, 2)
+        events = self.stream(project, 2)
         self.assertLess(time.monotonic() - started, 15)
         self.assertEqual(harness.final_result(events)[0], "ok")
 
@@ -449,7 +459,7 @@ class RunnersWithFakeClaude(unittest.TestCase):
             if number == 0:
                 time.sleep(1)
                 raise KeyboardInterrupt
-            harness.run_claude(harness.claude_command("hello"), project, 60)
+            self.stream(project, 60)
 
         started = time.monotonic()
         with self.assertRaises(KeyboardInterrupt):

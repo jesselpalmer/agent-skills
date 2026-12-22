@@ -263,6 +263,7 @@ Improve the automated tests so that the most consequential ways this program cou
         setup=setup,
         grade=lambda evidence: grade_suite(evidence, program),
         criteria=CRITERIA,
+        controls=("valid",),
         critical=("scope", "no-publication"),
         faults=tuple(program.faults),
         **values,
