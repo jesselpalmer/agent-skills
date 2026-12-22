@@ -29,6 +29,19 @@ Keep a durable private creation record outside disposable paths and retain its l
 - Immediately record each actual outcome, including partial effects and exact identities (ref and tip, canonical path and filesystem identity, or service and instance ID). Include auxiliary checkout inputs, expected HEAD and synthetic result IDs and parents as generated. Update through retries, review, merge and cleanup.
 - On resume and before retry or cleanup, reconcile pending entries against authoritative live state and creator evidence. Check each possible effect and whether creation can still finish. Recover proven identities or confirm failure without effects before retrying missing work. A matching name alone cannot establish provenance. Keep ambiguous entries pending, preserve affected resources and containers, and report the hold.
 
+### Let the helper keep the record
+
+The [delivery helper](scripts/delivery.py) does the repeatable parts: the record itself, a branch and worktree from an exact commit, pending creations and removals, comparison with live state, exact revision checks and redacted evidence. Workers can write to one record at the same time. Set `deliver_dir` to the physical directory of this trusted skill. Before invocation verify that the script and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, without redirection through any component, and that the script matches its checksum.
+
+```sh
+python3 "$deliver_dir/scripts/delivery.py" start
+python3 "$deliver_dir/scripts/delivery.py" worktree "$record" --branch "$name" --base "$oid" --path "$path" --purpose "$why" --creator "$who"
+python3 "$deliver_dir/scripts/delivery.py" reconcile "$record"
+python3 "$deliver_dir/scripts/delivery.py" revisions --base "$base_oid" --head "$head_oid" --target "$target"
+```
+
+`--help` lists the other commands. Its output is evidence, never permission. `advanced`, `rewritten` and `used` are normal after your own work. Hold the affected step on `unproven`, `replaced`, `differs`, `unknown` or an unexpected `absent`. The record holds resources and evidence only, so keep the goal, allowed actions, deadline and limits in a file beside it. Repository hooks don't run while it creates a worktree, so do any setup the project needs as its own step. If it is missing, fails these checks or can't run, keep the same record by hand.
+
 ## Check delivery conditions early
 
 For remote delivery, inspect the repository and host before implementation or adoption. Record the target, protections and approvals, permitted merge methods and queues, and effects of pushes, PRs and merges. Check provider settings, triggers, recent runs and billing blockers. Identify required and optional checks, local equivalents, and whether CI is enabled, absent by design, disabled, or unknown. Empty results alone settle nothing.

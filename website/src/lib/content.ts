@@ -114,30 +114,48 @@ export function testCount(repo: Repository): number {
     .reduce((sum, file) => sum + (readText(repo.root, `tests/${file}`).match(/^\s*def test_\w*\(/gm)?.length ?? 0), 0);
 }
 
+export interface HelperScript {
+  readonly skill: Skill;
+  readonly path: string;
+  readonly lines: number;
+  readonly docstring: string;
+}
+
 /**
- * The one script a skill carries, with the facts the Trust page states about it: the first line of
- * its docstring, that every program it starts is git, and that its deletion is `git branch -d`.
- * The build stops when there is not exactly one script or a fact stops holding, so the page's
- * "the only code a skill carries" can't outlive a change to the skills.
+ * Every script the skills carry, with the facts the Trust page states about them: the first line of
+ * each docstring, that every program they start is git, that only one deletes a branch, with
+ * `git branch -d`, and that only one creates a worktree. The build stops when one of these stops
+ * holding, so the page's "the only code the skills carry" can't outlive a change to the skills.
  */
-export function helperScript(repo: Repository): { skill: Skill; path: string; lines: number; docstring: string } {
-  const scripts = repo.skills.flatMap((skill) => skill.files.filter((file) => file.kind === 'script').map((file) => ({ skill, file })));
-  const [only] = scripts;
-  if (scripts.length !== 1 || only === undefined) {
-    throw new Error(`The Trust page describes one helper script, and the skills now carry ${scripts.length}: ${scripts.map((s) => s.file.path).join(', ')}.`);
-  }
-  const source = readText(repo.root, only.file.path);
-  const docstring = /^"""(.+?)"""/.exec(source)?.[1];
-  const started = [...source.matchAll(/subprocess\.run\(\s*\[\s*"([^"]+)"/g)].map((m) => m[1]);
-  const runs = source.match(/subprocess\.run\(/g)?.length ?? 0;
-  const problems = [
-    docstring === undefined && 'its first line is no longer a one-line docstring',
-    (started.length !== runs || started.some((program) => program !== 'git')) && 'it starts a program other than git',
-    /\bos\.(?:system|popen|exec\w*|spawn\w*)\b/.test(source) && 'it starts a program other than through subprocess.run',
-    !source.includes('"branch", "-d"') && 'its deletion is no longer git branch -d',
-  ].filter((problem) => problem !== false);
-  if (problems.length > 0 || docstring === undefined) throw new Error(`${only.file.path}: the Trust page says otherwise, but ${problems.join(', ')}.`);
-  return { skill: only.skill, path: only.file.path, lines: only.file.lines, docstring };
+export function helperScripts(repo: Repository): { all: HelperScript[]; deletes: HelperScript; creates: HelperScript } {
+  const problems: string[] = [];
+  const deleting: HelperScript[] = [];
+  const creating: HelperScript[] = [];
+  const all = repo.skills.flatMap((skill) => skill.files.filter((file) => file.kind === 'script').map((file) => {
+    const source = readText(repo.root, file.path);
+    const docstring = /^"""(.+?)(?:"""|\n)/.exec(source)?.[1] ?? '';
+    const runs = source.match(/\bsubprocess\./g)?.length ?? 0;
+    // git is named in the call, or in a `command` list on the lines just before it.
+    const direct = source.match(/subprocess\.run\(\s*\[\s*"git",/g)?.length ?? 0;
+    const listed = source.match(/\bcommand = \["git",[^\n]*\]\n\s*done = subprocess\.run\(\s*command,/g)?.length ?? 0;
+    const pipes = source.match(/\bsubprocess\.(?:PIPE|DEVNULL|CalledProcessError)\b/g)?.length ?? 0;
+    if (docstring === '') problems.push(`${file.path}: it does not start with a docstring`);
+    if (direct + listed + pipes !== runs) problems.push(`${file.path}: it may start a program other than git`);
+    if (/\bos\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*)\b|\bshell=True\b|\bimport (?:socket|urllib|http|asyncio|pty|ctypes|importlib)\b|\bfrom (?:subprocess|os|urllib|http|asyncio) import\b/.test(source)) {
+      problems.push(`${file.path}: it may start a program some other way, or use the network itself`);
+    }
+    const helper = { skill, path: file.path, lines: file.lines, docstring };
+    if (source.includes('"branch", "-d"')) deleting.push(helper);
+    if (source.includes('"worktree", "add"')) creating.push(helper);
+    if (/"worktree", "remove"|"branch", "-D"|"push"|\brmtree\b|"reset"|"clean"/.test(source)) problems.push(`${file.path}: it can remove or push something the page does not mention`);
+    return helper;
+  }));
+  const [deletes] = deleting;
+  const [creates] = creating;
+  if (deleting.length !== 1 || deletes === undefined) problems.push(`${deleting.length} scripts delete a branch with git branch -d`);
+  if (creating.length !== 1 || creates === undefined) problems.push(`${creating.length} scripts create a worktree`);
+  if (problems.length > 0 || deletes === undefined || creates === undefined) throw new Error(`The Trust page says otherwise about the skills' helper scripts: ${problems.join('; ')}.`);
+  return { all, deletes, creates };
 }
 
 /**

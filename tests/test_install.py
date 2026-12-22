@@ -348,6 +348,27 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(str(relative), self.cli("deliver", ok=False))
         self.cli("panel")
 
+    def test_every_helper_must_match_its_checksum(self):
+        for name, helpers in install.HELPERS.items():
+            sums = self.repo / "skills" / name / "scripts/SHA256SUMS"
+            for helper in helpers:
+                file = sums.with_name(helper)
+                original = file.read_bytes()
+                for reason, change in (("tampered", original + b"\n"), ("truncated", original[:-100])):
+                    with self.subTest(helper=helper, reason=reason):
+                        file.write_bytes(change)
+                        self.refused("deliver", message=f"{file} does not match its line in SHA256SUMS")
+                file.write_bytes(original)
+            listed = sums.read_text()
+            with self.subTest(list=name):
+                sums.write_text("")
+                self.refused("deliver", message="does not match its line")
+                sums.unlink()
+                self.refused("deliver", message=f"Expected a regular file in this checkout at {sums}")
+            sums.write_text(listed)
+        self.assertFalse(self.dest.exists())
+        self.cli("deliver")
+
     def test_upgrade_from_standalone_coverage_preserves_link_and_adds_helpers(self):
         self.dest.mkdir(parents=True)
         entry = self.dest / "coverage"

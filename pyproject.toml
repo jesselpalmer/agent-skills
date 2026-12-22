@@ -28,3 +28,7 @@ extend-exclude = ["website/src/data/demos"]
 # E501 (line too long) stays off: ruff format wraps code at line-length and leaves
 # long strings and comments as written.
 extend-select = ["W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# These call code an agent wrote, which may raise anything.
+"evals/tasks/*/hidden/*.py" = ["BLE001", "S112"]

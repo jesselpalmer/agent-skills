@@ -44,6 +44,24 @@ If keeping an owned, merged, unused local branch has no identified downside and 
 
 When cleanup needs a user decision, open the first request with **Recommendation**. Name the branch and verified tip, the action you favor and the evidence. Ask about an exclusive window only when removing the branch matters to the user, such as when they need to reuse its name, and explain the race with another checkout. Follow with **Decision needed** and the one question that would let cleanup proceed safely. Reuse existing authority. If the tip moved, the branch is in use, or no available operation can enforce the safeguards, recommend keeping it and give the reason.
 
+### Collect the local facts
+
+Set `prune_dir` to the physical directory of this trusted skill. The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, and commits that would lose their last lasting ref. Before running it verify that it and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, without redirection through any component, and that it matches its checksum.
+
+```sh
+python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
+```
+
+Name the whole removal set in one call, so no candidate counts as another's backup. Give every other ref that is going away, such as `refs/remotes/origin/topic`, with `--also-removing`. Then act on each verdict:
+
+- `keep`: keep it.
+- `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
+- `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
+- `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
+- `absent`: there is no such local branch.
+
+None of them gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
+
 ### Record and recover delivery removals
 
 Use the durable private run record outside all removal paths, including for direct `deliver` runs. Apply this before direct removal and before submitting, enqueueing, or enabling any action that could trigger host deletion.

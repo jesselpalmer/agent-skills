@@ -118,6 +118,7 @@ export const CHECKED_IMPORTS: ReadonlySet<string> = new Set([
   'argparse',
   'collections',
   'errno',
+  'hashlib',
   'os',
   'pathlib',
   'pwd',

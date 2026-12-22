@@ -9,6 +9,7 @@ does not read the shared folder.
 
 import argparse
 import errno
+import hashlib
 import os
 import pwd
 import re
@@ -38,6 +39,8 @@ REQUIRES = {
     "release": ("deliver", "panel"),
     "do-the-things": ("reconcile", "triage", "coordinate", "wrap", "backlog", "design", "coverage"),
 }
+# Scripts that a skill runs. Each has a line in SHA256SUMS beside it.
+HELPERS = {"prune": ("delete_local.py", "assess.py"), "deliver": ("delivery.py",)}
 # The shared skills folder under the home folder. Every run includes it.
 SHARED = ".agents/skills"
 # Errors that mean nothing usable is at a path: it is missing, a folder above it is a file, or a
@@ -237,6 +240,18 @@ def checked_destinations(destinations):
     return planned
 
 
+def check_helpers(helpers):
+    """Refuse helper scripts that differ from the list published with them, as a damaged or
+    half-updated checkout has. The list can't show who wrote a file, only that the two match."""
+    for file in helpers:
+        digest = hashlib.sha256(file.read_bytes()).hexdigest()
+        if f"{digest}  {file.name}" not in (file.parent / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+            raise ValueError(
+                f"{file} does not match its line in SHA256SUMS. Use one complete release. "
+                "If you changed the script yourself, run python3 scripts/update_checksums.py."
+            )
+
+
 def checked_sources(selected):
     """Return the folders of the selected skills and their prerequisites, prerequisites first,
     after checking that each has its files in this checkout and that all share one workflow version."""
@@ -245,8 +260,9 @@ def checked_sources(selected):
     for name in installation_order(selected):
         source = SKILLS / name
         files = [source / "SKILL.md", source / "agents" / "openai.yaml"]
-        if name == "prune":
-            files.append(source / "scripts" / "delete_local.py")
+        helpers = [source / "scripts" / helper for helper in HELPERS.get(name, ())]
+        if helpers:
+            files += [*helpers, source / "scripts" / "SHA256SUMS"]
         for file in files:
             # When a folder above the file cannot be searched, Path.is_file() answers no on Python
             # 3.14 and later and raises on 3.9 to 3.13. Name that cause on every version.
@@ -263,6 +279,7 @@ def checked_sources(selected):
                 regular = False
             if not regular or os.path.realpath(file) != str(file):
                 raise ValueError(f"Expected a regular file in this checkout at {file}")
+        check_helpers(helpers)
         current = workflow_version(source)
         if version is not None and current != version:
             raise ValueError(f"Incompatible workflow version in {source}. Use one complete release.")

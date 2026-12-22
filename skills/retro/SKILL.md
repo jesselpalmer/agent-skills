@@ -27,6 +27,8 @@ When the evidence supports a change, open with **Recommendation** and name the h
 - Concrete proposed wording or behavior, its trigger, exceptions and the improvement expected next time without extra prompting. Preserve working checks and authority limits.
 - A regression scenario with input, expected observable behavior and a boundary case where the behavior must differ. Label proposed checks as unrun.
 
+For each change that matters, make that scenario a proposal someone can test. State a falsifiable hypothesis, the revision of the responsible skill (or that it is unknown), the likely cause, a minimal synthetic task, how to score the result and its boundary case, which existing protection must survive, and what evidence would reverse the recommendation. Write the task with invented names and data. Consider removing or simplifying a rule as seriously as adding one. Treat an unusual workaround that happened to succeed as a question to test, never as a rule. When several skills' maintainers would act, give each proposal one owner. The person decides whether to file or run anything.
+
 Give the implementation order, dependencies and anything to defer. In plan mode expand this into independently verifiable steps with target files, acceptance checks and validation order. Include automated tests for executable changes and observed results to collect, with running screenshots or video for UI changes. Stop at the plan.
 
 If no reusable change is justified, say so and explain why. Distinguish insufficient evidence from a successful run. Skip empty sections and speculative work.
