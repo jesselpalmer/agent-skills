@@ -241,6 +241,10 @@ class Records(Delivery):
         inside = self.plan("path", self.root / "topic/cache")["id"]
         self.call("removing", self.record, name, "--operation", "git worktree remove")
         self.refused("nothing may start using", "use", self.record, inside, "agentB")
+        new = ("plan", self.record, "--kind", "path", "--purpose", "p", "--creator", "c", "--disposal", "d")
+        for place in ("topic", "topic/other"):
+            found = (*new, "--locator", self.root / place, "--origin", "shared")
+            self.refused("nothing may start using", *found)
 
     def test_long_text_is_redacted_quickly(self):
         start = time.monotonic()
@@ -254,7 +258,10 @@ class Records(Delivery):
         ids = self.worktree()["ids"]
         self.git("worktree", "remove", str(self.root / "topic"))
         self.status = 3
-        self.assertEqual(self.live(ids["branch"]), "unchanged")
+        self.assertEqual(self.live(ids["branch"]), "used", "nothing shows that it is the same branch")
+        given = ("removing", self.record, ids["branch"], "--operation", "git branch -d")
+        self.refused("Say how you know", *given)
+        self.call(*given, "--evidence", "nobody else worked here")
 
     def test_a_recreated_branch_is_not_ours_but_a_rebased_one_is(self):
         self.start()

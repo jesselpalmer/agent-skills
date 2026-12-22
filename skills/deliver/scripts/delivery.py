@@ -210,6 +210,15 @@ class Record:
             and (item["locator"] == locator or (locator[0] == "/" and item["locator"].startswith(locator + "/")))
         ]
 
+    def leaving(self, locator):
+        """IDs of the resources pending removal at this place or around it."""
+        return [
+            item["id"]
+            for item in self.resources().values()
+            if item["state"] == "pending removal"
+            and (item["locator"] == locator or (locator[:1] == "/" and locator.startswith(item["locator"] + "/")))
+        ]
+
     def resource(self, name):
         found = self.resources().get(name)
         if not found:
@@ -304,7 +313,8 @@ def compare(item, now, record, cwd):
         return change
     kept_log = was.get("born") == now["born"]
     if change == "unchanged" and kept_log:
-        return change
+        # Without a reflog, only this run's own worktree tells the branch from a later one at the same commit.
+        return change if now["born"] or item["locator"] in own_branches(record, cwd) else "used"
     grew = git("merge-base", "--is-ancestor", was["oid"], now["oid"], cwd=cwd, check=False) is not None
     if kept_log and now["born"] or item["locator"] in own_branches(record, cwd):
         return change if grew else "rewritten"
@@ -398,6 +408,9 @@ def plan(args):
         raise Refused("give a branch as a full ref, such as refs/heads/topic")
     elif args.kind == "service":
         locator = redact(locator)
+    leaving = record.leaving(locator)
+    if leaving:
+        raise Refused(f"{', '.join(leaving)} is being removed, so nothing may start using {locator}")
     claim = None
     if args.origin == "ours":
         # Two writers that plan the same thing at once make the same claim, and one of them is refused.
@@ -425,6 +438,10 @@ def plan(args):
         )
     except FileExistsError:
         raise Refused(f"another writer has just planned {locator} in this record") from None
+    leaving = record.leaving(locator)
+    if leaving:
+        # The removal started at the same moment and may not have seen this entry.
+        raise Refused(f"{name} was recorded, but {', '.join(leaving)} is being removed. Settle that removal first")
     return {"id": name, "locator": locator, "state": record.resource(name)["state"]}, 0
 
 
@@ -461,11 +478,7 @@ def consumers(args):
     for _ in range(2 if adding else 0):
         # A removal can start at the same moment, so look again after saving the use.
         item = record.resource(args.id)
-        leaving = [
-            other["id"]
-            for other in record.resources().values()
-            if other["state"] == "pending removal" and item in record.tracking(other["locator"] or "?")
-        ]
+        leaving = record.leaving(item["locator"])
         if leaving or item["state"] in FINISHED:
             record.add(args.id, "released", consumer=consumer)
             raise Refused(f"{', '.join(leaving) or args.id} is going or gone, so nothing may start using {args.id}")
