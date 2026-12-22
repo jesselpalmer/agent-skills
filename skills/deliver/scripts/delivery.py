@@ -24,16 +24,20 @@ from pathlib import Path
 
 WORKFLOW_VERSION = "3"
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
-SECRET_NAME = (
-    r"[\w.-]*(?:password|passwd|passphrase|secret|token(?!s)|credential|(?:api|access|private|auth)[_-]?key)[\w.-]*"
-)
+PASSWORD = r"(?:password|passwd|passphrase)"
+SECRET_NAME = rf"[\w.-]*(?:{PASSWORD}|secret|token(?!s)|credential|(?:api|access|private|auth)[_-]?key)[\w.-]*"
+QUOTED = r"\"(?:[^\"\\\n]|\\.)*\"|'[^'\n]*'"
 SECRET = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|"
-    r"\b(?:[srp]k[-_][\w-]{8,}|gh[pousr]_\w{16,}|github_pat_\w+|glpat-[\w-]{8,}|npm_\w{16,}|pypi-[\w-]{16,}|hf_\w{16,}|"
-    r"A[KS]IA[0-9A-Z]{16}|AIza[\w-]{20,}|ya29\.[\w-]+|xox[a-z]-[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]*)|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)|"
+    # Shapes of well-known providers. The digit keeps ordinary names such as sk-learn-fixes out.
+    r"\b(?:[srp]k[-_](?:ant|proj|live|test|svcacct|or)[-_](?=[\w-]*\d)[\w-]{6,}|[srp]k-(?=[a-zA-Z]*\d)\w{20,}|"
+    r"gh[pousr]_\w{16,}|github_pat_\w+|glpat-[\w-]{8,}|npm_\w{16,}|pypi-[\w-]{16,}|hf_\w{16,}|A[KS]IA[0-9A-Z]{16}|"
+    r"AIza[\w-]{20,}|ya29\.[\w-]+|xox[a-z]-[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]*)|"
     r"(?i:authorization)[\"']?\s*[=:]\s*[\"']?(?:\w+\s+)?[^\s\"']+|(?i:bearer)\s+[\w.~+/-]{12,}=*|"
-    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;]+)|"
-    rf"--?(?i:{SECRET_NAME})\s+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s-]\S*)|"
+    r"(?i:cookie)\s*:\s*[^\n\"']+|(?<!\S)(?:-u|--user)[ =]?[^\s:]+:\S+|"
+    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*(?:{QUOTED})|(?i:\b{PASSWORD})\s*:\s[^\n\"']+|"
+    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*[^\s\"',;]+|"
+    rf"(?<!\S)--?(?i:{SECRET_NAME})\s+(?:{QUOTED}|[^\s-]\S*)|"
     r"(?<=://)(?!git@)[^/\s@]+(?=@)",
     re.DOTALL,
 )
@@ -284,13 +288,18 @@ def same(kind, was, now):
 
 
 def compare(item, now, record, cwd):
-    """Like same(), and tells a branch that grew from another one with its name."""
+    """Like same(), and tells a branch that moved from another one with its name."""
     change = same(item["kind"], item.get("identity"), now)
     if item["kind"] != "branch" or change != "advanced":
         return change
-    if git("merge-base", "--is-ancestor", item["identity"]["oid"], now["oid"], cwd=cwd, check=False) is not None:
-        return "advanced"
-    return "rewritten" if item["locator"] in own_branches(record, cwd) else "replaced"
+    was = item["identity"]["oid"]
+    grew = git("merge-base", "--is-ancestor", was, now["oid"], cwd=cwd, check=False) is not None
+    # Deleting a branch deletes its reflog, so one that still remembers the recorded commit is the same branch.
+    log = Path(record.about["repository"]["common_dir"], "logs", item["locator"])
+    remembers = log.is_file() and was in log.read_text(encoding="utf-8", errors="replace")
+    if remembers or item["locator"] in own_branches(record, cwd):
+        return "advanced" if grew else "rewritten"
+    return "unproven" if grew else "replaced"
 
 
 def full_path(value):
@@ -330,7 +339,8 @@ def assess(item, record, cwd):
     notes = {
         "unchanged": "matches its recorded identity",
         "advanced": "it has new commits or another branch since it was recorded, as after your own work",
-        "rewritten": "its history was rewritten, and this run's own worktree has it checked out",
+        "rewritten": "it is the same branch with a rewritten history",
+        "unproven": "it contains the recorded commit, but it may be a new branch with the same name",
         "used": "the same place, used since. Show that nobody replaced it before removing it",
         "replaced": "this is another resource with the same name. Keep it",
     }
@@ -360,11 +370,11 @@ def start(args):
     return {"record": str(record.path), "run": record.about["run"], "warnings": notes}, 0
 
 
-def check_absent(record, kind, locator, cwd):
+def check_absent(kind, locator, tracked, cwd):
     if isinstance(live(kind, locator, cwd), dict):
         raise Refused(f"{locator} already exists, so this run can't have created it. Record it with --origin adopted")
-    for item in record.tracking(locator):
-        if item["locator"] == locator:
+    for item in tracked:
+        if item["locator"] == locator and item["state"] not in FINISHED:
             raise Refused(f"{item['id']} already tracks {locator} as {item['state']}")
 
 
@@ -380,10 +390,15 @@ def plan(args):
         locator = redact(locator)
     claim = None
     if args.origin == "ours":
-        check_absent(record, args.kind, locator, args.repo)
         # Two writers that plan the same thing at once make the same claim, and one of them is refused.
-        earlier = sum(item["locator"] == locator for item in record.resources().values())
-        claim = f"{hashlib.sha256(locator.encode()).hexdigest()[:24]}-{earlier}"
+        # Read the record once, so that both checks and the claim see the same entries.
+        tracked = list(record.resources().values())
+        check_absent(args.kind, locator, tracked, args.repo)
+        claim = hashlib.sha256(locator.encode()).hexdigest()[:24]
+        damaged = [name for name in record.events()[1] if claim in name]
+        if damaged:
+            raise Refused(f"{damaged[0]} planned {locator} and can't be read. Check by hand what it made")
+        claim += f"-{sum(item['locator'] == locator for item in tracked)}"
     name = f"r-{secrets.token_hex(4)}"
     try:
         record.add(
@@ -430,8 +445,15 @@ def confirm(args):
 
 def consumers(args):
     record = Record(args.record)
-    record.resource(args.id)
-    record.add(args.id, "used" if args.command == "use" else "released", consumer=redact(args.consumer))
+    adding, consumer = args.command == "use", redact(args.consumer)
+    for _ in range(2 if adding else 1):
+        # A removal can start at the same moment, so look again after saving the use.
+        state = record.resource(args.id)["state"]
+        if adding and state in ("pending removal", *FINISHED):
+            record.add(args.id, "released", consumer=consumer)
+            raise Refused(f"{args.id} is {state}, so nothing may start using it")
+        if consumer not in record.resource(args.id)["consumers"] or not adding:
+            record.add(args.id, "used" if adding else "released", consumer=consumer)
     return {"id": args.id, "consumers": record.resource(args.id)["consumers"]}, 0
 
 
@@ -459,6 +481,11 @@ def removing(args):
         before=live(item["kind"], item["locator"], args.repo),
         evidence=redact(args.evidence or ""),
     )
+    late = record.resource(args.id)["consumers"]
+    if late:
+        note = "nothing was removed, because someone started using it meanwhile"
+        record.add(args.id, "settled", outcome="created", evidence=note)
+        raise Refused(f"{args.id} is now used by {', '.join(late)}")
     note = "Intent saved. This is not permission: apply prune's shared cleanup rules before removing anything."
     return {"id": args.id, "state": "pending removal", "live": verdict, "note": note}, 0
 
@@ -520,7 +547,7 @@ def worktree(args):
             raise Refused(f"{path} is already registered as a worktree")
     wanted, made = (("branch", ref), ("worktree", path)), []
     for kind, locator in wanted:
-        check_absent(record, kind, locator, args.repo)  # Both, before either is recorded.
+        check_absent(kind, locator, record.resources().values(), args.repo)  # Both, before either is recorded.
     for kind, locator in wanted:
         values = {"kind": kind, "locator": locator, "origin": "ours", "purpose": args.purpose, "creator": args.creator}
         given = argparse.Namespace(

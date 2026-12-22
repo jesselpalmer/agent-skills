@@ -186,6 +186,26 @@ class Records(Delivery):
         live = [row["locator"] for row in rows if row["state"] != "never created"]
         self.assertEqual(sorted(live), sorted({"refs/heads/t", str(self.root / "t")}))
 
+    def test_a_plan_made_while_another_is_checked_cannot_double_up(self):
+        self.start()
+        check, once = delivery.check_absent, []
+
+        def slow(*args):
+            check(*args)
+            if not once:
+                once.append(self.plan("path", self.root / "scratch"))
+
+        given = ("plan", self.record, *self.scratch())
+        with patch.object(delivery, "check_absent", slow), patch("builtins.print"):
+            self.assertEqual(delivery.main(["--repo", str(self.repo), *map(str, given)]), 1)
+        self.assertEqual(len(self.call("show", self.record)["resources"]), 1)
+
+    def test_a_damaged_plan_is_named(self):
+        self.start()
+        self.plan("path", self.root / "scratch")
+        next((self.record / "events").iterdir()).write_text("{")
+        self.refused("can't be read", "plan", self.record, *self.scratch())
+
     def test_a_name_can_be_planned_again_once_its_first_entry_ended(self):
         self.start()
         for _ in range(3):
@@ -221,8 +241,14 @@ class Records(Delivery):
         self.assertEqual(self.live(ids["branch"]), "rewritten")
         self.git("worktree", "remove", "--force", str(self.root / "topic"))
         self.status = 3
+        self.assertEqual(self.live(ids["branch"]), "rewritten", "its reflog shows that it is the same branch")
+        self.git("branch", "-D", "topic")
+        self.commit("later")
+        self.git("branch", "topic")
+        self.assertEqual(self.live(ids["branch"]), "unproven", "every later branch contains the recorded base")
+        self.refused("unproven", "removing", self.record, ids["branch"], "--operation", "git branch -d")
+        self.git("branch", "-f", "topic", self.git("commit-tree", "-m", "orphan", "main^{tree}"))
         self.assertEqual(self.live(ids["branch"]), "replaced")
-        self.refused("replaced", "removing", self.record, ids["branch"], "--operation", "git branch -d")
         self.git("branch", "-D", "topic")
         self.git("branch", "topic/more")
         self.assertEqual(self.live(ids["branch"]), "absent")
@@ -283,7 +309,9 @@ class Records(Delivery):
         self.refused("is still there", "settle", self.record, name, "removed", "--evidence", "x")
         self.git("worktree", "remove", str(self.root / "topic"))
         self.assertEqual(self.live(name), "absent")
+        self.refused("nothing may start using it", "use", self.record, name, "late")
         self.call("settle", self.record, name, "removed", "--evidence", "path and registration are gone")
+        self.refused("nothing may start using it", "use", self.record, name, "late")
         # The name comes back, but not as ours.
         (self.root / "topic").mkdir()
         self.status = 0
@@ -342,13 +370,33 @@ class Evidence(Delivery):
             "AWS_SECRET_ACCESS_KEY=abc/def+1 SECRET_KEY=hunter2 --password hunter2 --api-key 'two words' "
             "Authorization: Basic dXNlcjpw sk_live_abcdefgh12 glpat-abcdefgh12 npm_abcdefghijklmnop1 "
             "AIzaSyabcdefghijklmnopqrstu https://tokenvalue@host/x postgres://user:pw123456@host/d "
-            'password: "two words" {"token": "abc"} Bearer abcdefghijklmnop'
+            'password: "two words" {"token": "abc"} Bearer abcdefghijklmnop curl -u bob:hunter22 x\n'
+            'Cookie: session=abcdefgh1\npassword: correct horse battery\n{"secret": "a\\" abcdefgh"}'
         )
         left = delivery.redact(secrets)
-        for word in ["abc/def", "hunter2", "words", "dXNlc", "abcdefgh", "AIza", "tokenvalue", "pw123456", "abc"]:
+        for word in [
+            "abc/def",
+            "hunter2",
+            "words",
+            "dXNlc",
+            "abcdefgh",
+            "AIza",
+            "tokenvalue",
+            "pw123456",
+            "abc",
+            "horse",
+            "battery",
+        ]:
             self.assertNotIn(word, left)
         kept = "input_tokens: 512, ssh://git@host/x, commit 0123456789abcdef0123456789abcdef01234567, 9 passed"
         self.assertEqual(delivery.redact(kept), kept)
+        for kept in (
+            "Fix the auth-token refresh bug",
+            "pytest tests/test-secret tests/b.py",
+            "/work/sk-learn-fixes/a.py",
+            "refs/heads/pk-rotation-fix",
+        ):
+            self.assertEqual(delivery.redact(kept), kept)
         self.start()
         self.plan("service", "postgres://user:pw123456@host/d")
         found = self.call("revisions", "--base", self.base, "--head", self.base, *self.remote(), status=3)

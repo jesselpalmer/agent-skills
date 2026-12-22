@@ -161,6 +161,30 @@ class Assessment(GitCase):
         )["candidates"]
         self.assertEqual({row["verdict"] for row in rows}, {"keep"})
 
+    def test_refs_that_pass_are_no_backup(self):
+        lost = self.commit("kept nowhere", cwd=self.path, extra="x")
+        self.git("reset", "-q", "--hard", self.tip, cwd=self.path)
+        for ref in ("refs/stash", "refs/bisect/bad"):
+            self.git("update-ref", ref, lost)
+            self.keeps(lost[:12])
+            self.git("update-ref", "-d", ref)
+        self.git("update-ref", "refs/prefetch/remotes/origin/topic", lost)
+        self.assertEqual(self.both()[0]["verdict"], "unknown")
+
+    def test_an_ordinary_fetch_does_not_hold_a_worktree(self):
+        other = self.git("commit-tree", "-m", "a colleague's work", "main^{tree}")
+        line = f"{other}\tnot-for-merge\tbranch 'other' of ../origin\n"
+        (self.repo / ".git/worktrees/topic/FETCH_HEAD").write_text(line)
+        self.assertEqual([row["verdict"] for row in self.both()], ["clear", "clear"])
+
+    def test_a_rebase_that_will_move_other_branches(self):
+        self.git("branch", "low")
+        self.assertEqual(self.assess("--branch", "refs/heads/low")["candidates"][0]["verdict"], "clear")
+        folder = self.repo / ".git/worktrees/topic/rebase-merge"
+        folder.mkdir()
+        (folder / "update-refs").write_text(f"refs/heads/low\n{self.tip}\n{self.tip}\n")
+        self.assertEqual(self.assess("--branch", "refs/heads/low")["candidates"][0]["verdict"], "keep")
+
     def test_candidates_at_one_tip_are_not_each_others_backup(self):
         self.git("worktree", "remove", str(self.path))
         tip = self.git("commit-tree", "-p", "main", "-m", "only here", "main^{tree}")

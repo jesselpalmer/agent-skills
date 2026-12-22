@@ -55,7 +55,7 @@ python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path"
 Name the whole removal set in one call, so no candidate counts as another's backup. Give every other ref that is going away, such as `refs/remotes/origin/topic`, with `--also-removing`. Then act on each verdict:
 
 - `keep`: keep it.
-- `unknown`: keep it until you settle each gap by hand.
+- `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
 - `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
 - `clear`: no local fact forbids removal.
 

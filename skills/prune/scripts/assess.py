@@ -27,6 +27,9 @@ STILL_TO_CHECK = [
 ]
 ONGOING = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "sequencer")
 
+PASSING = ("refs/stash", "refs/bisect/", "refs/worktree/", "refs/rewritten/")
+COPIED = ("refs/remotes/", "refs/prefetch/")
+
 
 class GitError(Exception):
     pass
@@ -78,11 +81,15 @@ def reflog(folder, name):
 
 
 def pseudo_refs(folder):
-    """Commit IDs in a checkout's own FETCH_HEAD, ORIG_HEAD and the like."""
+    """Commit IDs in a checkout's own FETCH_HEAD, ORIG_HEAD and the like.
+
+    An ordinary fetch lists every remote branch as not-for-merge. Those are the remote's work, not this checkout's.
+    """
     found = set()
     for path in Path(folder).glob("*_HEAD"):
         if path.is_file():
             words = (line.split() for line in path.read_text(encoding="utf-8", errors="replace").splitlines())
+            words = (line for line in words if "not-for-merge" not in line[1:2])
             found.update(line[0] for line in words if line and re.fullmatch(r"[0-9a-f]{40,64}", line[0]))
     return found
 
@@ -97,6 +104,11 @@ def branches_in_progress(common):
                 branch = path.read_text(encoding="utf-8", errors="replace").strip()
                 ref = branch if branch.startswith("refs/") else f"refs/heads/{branch}"
                 found[ref] = f"{name.split('/')[0]} in {folder}"
+        # A rebase with --update-refs moves these at its end.
+        path = folder / "rebase-merge/update-refs"
+        if path.is_file():
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            found.update({line: f"rebase-merge in {folder}" for line in lines if line.startswith("refs/")})
     return found
 
 
@@ -112,12 +124,16 @@ class Repository:
         for line in git("for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)").splitlines():
             name, oid, symbolic = line.split("\0")
             self.refs[name] = (oid, symbolic)
-        # Refs that will still be there afterwards. A detached HEAD or a reflog is no lasting backup,
-        # and a symbolic ref keeps nothing by itself.
-        self.survivors = {name for name, (_, symbolic) in self.refs.items() if name not in removing and not symbolic}
-        # A remote-tracking ref can vanish at the next fetch, so on its own it proves little.
+        # Refs that will still be there afterwards. A detached HEAD or a reflog is no lasting backup, and
+        # neither is a symbolic ref or one that ends with the operation it belongs to.
+        self.survivors = {
+            name
+            for name, (_, symbolic) in self.refs.items()
+            if name not in removing and not symbolic and not name.startswith(PASSING)
+        }
+        # A copy of a remote ref can vanish at the next fetch, so on its own it proves little.
         self.lasting = {
-            name for name in self.survivors if not name.startswith("refs/remotes/") or name == self.target_ref
+            name for name in self.survivors if not name.startswith(COPIED) or name in (self.target_ref, target)
         }
         self.in_progress = branches_in_progress(self.common)
         self.gaps = []
