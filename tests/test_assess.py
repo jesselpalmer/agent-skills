@@ -41,6 +41,11 @@ class Assessment(GitCase):
         self.assertEqual(found["verdict"], "keep", found)
         self.assertTrue(any(words in reason for reason in found["reasons"]), found["reasons"])
 
+    def needs_proof(self, words, row=0, **options):
+        found = self.both(**options)[row]
+        self.assertEqual(found["verdict"], "needs-proof", found)
+        self.assertIn(words, " ".join(found["proof_needed"]))
+
     def test_finished_work_is_clear_and_nothing_changes(self):
         before = self.snapshot()
         rows = self.both()
@@ -77,7 +82,7 @@ class Assessment(GitCase):
         self.git("worktree", "unlock", str(self.path))
         self.keeps("current checkout", cwd=self.path)
         self.git("switch", "-q", "--detach", cwd=self.path)
-        self.keeps("detached")
+        self.needs_proof("detached")
         row = self.assess("--worktree", self.repo)["candidates"][0]
         self.assertIn("primary checkout", " ".join(row["reasons"]))
 
@@ -93,8 +98,8 @@ class Assessment(GitCase):
 
     def test_unmerged_and_advanced_tips(self):
         self.commit("later", cwd=self.path, later="x")
-        self.keeps("not in the target")
-        self.keeps("not in the target", row=1)
+        self.needs_proof("not in the target")
+        self.needs_proof("not in the target", row=1)
 
     def test_amended_work_only_a_reflog_remembers(self):
         lost = self.commit("draft", cwd=self.path, draft="x")
@@ -105,12 +110,82 @@ class Assessment(GitCase):
         self.git("branch", "backup", lost)
         self.assertEqual({row["verdict"] for row in self.both()}, {"clear"})
         rows = self.assess("--branch", "refs/heads/topic", "--branch", "refs/heads/backup", "--worktree", self.path)
-        self.assertEqual({row["verdict"] for row in rows["candidates"]}, {"keep"})
+        self.assertEqual([row["verdict"] for row in rows["candidates"]], ["keep", "keep", "needs-proof"])
 
     def test_a_squash_merge_needs_other_evidence(self):
         self.git("reset", "-q", "--hard", "HEAD~1")
         self.commit("squashed", new="x", more="y")
-        self.keeps("needs the host's record", row=1)
+        self.needs_proof("needs the host's record", row=1)
+        self.needs_proof("is not in the target")
+        # The host's record covers the work that was merged, but not an earlier draft of it.
+        lost = self.commit("draft", cwd=self.path, draft="x")
+        self.git("reset", "-q", "--hard", self.tip, cwd=self.path)
+        self.keeps(lost[:12])
+        self.keeps(lost[:12], row=1)
+
+    def test_a_branch_that_a_bisect_or_rebase_will_return_to(self):
+        self.git("worktree", "remove", str(self.path))
+        other = self.root / "other"
+        self.git("worktree", "add", "-q", str(other), "topic")
+        self.git("bisect", "start", cwd=other)
+        self.git("switch", "-q", "--detach", cwd=other)
+        row = self.assess("--branch", "refs/heads/topic")["candidates"][0]
+        self.assertIn("BISECT_START", " ".join(row["reasons"]))
+        self.git("switch", "-q", "topic", cwd=other)
+        self.git("bisect", "reset", cwd=other)
+        self.git("switch", "-q", "--detach", cwd=other)
+        self.assertEqual(self.assess("--branch", "refs/heads/topic")["candidates"][0]["verdict"], "clear")
+        folder = self.repo / ".git/worktrees/other/rebase-merge"
+        folder.mkdir()
+        (folder / "head-name").write_text("refs/heads/topic\n")
+        self.assertEqual(self.assess("--branch", "refs/heads/topic")["candidates"][0]["verdict"], "keep")
+
+    def test_a_worktree_replaced_by_another_repository(self):
+        os.rename(self.path, self.root / "moved")
+        self.git("clone", "-q", str(self.repo), str(self.path))
+        self.keeps("not the worktree that Git registered")
+
+    def test_submodule_work_left_in_the_private_folder(self):
+        (self.repo / ".git/worktrees/topic/modules/sub").mkdir(parents=True)
+        self.keeps("submodule repositories")
+
+    def test_a_remote_tracking_ref_alone_is_no_backup(self):
+        lost = self.commit("pushed", cwd=self.path, pushed="x")
+        self.git("update-ref", "refs/remotes/origin/topic", lost)
+        self.git("reset", "-q", "--hard", self.tip, cwd=self.path)
+        rows = self.both()
+        self.assertEqual([row["verdict"] for row in rows], ["unknown", "keep"], "its worktree stays, so it is in use")
+        self.assertIn(lost[:12], rows[1]["unknown"][-1])
+        rows = self.assess(
+            "--branch", "refs/heads/topic", "--worktree", self.path, "--also-removing", "refs/remotes/origin/topic"
+        )["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"keep"})
+
+    def test_candidates_at_one_tip_are_not_each_others_backup(self):
+        self.git("worktree", "remove", str(self.path))
+        tip = self.git("commit-tree", "-p", "main", "-m", "only here", "main^{tree}")
+        for name in ("one", "two"):
+            self.git("branch", name, tip)
+            (self.repo / f".git/logs/refs/heads/{name}").write_text("")
+        both = ("--branch", "refs/heads/one", "--branch", "refs/heads/two")
+        for target in (tip, "one^0"):
+            rows = self.assess(*both, target=target)["candidates"]
+            self.assertEqual([row["verdict"] for row in rows], ["keep", "keep"], rows)
+
+    def test_a_commit_only_fetch_head_remembers(self):
+        lost = self.git("commit-tree", "-m", "fetched", "main^{tree}")
+        (self.repo / ".git/worktrees/topic/FETCH_HEAD").write_text(f"{lost}\t\tbranch 'x' of y\n")
+        self.keeps(lost[:12])
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read every folder")
+    def test_an_unreadable_folder_is_unknown(self):
+        # Git warns about it and goes on, so only the warning shows that something may be there.
+        folder = self.path / "closed"
+        folder.mkdir()
+        (folder / "work").write_text("x")
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o700)
+        self.assertEqual(self.both()[0]["verdict"], "unknown")
 
     def test_a_missing_reflog_is_unknown_not_clear(self):
         (self.repo / ".git/logs/refs/heads/topic").unlink()
@@ -149,9 +224,10 @@ class Assessment(GitCase):
     def test_a_bare_repository(self):
         bare = self.root / "bare.git"
         self.git("clone", "-q", "--bare", str(self.repo), str(bare))
-        rows = self.assess("--branch", "refs/heads/main", "--branch", "refs/heads/topic", cwd=bare)["candidates"]
-        self.assertIn("HEAD", " ".join(rows[0]["reasons"]))
-        self.assertEqual(rows[1]["verdict"], "unknown", "a bare repository keeps no reflog")
+        row = self.assess("--branch", "refs/heads/main", cwd=bare)["candidates"][0]
+        self.assertIn("HEAD", " ".join(row["reasons"]))
+        row = self.assess("--branch", "refs/heads/topic", cwd=bare)["candidates"][0]
+        self.assertEqual(row["verdict"], "unknown", "a bare repository keeps no reflog")
 
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])

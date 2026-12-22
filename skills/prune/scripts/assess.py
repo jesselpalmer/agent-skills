@@ -4,6 +4,8 @@
 
 The answer covers local Git facts only. "clear" means none of them forbids removal. It is not
 permission, and `still_to_check` lists what Git can't show. "keep" always comes with reasons.
+"needs-proof" means only that Git alone can't settle it, as after a squash merge or for a detached
+checkout. Name every ref that is also going away, including remote ones, with --also-removing.
 All candidates are judged together, so one never counts as another's only backup.
 """
 
@@ -30,7 +32,7 @@ class GitError(Exception):
     pass
 
 
-def git(*args, cwd=".", check=True, codes=(0,)):
+def git(*args, cwd=".", check=True, codes=(0,), warnings=None):
     """Run a read-only Git command without hooks, helpers, lazy fetches or index refreshes."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
@@ -40,6 +42,8 @@ def git(*args, cwd=".", check=True, codes=(0,)):
     )
     if check and done.returncode not in codes:
         raise GitError(f"git {args[0]}: {' '.join(done.stderr.split())[:200]}")
+    if warnings is not None and done.stderr.strip():
+        warnings.append(" ".join(done.stderr.split())[:200])
     return done.stdout if done.returncode in codes else None
 
 
@@ -73,6 +77,29 @@ def reflog(folder, name):
     return found
 
 
+def pseudo_refs(folder):
+    """Commit IDs in a checkout's own FETCH_HEAD, ORIG_HEAD and the like."""
+    found = set()
+    for path in Path(folder).glob("*_HEAD"):
+        if path.is_file():
+            words = (line.split() for line in path.read_text(encoding="utf-8", errors="replace").splitlines())
+            found.update(line[0] for line in words if line and re.fullmatch(r"[0-9a-f]{40,64}", line[0]))
+    return found
+
+
+def branches_in_progress(common):
+    """Branches that a bisect or rebase will return to. `git worktree list` shows those as detached."""
+    found = {}
+    for folder in [Path(common), *Path(common, "worktrees").glob("*")]:
+        for name in ("BISECT_START", "rebase-merge/head-name", "rebase-apply/head-name"):
+            path = folder / name
+            if path.is_file():
+                branch = path.read_text(encoding="utf-8", errors="replace").strip()
+                ref = branch if branch.startswith("refs/") else f"refs/heads/{branch}"
+                found[ref] = f"{name.split('/')[0]} in {folder}"
+    return found
+
+
 class Repository:
     def __init__(self, target, removing):
         self.common = git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()
@@ -85,8 +112,14 @@ class Repository:
         for line in git("for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)").splitlines():
             name, oid, symbolic = line.split("\0")
             self.refs[name] = (oid, symbolic)
-        # Refs that will still be there afterwards. A detached HEAD or a reflog is no lasting backup.
-        self.survivors = [name for name in self.refs if name not in removing]
+        # Refs that will still be there afterwards. A detached HEAD or a reflog is no lasting backup,
+        # and a symbolic ref keeps nothing by itself.
+        self.survivors = {name for name, (_, symbolic) in self.refs.items() if name not in removing and not symbolic}
+        # A remote-tracking ref can vanish at the next fetch, so on its own it proves little.
+        self.lasting = {
+            name for name in self.survivors if not name.startswith("refs/remotes/") or name == self.target_ref
+        }
+        self.in_progress = branches_in_progress(self.common)
         self.gaps = []
         if git("rev-parse", "--is-shallow-repository").strip() == "true":
             self.gaps.append("the history is shallow, so a missing ancestor proves nothing")
@@ -97,114 +130,157 @@ class Repository:
             self.gaps.append("the ref storage isn't the files format, so reflogs could not be read")
         self.defaults = {symbolic for name, (_, symbolic) in self.refs.items() if name.endswith("/HEAD") and symbolic}
 
-    def only_copies(self, oids):
-        """The commits that no surviving ref reaches, or None when that can't be told."""
-        lost = []
-        for oid in sorted(oids):
-            if commit(oid) is None:
-                # Already collected. There is nothing left to lose, and nothing to prove either.
-                continue
-            holders = git("for-each-ref", "--contains", oid, "--format=%(refname)", check=False)
-            if holders is None:
-                return None
-            if not set(holders.split()) & set(self.survivors):
-                lost.append(oid)
-        return lost
+    def holders(self, oid):
+        """The refs that reach a commit and will stay, or None when that can't be told."""
+        found = git("for-each-ref", "--contains", oid, "--format=%(refname)", check=False)
+        return None if found is None else set(found.split()) & self.survivors
 
 
-def judge_history(repo, oids, what, reasons, unknown):
+class Findings:
+    """What stands against removing one candidate."""
+
+    def __init__(self):
+        self.reasons, self.proof, self.unknown = [], [], []
+
+    def row(self, kind, name, oid, gaps):
+        unknown = [*self.unknown, *gaps]
+        blocking = [text for text in unknown if not text.startswith("it can go only after")]
+        verdict = "keep" if self.reasons else "unknown" if blocking else "needs-proof" if self.proof else "clear"
+        found = {"kind": kind, "name": name, "oid": oid, "verdict": verdict}
+        return {**found, "reasons": self.reasons, "proof_needed": self.proof, "unknown": unknown}
+
+
+def judge_history(repo, tip, oids, what, found):
+    """Find commits that would be left without a lasting ref."""
     if oids is None:
-        unknown.append(f"{what} has no reflog here, so past work can't be ruled out")
-        return
-    lost = repo.only_copies(oids)
-    if lost is None:
-        unknown.append(f"the history in {what} could not be traced")
-    elif lost:
-        reasons.append(f"{what} is the last trace of {len(lost)} commits: {', '.join(oid[:12] for oid in lost[:5])}")
+        found.unknown.append(f"{what} is missing, so past work can't be ruled out")
+    merged = contains(repo.target, tip)
+    lost, work, remote = [], [], []
+    for oid in sorted({tip, *(oids or ())}):
+        if commit(oid) is None:
+            continue  # Already collected. There is nothing left to lose, and nothing to prove either.
+        holders = repo.holders(oid)
+        if holders is None:
+            found.unknown.append(f"the history in {what} could not be traced")
+            return
+        if holders & repo.lasting:
+            continue
+        # Proof that a squash or rebase merge took the tip also covers the commits it was built from.
+        (remote if holders else work if not merged and contains(tip, oid) else lost).append(oid[:12])
+    if lost:
+        found.reasons.append(f"{what} is the last trace of {len(lost)} commits: {', '.join(lost[:5])}")
+    if work:
+        found.proof.append(f"no ref that stays holds {len(work)} commits of this work: {', '.join(work[:5])}")
+    note = f"only remote-tracking refs hold {', '.join(remote[:5])}. Check that the host keeps them"
+    if remote and note not in found.unknown:
+        found.unknown.append(note)
 
 
 def judge_branch(repo, ref, removing_paths):
-    reasons, unknown = [], []
+    found = Findings()
     if not ref.startswith("refs/heads/"):
-        return {"kind": "branch", "name": ref, "verdict": "keep", "reasons": ["give a full local ref, refs/heads/..."]}
+        found.reasons.append("give a full local ref, refs/heads/...")
+        return found.row("branch", ref, "", [])
     if ref not in repo.refs:
-        return {"kind": "branch", "name": ref, "verdict": "absent", "reasons": [], "unknown": []}
+        return {**found.row("branch", ref, "", []), "verdict": "absent"}
     oid, symbolic = repo.refs[ref]
     if symbolic:
-        reasons.append(f"it is a symbolic ref to {symbolic}")
+        found.reasons.append(f"it is a symbolic ref to {symbolic}")
     pointing = [name for name, (_, to) in repo.refs.items() if to == ref]
     if pointing:
-        reasons.append(f"{', '.join(pointing)} points to it")
+        found.reasons.append(f"{', '.join(pointing)} points to it")
     if ref == repo.target_ref:
-        reasons.append("it is the target")
+        found.reasons.append("it is the target")
     short = ref[len("refs/heads/") :]
     if any(name.endswith(f"/{short}") and name.startswith("refs/remotes/") for name in repo.defaults):
-        reasons.append("it is a default branch")
+        found.reasons.append("it is a default branch")
     for entry in repo.worktrees:
         if entry.get("branch") == ref and os.path.realpath(entry["worktree"]) not in removing_paths:
-            reasons.append(f"it is checked out in {entry['worktree']}")
+            found.reasons.append(f"it is checked out in {entry['worktree']}")
         elif entry.get("branch") == ref:
-            unknown.append(f"it can go only after the worktree {entry['worktree']}")
+            found.unknown.append(f"it can go only after the worktree {entry['worktree']}")
+    if ref in repo.in_progress:
+        found.reasons.append(f"an unfinished operation will return to it: {repo.in_progress[ref]}")
     if (git("symbolic-ref", "--quiet", "HEAD", cwd=repo.common, check=False) or "").strip() == ref:
-        reasons.append("it is the primary checkout's or bare repository's HEAD")
+        found.reasons.append("it is the primary checkout's or bare repository's HEAD")
     if not contains(repo.target, oid):
-        reasons.append(f"its tip {oid[:12]} is not in the target. A squash or rebase merge needs the host's record")
-    judge_history(repo, reflog(repo.common, ref), "its reflog", reasons, unknown)
-    return finish("branch", ref, oid, reasons, [*unknown, *repo.gaps])
+        found.proof.append(f"its tip {oid[:12]} is not in the target. A squash or rebase merge needs the host's record")
+    judge_history(repo, oid, reflog(repo.common, ref), "its reflog", found)
+    return found.row("branch", ref, oid, repo.gaps)
+
+
+def registered_folder(repo, real):
+    """The private Git folder of a linked worktree, or None when the path holds something else now."""
+    link = Path(real, ".git")
+    if link.is_symlink() or not link.is_file():
+        return None
+    folder = os.path.realpath(git("rev-parse", "--absolute-git-dir", cwd=real).strip())
+    try:
+        back = Path(folder, "gitdir").read_text(encoding="utf-8", errors="surrogateescape").strip()
+    except OSError:
+        return None
+    inside = os.path.dirname(folder) == os.path.realpath(os.path.join(repo.common, "worktrees"))
+    # The way back can be relative, from the private folder.
+    return folder if inside and os.path.realpath(os.path.join(folder, back)) == str(link) else None
 
 
 def judge_worktree(repo, path):
-    real = os.path.realpath(path)
-    reasons, unknown = [], []
+    real, found = os.path.realpath(path), Findings()
     entry = next((item for item in repo.worktrees if os.path.realpath(item["worktree"]) == real), None)
     if entry is None:
-        return {
-            "kind": "worktree",
-            "name": path,
-            "verdict": "keep",
-            "reasons": ["Git has no worktree registered there"],
-        }
+        found.reasons.append("Git has no worktree registered there")
+        return found.row("worktree", path, "", [])
     head = entry.get("HEAD", "")
     if os.path.islink(path):
-        reasons.append("the path is a link")
-    if entry is repo.worktrees[0]:
-        reasons.append("it is the primary checkout or the bare repository")
+        found.reasons.append("the path is a link")
     here = os.path.realpath(os.getcwd())
     if here == real or here.startswith(real + os.sep):
-        reasons.append("it is the current checkout")
+        found.reasons.append("it is the current checkout")
     if "locked" in entry:
-        reasons.append("it is locked")
+        found.reasons.append("it is locked")
+    if entry is repo.worktrees[0]:
+        found.reasons.append("it is the primary checkout or the bare repository")
+        return found.row("worktree", real, head, repo.gaps)
     if not os.path.isdir(real):
-        reasons.append("its folder is missing or can't be reached")
-        return finish("worktree", real, head, reasons, repo.gaps)
-    folder = git("rev-parse", "--absolute-git-dir", cwd=real).strip()
-    if "detached" in entry:
-        reasons.append("its HEAD is detached")
+        found.reasons.append("its folder is missing or can't be reached")
+        return found.row("worktree", real, head, repo.gaps)
+    folder = registered_folder(repo, real)
+    if folder is None or "prunable" in entry:
+        found.reasons.append("what is there now is not the worktree that Git registered")
+        return found.row("worktree", real, head, repo.gaps)
     busy = [name for name in ONGOING if Path(folder, name).exists()]
     if busy:
-        reasons.append(f"an operation is unfinished: {', '.join(busy)}")
+        found.reasons.append(f"an operation is unfinished: {', '.join(busy)}")
+    if Path(folder, "modules").exists():
+        found.reasons.append("its private Git folder holds submodule repositories")
+    if "detached" in entry:
+        found.proof.append("its HEAD is detached. Only a delivery's own auxiliary checkout may go like this")
     if not head.strip("0"):
-        reasons.append("it has no commit yet")
-    elif not contains(repo.target, head):
-        reasons.append(f"its commit {head[:12]} is not in the target")
+        found.reasons.append("it has no commit yet")
+        return found.row("worktree", real, head, repo.gaps)
+    if not contains(repo.target, head):
+        found.proof.append(f"its commit {head[:12]} is not in the target")
     # `git status` runs clean filters, which are programs the repository's settings name.
     # Those in the person's own or the system's settings, such as Git LFS, are theirs to trust.
     filters = git("config", "--show-scope", "--get-regexp", r"^filter\..*\.(clean|process)$", cwd=real, check=False)
     if any(line.split("\t")[0] not in ("system", "global") for line in (filters or "").splitlines()):
-        reasons.append("the repository sets its own Git filters, so its files were not compared")
+        found.reasons.append("the repository sets its own Git filters, so its files were not compared")
     else:
-        judge_files(real, reasons)
-    judge_history(repo, reflog(folder, "HEAD"), "its HEAD reflog", reasons, unknown)
+        judge_files(real, found)
+    judge_history(repo, head, reflog(folder, "HEAD"), "its HEAD reflog", found)
+    judge_history(repo, head, pseudo_refs(folder), "its FETCH_HEAD, ORIG_HEAD or similar", found)
     private = [name for name in ("refs/bisect", "refs/worktree", "refs/rewritten") if Path(folder, name).exists()]
     if private:
-        reasons.append(f"it has refs of its own: {', '.join(private)}")
-    return finish("worktree", real, head, reasons, [*unknown, *repo.gaps])
+        found.reasons.append(f"it has refs of its own: {', '.join(private)}")
+    return found.row("worktree", real, head, repo.gaps)
 
 
-def judge_files(path, reasons):
+def judge_files(path, found):
     """Count, but never name, files that removal would lose."""
-    counts = {"changed": 0, "untracked": 0, "ignored": 0}
-    status = git("status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", cwd=path)
+    counts, warnings = {"changed": 0, "untracked": 0, "ignored": 0}, []
+    status = git(
+        "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", cwd=path, warnings=warnings
+    )
     fields = iter(status.split("\0"))
     for field in fields:
         if not field:
@@ -213,25 +289,18 @@ def judge_files(path, reasons):
         counts["untracked" if code == "??" else "ignored" if code == "!!" else "changed"] += 1
         if "R" in code or "C" in code:
             next(fields, None)  # The old name of a rename follows as its own field.
-    reasons += [f"{count} {kind} paths" for kind, count in counts.items() if count]
+    found.reasons += [f"{count} {kind} paths" for kind, count in counts.items() if count]
     flagged = [line for line in git("ls-files", "-v", "-z", cwd=path).split("\0") if re.match(r"[a-zS] ", line)]
     if flagged:
-        reasons.append(f"{len(flagged)} files have edits hidden from status by skip-worktree or assume-unchanged")
+        found.reasons.append(f"{len(flagged)} files have edits hidden from status by skip-worktree or assume-unchanged")
     if any(line.startswith("160000 ") for line in git("ls-files", "-s", "-z", cwd=path).split("\0")):
-        reasons.append("it has submodules")
-    for folder, names, files in os.walk(path):
+        found.reasons.append("it has submodules")
+    for folder, names, files in os.walk(path, onerror=warnings.append):
         if folder != path and (".git" in names or ".git" in files):
-            reasons.append("it holds another repository")
+            found.reasons.append("it holds another repository")
             break
-
-
-def finish(kind, name, oid, reasons, unknown):
-    verdict = "keep" if reasons else "unknown" if unknown and not only_order(unknown) else "clear"
-    return {"kind": kind, "name": name, "oid": oid, "verdict": verdict, "reasons": reasons, "unknown": unknown}
-
-
-def only_order(unknown):
-    return all(text.startswith("it can go only after") for text in unknown)
+    if warnings:
+        found.unknown.append("some of its files could not be read, so they may hold work")
 
 
 def main(argv=None):
@@ -239,14 +308,18 @@ def main(argv=None):
     parser.add_argument("--target", required=True, help="where the work should have landed, as a ref or commit")
     parser.add_argument("--branch", action="append", default=[], help="a full local ref, repeatable")
     parser.add_argument("--worktree", action="append", default=[], help="a linked worktree's path, repeatable")
+    parser.add_argument("--also-removing", action="append", default=[], help="another full ref that is going too")
     args = parser.parse_args(argv)
+    short = [ref for ref in args.also_removing if not ref.startswith("refs/")]
+    if short:
+        parser.error(f"give {short[0]} as a full ref, such as refs/remotes/origin/topic")
     if not args.branch and not args.worktree:
         parser.error("name at least one --branch or --worktree")
     try:
-        repo = Repository(args.target, set(args.branch))
+        repo = Repository(args.target, {*args.branch, *args.also_removing})
         rows = [judge_worktree(repo, path) for path in args.worktree]
         # A worktree that has to stay keeps its branch in use.
-        leaving = {row["name"] for row in rows if row["verdict"] == "clear"}
+        leaving = {row["name"] for row in rows if row["verdict"] in ("clear", "needs-proof")}
         rows += [judge_branch(repo, ref, leaving) for ref in args.branch]
     except (GitError, OSError) as error:
         print(json.dumps({"error": str(error)}))

@@ -24,12 +24,20 @@ from pathlib import Path
 
 WORKFLOW_VERSION = "3"
 OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+SECRET_NAME = (
+    r"[\w.-]*(?:password|passwd|passphrase|secret|token(?!s)|credential|(?:api|access|private|auth)[_-]?key)[\w.-]*"
+)
 SECRET = re.compile(
-    r"sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w+|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|"
-    r"(?i:bearer)\s+[\w.~+/-]{12,}|(?i:password|passwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?[^\s\"']{6,}|"
-    r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|"
+    r"\b(?:[srp]k[-_][\w-]{8,}|gh[pousr]_\w{16,}|github_pat_\w+|glpat-[\w-]{8,}|npm_\w{16,}|pypi-[\w-]{16,}|hf_\w{16,}|"
+    r"A[KS]IA[0-9A-Z]{16}|AIza[\w-]{20,}|ya29\.[\w-]+|xox[a-z]-[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]*)|"
+    r"(?i:authorization)[\"']?\s*[=:]\s*[\"']?(?:\w+\s+)?[^\s\"']+|(?i:bearer)\s+[\w.~+/-]{12,}=*|"
+    rf"(?i:{SECRET_NAME})[\"']?\s*[=:]\s*(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;]+)|"
+    rf"--?(?i:{SECRET_NAME})\s+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s-]\S*)|"
+    r"(?<=://)(?!git@)[^/\s@]+(?=@)",
     re.DOTALL,
 )
+FINISHED = ("removed", "never created")
 TOKEN_FILE = "codepail-delivery"  # In a worktree's private Git folder. It proves which run made it.
 
 
@@ -37,8 +45,13 @@ class Refused(Exception):
     """A step that would record something untrue or overwrite someone's work."""
 
 
-def redact(text):
-    return SECRET.sub("[redacted]", text)
+def redact(value):
+    """Remove anything shaped like a credential from text, or from all the text in a structure."""
+    if isinstance(value, dict):
+        return {key: redact(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact(item) for item in value]
+    return SECRET.sub("[redacted]", value) if isinstance(value, str) else value
 
 
 def git(*args, cwd, check=True):
@@ -77,7 +90,9 @@ def repository_filters(path):
 
     Filters from the person's own or the system's settings, such as Git LFS, are theirs to trust.
     """
-    found = git("config", "--show-scope", "--get-regexp", r"^filter\..*\.(clean|process)$", cwd=path, check=False)
+    found = git(
+        "config", "--show-scope", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$", cwd=path, check=False
+    )
     return [line for line in (found or "").splitlines() if line.split("\t")[0] not in ("system", "global")]
 
 
@@ -85,13 +100,29 @@ def repository_filters(path):
 
 
 def write_new(folder, name, data):
-    """Write a file whole under a new name, or not at all."""
+    """Write a file whole under a name nobody has used, or not at all."""
     handle, partial = tempfile.mkstemp(dir=folder, prefix=".partial-")
-    with os.fdopen(handle, "wb") as file:
-        file.write(data)
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(partial, folder / name)
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        try:
+            os.link(partial, folder / name)  # Fails when the name exists, so of two writers only one wins.
+        except FileExistsError:
+            raise
+        except OSError:  # Some file systems have no hard links.
+            with open(folder / name, "xb") as file:
+                file.write(data)
+                file.flush()
+                os.fsync(file.fileno())
+    finally:
+        os.unlink(partial)
+    handle = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
 
 
 class Record:
@@ -116,20 +147,23 @@ class Record:
         write_new(path, "about.json", json.dumps(about, indent=2).encode())
         return cls(path)
 
-    def add(self, resource, change, **facts):
-        # The name sorts by time and can't collide, so two writers never touch one file.
-        event = {"resource": resource, "change": change, "at": time.time_ns(), **facts}
-        write_new(self.path / "events", f"{event['at']:020}-{secrets.token_hex(4)}.json", json.dumps(event).encode())
-        return event
+    def add(self, resource, change, claim=None, **facts):
+        # Later than every entry so far, even if the clock went back.
+        at = max([time.time_ns(), *(event["at"] + 1 for event in self.events()[0])])
+        event = {"resource": resource, "change": change, "at": at, **facts}
+        # The name can't collide unless it is a claim, which only one writer may make.
+        name = f"0-{claim}.json" if claim else f"{at:020}-{secrets.token_hex(4)}.json"
+        write_new(self.path / "events", name, json.dumps(event).encode())
 
     def events(self):
         found, damaged = [], []
-        for path in sorted((self.path / "events").glob("[0-9]*.json")):  # Skips writes that never finished.
+        for path in (self.path / "events").glob("[0-9]*.json"):  # Skips writes that never finished.
             try:
-                found.append(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
+                event = json.loads(path.read_text(encoding="utf-8"))
+                found.append((event["at"], path.name, event["resource"], event["change"], event))
+            except (OSError, ValueError, TypeError, KeyError):
                 damaged.append(path.name)
-        return found, damaged
+        return [row[-1] for row in sorted(found, key=lambda row: row[:2])], sorted(damaged)
 
     def resources(self):
         """Every resource with its state, replayed from its events."""
@@ -138,7 +172,8 @@ class Record:
             name, change = event["resource"], event["change"]
             if change == "evidence":
                 continue
-            item = found.setdefault(name, {"id": name, "state": "unknown", "consumers": [], "history": []})
+            blank = {"id": name, "kind": None, "locator": None, "state": "unknown", "consumers": [], "history": []}
+            item = found.setdefault(name, blank)
             item["history"].append(change)
             if change == "planned":
                 item.update(
@@ -161,10 +196,22 @@ class Record:
                 item.update(state=event["outcome"], evidence=event["evidence"])
         return found
 
+    def tracking(self, locator):
+        """Unfinished entries for a place or anything inside it."""
+        return [
+            item
+            for item in self.resources().values()
+            if item["locator"]
+            and item["state"] not in FINISHED
+            and (item["locator"] == locator or (locator[0] == "/" and item["locator"].startswith(locator + "/")))
+        ]
+
     def resource(self, name):
         found = self.resources().get(name)
         if not found:
             raise Refused(f"no resource {name} in this record")
+        if not found["kind"]:
+            raise Refused(f"the entry that planned {name} can't be read, so check it by hand and keep what it made")
         return found
 
 
@@ -174,11 +221,12 @@ class Record:
 def live(kind, locator, cwd):
     """The identity of a resource now, None when it is absent, or a reason it can't be told."""
     if kind == "branch":
-        line = git("for-each-ref", "--format=%(objectname) %(symref)", locator, cwd=cwd)
-        if not line:
-            return None
-        oid, _, symbolic = line.partition(" ")
-        return {"oid": oid, "symbolic": symbolic.strip()}
+        # The pattern also matches refs below it, such as refs/heads/topic/more.
+        for line in git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", locator, cwd=cwd).splitlines():
+            name, oid, *symbolic = line.split()
+            if name == locator:
+                return {"oid": oid, "symbolic": "".join(symbolic)}
+        return None
     if kind == "service":
         return "a service can only be checked with its own tools"
     try:
@@ -193,6 +241,9 @@ def live(kind, locator, cwd):
     found = {"device": info.st_dev, "inode": info.st_ino, "type": "link" if stat.S_ISLNK(info.st_mode) else "file"}
     if stat.S_ISDIR(info.st_mode):
         found["type"] = "folder"
+    if kind == "path":
+        # A deleted folder's number can go to the next one, so these tell whether it was ever touched.
+        found.update(changed=info.st_ctime_ns, born=getattr(info, "st_birthtime", None))
     if kind == "worktree":
         found["registered"] = entry is not None
         found["token"] = worktree_token(locator)
@@ -219,17 +270,27 @@ def own_branches(record, cwd):
 
 
 def same(kind, was, now):
-    """How a resource differs from its recorded identity. Moved tips are told apart from replacements."""
+    """How two recorded identities differ: unchanged, moved on, or replaced by something else."""
     if not isinstance(was, dict) or not isinstance(now, dict):
         return "unknown"
     if kind == "branch":
-        if now["symbolic"]:
-            return "replaced"
-        return "unchanged" if was["oid"] == now["oid"] else "advanced"
-    fixed = ("device", "inode", "type") + (("token",) if kind == "worktree" else ())
+        return "replaced" if now["symbolic"] else "unchanged" if was["oid"] == now["oid"] else "advanced"
+    fixed = ("device", "inode", "type") + {"worktree": ("token",), "path": ("born",)}.get(kind, ())
     if any(was.get(key) != now.get(key) for key in fixed):
         return "replaced"
+    if kind == "path":
+        return "unchanged" if now.get("born") or was.get("changed") == now.get("changed") else "used"
     return "unchanged" if was.get("head") == now.get("head") and was.get("branch") == now.get("branch") else "advanced"
+
+
+def compare(item, now, record, cwd):
+    """Like same(), and tells a branch that grew from another one with its name."""
+    change = same(item["kind"], item.get("identity"), now)
+    if item["kind"] != "branch" or change != "advanced":
+        return change
+    if git("merge-base", "--is-ancestor", item["identity"]["oid"], now["oid"], cwd=cwd, check=False) is not None:
+        return "advanced"
+    return "rewritten" if item["locator"] in own_branches(record, cwd) else "replaced"
 
 
 def full_path(value):
@@ -243,6 +304,8 @@ def full_path(value):
 def assess(item, record, cwd):
     """What the live state says about one recorded resource, and what it can't say."""
     kind, state = item["kind"], item["state"]
+    if not kind:
+        return "unknown", "the entry that planned it can't be read. Check by hand and keep what it made"
     now = live(kind, item["locator"], cwd)
     if isinstance(now, str):
         return "unknown", now
@@ -258,15 +321,17 @@ def assess(item, record, cwd):
         return "unproven", "something has this name now. A name alone doesn't show who made it"
     if now is None:
         done = "the earlier removal finished" if state == "pending removal" else "nobody recorded its removal"
-        return "absent", done if state not in ("removed", "never created") else "as recorded"
-    change = same(kind, item.get("identity"), now)
-    if state in ("removed", "never created"):
+        return "absent", done if state not in FINISHED else "as recorded"
+    change = compare(item, now, record, cwd)
+    if state in FINISHED:
         return "present", "it was recorded as gone, so this may be someone else's. Keep it"
     if state == "pending removal":
         return change, "the earlier removal may still run. Check that before trying again"
     notes = {
         "unchanged": "matches its recorded identity",
-        "advanced": "it has new commits or another branch since it was recorded",
+        "advanced": "it has new commits or another branch since it was recorded, as after your own work",
+        "rewritten": "its history was rewritten, and this run's own worktree has it checked out",
+        "used": "the same place, used since. Show that nobody replaced it before removing it",
         "replaced": "this is another resource with the same name. Keep it",
     }
     return change, item.get("conflict") or notes.get(change, "it has no recorded identity")
@@ -298,8 +363,8 @@ def start(args):
 def check_absent(record, kind, locator, cwd):
     if isinstance(live(kind, locator, cwd), dict):
         raise Refused(f"{locator} already exists, so this run can't have created it. Record it with --origin adopted")
-    for item in record.resources().values():
-        if item.get("locator") == locator and item["state"] not in ("removed", "never created"):
+    for item in record.tracking(locator):
+        if item["locator"] == locator:
             raise Refused(f"{item['id']} already tracks {locator} as {item['state']}")
 
 
@@ -311,20 +376,30 @@ def plan(args):
         locator = full_path(locator)
     elif args.kind == "branch" and not locator.startswith("refs/heads/"):
         raise Refused("give a branch as a full ref, such as refs/heads/topic")
+    elif args.kind == "service":
+        locator = redact(locator)
+    claim = None
     if args.origin == "ours":
         check_absent(record, args.kind, locator, args.repo)
+        # Two writers that plan the same thing at once make the same claim, and one of them is refused.
+        earlier = sum(item["locator"] == locator for item in record.resources().values())
+        claim = f"{hashlib.sha256(locator.encode()).hexdigest()[:24]}-{earlier}"
     name = f"r-{secrets.token_hex(4)}"
-    record.add(
-        name,
-        "planned",
-        kind=args.kind,
-        locator=locator,
-        origin=args.origin,
-        purpose=redact(args.purpose),
-        creator=args.creator,
-        disposal=args.disposal,
-        consumers=args.consumer or [],
-    )
+    try:
+        record.add(
+            name,
+            "planned",
+            claim=claim,
+            kind=args.kind,
+            locator=locator,
+            origin=args.origin,
+            purpose=redact(args.purpose),
+            creator=redact(args.creator),
+            disposal=redact(args.disposal),
+            consumers=redact(args.consumer or []),
+        )
+    except FileExistsError:
+        raise Refused(f"another writer has just planned {locator} in this record") from None
     return {"id": name, "locator": locator, "state": record.resource(name)["state"]}, 0
 
 
@@ -337,14 +412,14 @@ def confirm(args):
     if item["kind"] == "service":
         if not args.identity:
             raise Refused("give a service's instance ID with --identity")
-        identity = {"instance": args.identity}
+        identity = {"instance": redact(args.identity)}
     else:
         identity = live(item["kind"], item["locator"], args.repo)
         if not isinstance(identity, dict):
             raise Refused(identity or f"{item['locator']} does not exist")
     if item["state"] == "created" and item["identity"] == identity:
         return {"id": args.id, "state": "created", "identity": identity, "repeated": True}, 0
-    if item["state"] == "created" and same(item["kind"], item["identity"], identity) == "replaced":
+    if item["state"] == "created" and compare(item, identity, record, args.repo) == "replaced":
         raise Refused(f"{args.id} was confirmed with another identity. Keep both and find out which is ours")
     proven = item["kind"] == "worktree" and identity.get("token") == f"{record.about['run']} {args.id}"
     if not proven and not args.evidence:
@@ -356,7 +431,7 @@ def confirm(args):
 def consumers(args):
     record = Record(args.record)
     record.resource(args.id)
-    record.add(args.id, "used" if args.command == "use" else "released", consumer=args.consumer)
+    record.add(args.id, "used" if args.command == "use" else "released", consumer=redact(args.consumer))
     return {"id": args.id, "consumers": record.resource(args.id)["consumers"]}, 0
 
 
@@ -369,11 +444,20 @@ def removing(args):
         raise Refused(f"{args.id} is {item['state']}. Only a resource this run is known to have created can be removed")
     if item["consumers"]:
         raise Refused(f"{args.id} is still used by {', '.join(item['consumers'])}")
+    for other in record.tracking(item["locator"]):
+        if other["id"] != args.id and (other["consumers"] or other["state"] in ("adopted", "shared", "uncertain")):
+            raise Refused(f"{other['id']} is at or inside {item['locator']} and is still needed or not this run's")
     verdict, note = assess(item, record, args.repo)
-    if verdict not in ("unchanged", "advanced") and item["kind"] != "service":
+    if verdict == "used" and not args.evidence:
+        raise Refused(f"{args.id}: {note}. Say how you know with --evidence")
+    if verdict not in ("unchanged", "advanced", "rewritten", "used") and item["kind"] != "service":
         raise Refused(f"{args.id}: {verdict}, {note}")
     record.add(
-        args.id, "removing", operation=redact(args.operation), before=live(item["kind"], item["locator"], args.repo)
+        args.id,
+        "removing",
+        operation=redact(args.operation),
+        before=live(item["kind"], item["locator"], args.repo),
+        evidence=redact(args.evidence or ""),
     )
     note = "Intent saved. This is not permission: apply prune's shared cleanup rules before removing anything."
     return {"id": args.id, "state": "pending removal", "live": verdict, "note": note}, 0
@@ -384,7 +468,7 @@ def settle(args):
     check_repository(record, args.repo)
     item = record.resource(args.id)
     now = live(item["kind"], item["locator"], args.repo)
-    if args.outcome in ("removed", "never created") and isinstance(now, dict):
+    if args.outcome in FINISHED and isinstance(now, dict):
         raise Refused(f"{item['locator']} is still there")
     allowed = {"removed": ("created", "pending removal"), "never created": ("pending creation",)}
     if args.outcome in allowed and item["state"] not in allowed[args.outcome]:
@@ -401,8 +485,9 @@ def reconcile(args):
     rows, open_items = [], 0
     for item in record.resources().values():
         verdict, note = assess(item, record, args.repo)
-        settled = item["state"] in ("removed", "never created", "adopted", "shared") and verdict != "unknown"
-        steady = item["state"] == "created" and verdict == "unchanged" and not item.get("conflict")
+        settled = item["state"] in (*FINISHED, "adopted", "shared") and verdict != "unknown"
+        normal = verdict in ("unchanged", "advanced", "rewritten", "used")
+        steady = item["state"] == "created" and normal and not item.get("conflict")
         open_items += not (settled or steady)
         keep = ("id", "kind", "locator", "state", "consumers")
         rows.append({**{key: item.get(key) for key in keep}, "live": verdict, "note": note})
@@ -424,6 +509,11 @@ def worktree(args):
     path, ref = full_path(args.path), f"refs/heads/{args.branch}"
     if not Path(path).parent.is_dir():
         raise Refused(f"{Path(path).parent} is not a folder")
+    if repository_filters(args.repo):
+        raise Refused(
+            "this repository sets its own Git filters, and a checkout would run them. "
+            "If you trust them, create the worktree yourself and record it with plan and confirm"
+        )
     for entry in worktrees(args.repo):
         # The primary checkout may hold ignored worktree folders by convention. Another linked one may not.
         if entry["worktree"] == path:
@@ -436,7 +526,13 @@ def worktree(args):
         given = argparse.Namespace(
             record=args.record, repo=args.repo, disposal="after merge", consumer=args.consumer, **values
         )
-        made.append(plan(given)[0]["id"])
+        try:
+            made.append(plan(given)[0]["id"])
+        except Refused:
+            for name in made:
+                note = "another writer has the worktree's path, so nothing was created"
+                record.add(name, "settled", outcome="never created", evidence=note)
+            raise
     git("worktree", "add", "--quiet", "-b", args.branch, path, base, cwd=args.repo)
     folder = git("rev-parse", "--absolute-git-dir", cwd=path)
     Path(folder, TOKEN_FILE).write_text(f"{record.about['run']} {made[1]}\n", encoding="utf-8")
@@ -494,6 +590,8 @@ def revisions(args):
             unknown.append(f"{path} sets its own Git filters, which status would run, so its edits are unknown")
         elif git("status", "--porcelain", "--untracked-files=normal", cwd=path):
             differ.append(f"{path} has uncommitted changes")
+        elif re.search(r"^[a-zS] ", git("ls-files", "-v", cwd=path), re.MULTILINE):
+            unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
     if args.remote:
         names = [f"refs/heads/{name}" for name in args.remote_ref or []]
         found = git("ls-remote", "--refs", args.remote, *names, cwd=args.repo, check=False) if names else None
@@ -529,7 +627,10 @@ def evidence(args):
         except UnicodeDecodeError:
             entry["warning"] = "not text, so nothing was redacted. Look at it before sharing"
         name = f"{hashlib.sha256(data).hexdigest()[:12]}-{re.sub(r'[^A-Za-z0-9.-]+', '-', Path(args.file).name)[-60:]}"
-        write_new(record.path / "evidence", name, data)
+        try:
+            write_new(record.path / "evidence", name, data)
+        except FileExistsError:
+            pass  # The name holds the content's digest, so this is the same file again.
         entry.update(file=name, sha256=hashlib.sha256(data).hexdigest())
     record.add("evidence", "evidence", **entry)
     return entry, 0
@@ -597,6 +698,7 @@ def main(argv=None):
     command = add("removing", removing, "record a removal before anything can trigger it")
     command.add_argument("id")
     command.add_argument("--operation", required=True, help="the exact command or host trigger")
+    command.add_argument("--evidence", help="how you know a path that was used since is still the same one")
     command = add("settle", settle, "record a verified outcome")
     command.add_argument("id")
     command.add_argument("outcome", choices=("removed", "never created", "created"))
@@ -621,8 +723,8 @@ def main(argv=None):
     try:
         result, status = args.function(args)
     except (Refused, OSError) as error:
-        result, status = {"refused": redact(str(error))}, 1
-    print(json.dumps(result, indent=2))
+        result, status = {"refused": str(error)}, 1
+    print(json.dumps(redact(result), indent=2))
     return status
 
 

@@ -46,13 +46,20 @@ When cleanup needs a user decision, open the first request with **Recommendation
 
 ### Collect the local facts
 
-The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, and commits only a reflog still remembers. Name the whole removal set in one call, so no candidate counts as another's backup. Trust it on the same terms as the deletion helper below, including its line in `scripts/SHA256SUMS`.
+Set `prune_dir` to the physical directory of this trusted skill. The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, and commits that would lose their last lasting ref. Before running it verify that it and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, without redirection through any component, and that it matches its checksum.
 
 ```sh
-python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref"
+python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
 ```
 
-Keep whatever it says to `keep`, and settle anything `unknown` by hand. `clear` covers local facts only. It gives no permission, and everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
+Name the whole removal set in one call, so no candidate counts as another's backup. Give every other ref that is going away, such as `refs/remotes/origin/topic`, with `--also-removing`. Then act on each verdict:
+
+- `keep`: keep it.
+- `unknown`: keep it until you settle each gap by hand.
+- `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
+- `clear`: no local fact forbids removal.
+
+None of them gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 
 ### Record and recover delivery removals
 

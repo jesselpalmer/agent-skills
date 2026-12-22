@@ -52,6 +52,8 @@ class GitCase(unittest.TestCase):
 
 
 class Delivery(GitCase):
+    status = 0  # What reconcile should exit with.
+
     def call(self, *args, status=0, repo=None):
         command = [sys.executable, "-B", str(SCRIPT), "--repo", str(repo or self.repo), *map(str, args)]
         done = subprocess.run(command, cwd=self.root, text=True, capture_output=True, check=False)
@@ -171,6 +173,76 @@ class Records(Delivery):
         found = next(r for r in self.call("show", self.record)["resources"] if r["id"] == name)
         self.assertEqual(sorted(found["consumers"]), sorted(f"helper-{n}" for n in range(16)))
 
+    def test_two_writers_cannot_track_one_new_thing(self):
+        self.start()
+
+        def make(_):
+            command = [sys.executable, "-B", str(SCRIPT), "--repo", str(self.repo), *map(str, self.arguments("t", "t"))]
+            return subprocess.run(command, capture_output=True, check=False).returncode
+
+        with ThreadPoolExecutor(6) as pool:
+            self.assertEqual(sorted(pool.map(make, range(6))), [0, 1, 1, 1, 1, 1])
+        rows = self.call("show", self.record)["resources"]
+        live = [row["locator"] for row in rows if row["state"] != "never created"]
+        self.assertEqual(sorted(live), sorted({"refs/heads/t", str(self.root / "t")}))
+
+    def test_a_name_can_be_planned_again_once_its_first_entry_ended(self):
+        self.start()
+        for _ in range(3):
+            name = self.plan("path", self.root / "scratch")["id"]
+            self.refused("already tracks", "plan", self.record, *self.scratch())
+            self.call("settle", self.record, name, "never created", "--evidence", "x")
+
+    def scratch(self):
+        fixed = ("--purpose", "x", "--creator", "lead", "--disposal", "never")
+        return ("--kind", "path", "--locator", self.root / "scratch", *fixed)
+
+    def test_a_folder_used_since_needs_evidence_before_removal(self):
+        self.start()
+        name = self.plan("path", self.root / "scratch")["id"]
+        (self.root / "scratch").mkdir()
+        self.call("confirm", self.record, name, "--evidence", "mkdir returned 0")
+        self.assertEqual(self.live(name), "unchanged")
+        (self.root / "scratch/file").write_text("x")
+        if self.live(name) == "used":  # A file system that shows birth times can tell by itself.
+            self.refused("Show that nobody", "removing", self.record, name, "--operation", "rm")
+        self.call("removing", self.record, name, "--operation", "rm", "--evidence", "exclusive access since then")
+
+    def test_something_inside_that_is_still_needed_holds_the_removal(self):
+        self.start()
+        name = self.worktree()["ids"]["worktree"]
+        self.plan("path", self.root / "topic/cache", "--origin", "shared")
+        self.refused("inside", "removing", self.record, name, "--operation", "git worktree remove")
+
+    def test_a_recreated_branch_is_not_ours_but_a_rebased_one_is(self):
+        self.start()
+        ids = self.worktree()["ids"]
+        self.git("commit", "-q", "--amend", "--allow-empty", "-m", "other", cwd=self.root / "topic")
+        self.assertEqual(self.live(ids["branch"]), "rewritten")
+        self.git("worktree", "remove", "--force", str(self.root / "topic"))
+        self.status = 3
+        self.assertEqual(self.live(ids["branch"]), "replaced")
+        self.refused("replaced", "removing", self.record, ids["branch"], "--operation", "git branch -d")
+        self.git("branch", "-D", "topic")
+        self.git("branch", "topic/more")
+        self.assertEqual(self.live(ids["branch"]), "absent")
+
+    def test_one_damaged_entry_does_not_hide_the_others(self):
+        self.start()
+        ids = self.worktree()["ids"]
+        for path in (self.record / "events").iterdir():
+            if ids["branch"] in path.read_text() and '"planned"' in path.read_text():
+                path.write_text('{"resource"')
+        self.status = 3
+        self.assertEqual((self.live(ids["branch"]), self.live(ids["worktree"])), ("unknown", "unchanged"))
+        self.refused("can't be read", "removing", self.record, ids["branch"], "--operation", "x")
+
+    def test_the_repository_cannot_run_a_program_at_checkout(self):
+        self.start()
+        self.git("config", "filter.x.smudge", f"touch {self.root}/ran; cat")
+        self.refused("sets its own Git filters", *self.arguments("topic", "topic"))
+        self.assertFalse((self.root / "ran").exists())
+
     def test_repeating_a_step_is_harmless(self):
         self.start()
         ids = self.worktree()["ids"]
@@ -187,8 +259,8 @@ class Records(Delivery):
         self.start()
         ids = self.worktree()["ids"]
         self.commit("more", cwd=self.root / "topic", new="x")
-        self.status = 3
         self.assertEqual((self.live(ids["branch"]), self.live(ids["worktree"])), ("advanced", "advanced"))
+        self.status = 3
         self.git("worktree", "remove", str(self.root / "topic"))
         self.assertEqual(self.live(ids["worktree"]), "absent")
         self.git("worktree", "add", "-q", str(self.root / "topic"), "topic")
@@ -264,6 +336,26 @@ class Evidence(Delivery):
         self.assertNotIn("warning", self.call("show", self.record)["evidence"][0])
         (self.record / "evidence" / saved["file"]).write_text("changed")
         self.assertIn("missing or changed", self.call("show", self.record)["evidence"][0]["warning"])
+
+    def test_credential_shapes(self):
+        secrets = (
+            "AWS_SECRET_ACCESS_KEY=abc/def+1 SECRET_KEY=hunter2 --password hunter2 --api-key 'two words' "
+            "Authorization: Basic dXNlcjpw sk_live_abcdefgh12 glpat-abcdefgh12 npm_abcdefghijklmnop1 "
+            "AIzaSyabcdefghijklmnopqrstu https://tokenvalue@host/x postgres://user:pw123456@host/d "
+            'password: "two words" {"token": "abc"} Bearer abcdefghijklmnop'
+        )
+        left = delivery.redact(secrets)
+        for word in ["abc/def", "hunter2", "words", "dXNlc", "abcdefgh", "AIza", "tokenvalue", "pw123456", "abc"]:
+            self.assertNotIn(word, left)
+        kept = "input_tokens: 512, ssh://git@host/x, commit 0123456789abcdef0123456789abcdef01234567, 9 passed"
+        self.assertEqual(delivery.redact(kept), kept)
+        self.start()
+        self.plan("service", "postgres://user:pw123456@host/d")
+        found = self.call("revisions", "--base", self.base, "--head", self.base, *self.remote(), status=3)
+        self.assertNotIn("pw123456", json.dumps(found) + json.dumps(self.call("show", self.record)))
+
+    def remote(self):
+        return ("--remote", "file://user:pw123456@/nowhere", "--remote-ref", "main")
 
     def test_evidence_needs_an_exact_revision(self):
         self.start()
