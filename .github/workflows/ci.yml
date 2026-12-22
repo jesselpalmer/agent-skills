@@ -51,6 +51,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Since 26.04 Ubuntu also keeps one bubblewrap from starting another, as Claude Code does in ours.
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict
+          fi
           echo "REQUIRE_ISOLATION=1" >> "$GITHUB_ENV"
       # Skip the dev tools, but add PyYAML so the frontmatter cross-check runs instead of skipping.
       - run: uv run --locked --no-dev --group test python -m unittest discover -s tests -v

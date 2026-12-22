@@ -111,6 +111,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Since 26.04 Ubuntu also keeps one bubblewrap from starting another, as Claude Code does in ours.
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict
+          fi
       - name: Run the evals
         if: inputs.suite != 'quality'
         run: python3 evals/workflow_inputs.py run

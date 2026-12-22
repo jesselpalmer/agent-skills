@@ -462,6 +462,7 @@ class Claude(Provider):
         socat = readiness.Check(
             "socat", "passed" if shutil.which("socat") else "missing", "socat, which its sandbox needs"
         )
+        nested = sandbox.nesting()
         box = self.settings(Path("/home"), Path("/workspace"))["sandbox"]
         closed = box["enabled"] and box["failIfUnavailable"] and not box["allowUnsandboxedCommands"]
         shown = known.get("tool-sandbox") == "passed"
@@ -470,6 +471,9 @@ class Claude(Provider):
         )
         return [
             socat,
+            readiness.Check(
+                "nested-sandbox", "failed" if nested else "passed", nested or "its sandbox can start in ours"
+            ),
             readiness.Check("fail-closed-settings", "passed" if closed else "failed"),
             readiness.Check("tool-sandbox", "passed" if shown else "unverified", detail),
         ]

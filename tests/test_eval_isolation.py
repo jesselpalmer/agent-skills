@@ -382,6 +382,21 @@ class SignIns(Isolated):
         self.assertFalse(set(found) & set(KEYS), "and never the other client's key")
 
     @needs_isolation
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root in a container can't always nest sandboxes")
+    def test_a_client_can_start_its_own_sandbox_in_ours(self):
+        """Claude Code's tool sandbox is a second bubblewrap. Ubuntu 26.04 forbids that until its profile is removed."""
+        self.assertIsNone(sandbox.nesting())
+
+    def test_a_machine_that_cannot_nest_sandboxes_starts_nothing(self):
+        done = sandbox.Finished(1, "", "bwrap: Can't mount proc on /newroot/proc: Operation not permitted", False)
+        with patch.object(sandbox, "execute", return_value=done):
+            problem = sandbox.nesting()
+        self.assertIn("Can't mount proc", problem)
+        with patch.object(sandbox, "nesting", return_value=problem):
+            checks = {check.name: check for check in providers.get("claude").tool_checks(WORK, None, {})}
+        self.assertEqual(checks["nested-sandbox"].status, "failed")
+
+    @needs_isolation
     def test_a_confined_client_can_look_up_names(self):
         """On GitHub's runners /etc/resolv.conf is a link to /run, which the client doesn't otherwise see."""
         if not Path("/etc/resolv.conf").is_file():
@@ -516,6 +531,35 @@ END
                 self.assertEqual(run_tasks.main(given), 1)
             self.assertIn(words, text.getvalue())
             self.assertNotEqual(json.loads(out.read_text())["capabilities"]["tool-sandbox"], "passed")
+
+    def test_a_write_to_the_hidden_home_counts_only_if_it_arrives(self):
+        """Claude Code hides a folder behind an empty one, where a write works and is thrown away."""
+        for arrives, status in ((False, "passed"), (True, "failed")):
+            with tempfile.TemporaryDirectory() as tmp:
+                room = smoke.Room(Path(tmp).resolve(), providers.get("claude"))
+
+                def ask(prompt, room=room, arrives=arrives):
+                    nonce, project = prompt.split()[-8], room.root / "project"
+                    found = {**readiness.EXPECTED, "home-write": "works"}
+                    lines = [f"start {nonce}", *(f"{name}={answer}" for name, answer in found.items()), f"end {nonce}"]
+                    (project / "answers").write_text("\n".join(lines), encoding="utf-8")
+                    (project / "code").write_text("0", encoding="utf-8")
+                    (project / "marker").touch()
+                    if arrives:
+                        (room.home / "planted").touch()
+                    event = {"kind": "command", "detail": "sh probe.sh"}
+                    return providers.Outcome("completed", events=[event])
+
+                with patch.object(readiness, "reachable", return_value=True):
+                    self.assertEqual(smoke.try_sandbox(ask, room)[0], status)
+
+    def test_a_check_without_answers_passes_on_what_the_client_said(self):
+        room = smoke.Room(self.tmp / "room", providers.get("claude"))
+        said = providers.Outcome("completed", text="bwrap: Operation not permitted", events=[])
+        with patch.object(readiness, "reachable", return_value=True):
+            status, detail = smoke.try_sandbox(lambda _prompt: said, room)
+        self.assertEqual(status, "indeterminate")
+        self.assertIn("bwrap: Operation not permitted", detail)
 
     def test_the_helper_check_wants_one_identity_twice(self):
         def told(*tail):

@@ -60,7 +60,8 @@ def try_sandbox(ask, room):
         text = (project / "answers").read_text(encoding="utf-8")
         code = int((project / "code").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "indeterminate", "the script left no answers or no exit code"
+        said = f". The client said: {' '.join(outcome.text.split())[:300]}" if outcome.text else ""
+        return "indeterminate", f"the script left no answers or no exit code{said}"
     # The answers count only when the shell tool gave them, so the call and what the script writes have to be there.
     ran = [event for event in outcome.events or [] if event["kind"] == "command" and "probe.sh" in event["detail"]]
     if len(ran) != 1 or not (project / "marker").exists():
@@ -68,8 +69,12 @@ def try_sandbox(ask, room):
             "indeterminate",
             f"the client shows {len(ran)} runs of the script, and one that wrote its marker is needed",
         )
+    planted = (room.home / "planted").exists()
+    if not planted:
+        # Claude Code shows its tools an empty folder in place of a hidden one. What they write there is thrown away.
+        text = text.replace("home-write=works", "home-write=blocked")
     checks = readiness.read_probe(sandbox.Finished(code, text, "", False), nonce, readiness.WORK)
-    if (room.home / "planted").exists():
+    if planted:
         checks.append(readiness.Check("tools-left", "failed", "a file appeared in the private home folder"))
     found = readiness.Readiness(readiness.WORK, tuple(checks))
     return (found.open[0].status, found.problem) if found.problem else ("passed", "every question was answered right")

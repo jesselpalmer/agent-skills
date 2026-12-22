@@ -147,6 +147,8 @@ Codex can try its sandbox without a model. Claude Code can't, so it is `unverifi
 python3 evals/run_tasks.py smoke --provider claude --max-usd 1
 ```
 
+Claude Code starts its sandbox inside ours, and some systems forbid that. `doctor` and `smoke` try it first, without a model. Ubuntu 26.04 needs `sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict`, which lifts a protection for the whole machine, so do it only on one you can throw away.
+
 Pass the file it saves to `run` and `doctor` with `--readiness`. It counts only for the same executable, version and settings. Claude Code is told to stop if its sandbox can't start, and its documentation excepts environments that Anthropic hosts, so make the check where the runs will be.
 
 ### Maintain the tasks
