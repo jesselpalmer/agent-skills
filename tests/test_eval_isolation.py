@@ -382,6 +382,28 @@ class SignIns(Isolated):
         self.assertFalse(set(found) & set(KEYS), "and never the other client's key")
 
     @needs_isolation
+    def test_a_confined_client_can_look_up_names(self):
+        """On GitHub's runners /etc/resolv.conf is a link to /run, which the client doesn't otherwise see."""
+        if not Path("/etc/resolv.conf").is_file():
+            self.skipTest("this machine has no /etc/resolv.conf")
+        provider = providers.get("claude", stand_in.write(self.tmp, "claude", []))
+        room = smoke.Room(self.tmp / "room", provider)
+        line, env = provider.confine([], room.root, room.home)
+        read = subprocess.run(
+            [*line[: line.index("--") + 1], "/bin/cat", "/etc/resolv.conf"], env=env, capture_output=True, check=False
+        )
+        self.assertEqual((read.stdout, read.stderr), (Path("/etc/resolv.conf").read_bytes(), b""))
+
+    def test_a_timeout_says_when_the_model_never_answered(self):
+        retry = {"type": "system", "subtype": "api_retry", "attempt": 1}
+        answer = {"type": "assistant", "message": {"content": []}}
+        for lines, said in (([retry, retry], True), ([retry, answer], False), ([], False)):
+            provider = providers.get("claude", stand_in.write(self.tmp, "claude", [CLAUDE_START, *lines], sleep=30))
+            outcome = provider.finish([provider.path()], self.tmp, 1, dict(os.environ))
+            self.assertEqual(outcome.error_kind, "timeout")
+            self.assertEqual("never answered, after 2 retries" in outcome.error, said, outcome.error)
+
+    @needs_isolation
     def test_a_confined_run_gets_its_own_key(self):
         provider = providers.get("codex", teller(self.tmp, "codex"))
         room = smoke.Room(self.tmp / "room", provider)

@@ -386,7 +386,7 @@ class Provider:
             **self.act_env(Path(home)),
         }
         client = Path(os.path.realpath(self.path()))
-        read = [*install_roots(client), *certificate_files(env), "/etc"]
+        read = [*install_roots(client), *certificate_files(env), "/etc", *resolver_file()]
         env["PATH"] = f"{client.parent}:{env['PATH']}"
         node = shutil.which("node")
         if node:
@@ -423,6 +423,12 @@ def install_roots(binary):
     if binary.parent.name == "bin" and len(parts) > 3 and not private:
         return [root]
     return [binary]
+
+
+def resolver_file():
+    """Where /etc/resolv.conf leads outside /etc, as with systemd-resolved. Without it no name can be looked up."""
+    target = os.path.realpath("/etc/resolv.conf")
+    return [target] if os.path.isfile(target) and not target.startswith("/etc/") else []
 
 
 def certificate_files(env):
@@ -551,7 +557,10 @@ class Claude(Provider):
         except harness.RunError as error:
             text = str(error)
             if done.timed_out:
-                return failure("timeout", "the run reached its time limit", **seen)
+                retries = sum(event.get("subtype") == "api_retry" for event in done.events)
+                silent = retries and not any(event.get("type") == "assistant" for event in done.events)
+                why = f". The model never answered, after {retries} retries" if silent else ""
+                return failure("timeout", f"the run reached its time limit{why}", **seen)
             kind = classify(text)
             if not any(event.get("type") == "result" for event in done.events):
                 kind = classify(done.detail) if done.detail else "truncated"
