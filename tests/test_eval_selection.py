@@ -103,6 +103,25 @@ class Selection(unittest.TestCase):
         simulate.assert_not_called()
         self.assertIn("Nothing was started", text)
 
+    def test_scenarios_can_test_a_variant(self):
+        digests = set()
+        for condition in ("worktree", "variant:deps-refs"):
+            seen = {}
+
+            def ask(prompt, project, provider, model, args, seen=seen):
+                seen.update({path.name: path for path in project.rglob("npm-evidence.md")})
+                raise harness.RunError("stop here")
+
+            with tempfile.TemporaryDirectory() as tmp, patch.object(run_scenarios, "preflight"):
+                Path(tmp, "out").mkdir()
+                with patch.object(run_scenarios, "ask", side_effect=ask):
+                    call(run_scenarios, "--skill", "deps", "--condition", condition, "--out", f"{tmp}/out")
+                digests.add(json.loads(Path(tmp, "out/selection.json").read_text())["settings"]["skills"])
+            self.assertEqual(bool(seen), condition != "worktree")
+        self.assertEqual(len(digests), 2)
+        for condition in ("plain", "variant:none"):
+            self.assertEqual(call(run_scenarios, "--condition", condition, "--dry-run")[0], 2)
+
     def test_the_export_keeps_its_group_for_cross_skill_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             call(run_scenarios, "--cross-skill", "--export", tmp)

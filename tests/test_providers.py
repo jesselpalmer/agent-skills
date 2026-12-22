@@ -81,12 +81,15 @@ class Adapters(unittest.TestCase):
                 claude_tool("Skill", skill="codepail:coverage"),
                 claude_tool("Agent", prompt="Review it"),
                 claude_tool("Bash", parent="tool-Agent", command="ls"),
+                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tool-Agent"}]}},
                 claude_tool("Edit", file_path="/a.py"),
                 CLAUDE_END,
             ],
         )
-        self.assertEqual([event["kind"] for event in outcome.events], ["skill", "agent", "command", "edit"])
-        self.assertEqual([event["actor"] for event in outcome.events], ["lead", "lead", "tool-Agent", "lead"])
+        self.assertEqual(
+            [event["kind"] for event in outcome.events], ["skill", "agent", "command", "agent-end", "edit"]
+        )
+        self.assertEqual([event["actor"] for event in outcome.events], ["lead", "lead", "tool-Agent", "lead", "lead"])
         self.assertEqual(outcome.skills, ["coverage"])
         outcome = self.ask("codex", [*CODEX_START, CODEX_COMMAND, CODEX_EDIT, CODEX_END])
         self.assertEqual([(e["kind"], e["detail"]) for e in outcome.events], [("command", "ls"), ("edit", "a.py")])

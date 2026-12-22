@@ -204,7 +204,7 @@ def take_batch(pairs, number, count):
     return ordered[number - 1 :: count]
 
 
-def make_project(with_skills=True, folder=".claude/skills"):
+def make_project(with_skills=True, folder=".claude/skills", source=SKILLS):
     """A temporary project that holds a copy of every skill, or none for a baseline run."""
     project = Path(tempfile.mkdtemp(prefix="codepail-eval-"))
     try:
@@ -212,7 +212,7 @@ def make_project(with_skills=True, folder=".claude/skills"):
             target = project / folder
             target.mkdir(parents=True)
             for name in SKILL_NAMES:
-                shutil.copytree(SKILLS / name, target / name)
+                shutil.copytree(Path(source) / name, target / name)
     except OSError:
         remove_project(project)
         raise

@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 TASKS = HERE / "tasks"
 SCHEMA = 1
 # Changing any of these can change a score, so they make up the scorer's revision.
-SCORER_FILES = ("taskkit.py", "checks.py", "suites.py", "suite_runner.py", "sandbox.py")
+SCORER_FILES = ("taskkit.py", "checks.py", "suites.py", "suite_runner.py", "sandbox.py", "coordination.py")
 MAX_FILE = 512 * 1024
 MAX_FILES = 2000
 VERDICTS = ("pass", "blocked", "unverified", "fail", "disqualified", "error")

@@ -31,11 +31,13 @@ import hashlib
 import json
 import shutil
 import sys
+import tempfile
 import threading
 import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import conditions
 import harness
 import providers
 from taskkit import folder_digest
@@ -110,7 +112,7 @@ def digest(value):
 
 def describe_selection(whole, chosen, args):
     """What a batch belongs to and which cases it holds, saved with its results."""
-    skills = {name: folder_digest(harness.SKILLS / name) for name in harness.SKILL_NAMES}
+    skills = {name: folder_digest(args.skills / name) for name in harness.SKILL_NAMES}
     settings = {
         "provider": args.provider,
         "model": args.model,
@@ -118,6 +120,7 @@ def describe_selection(whole, chosen, args):
         "grader_model": args.grader_model,
         "baseline": not args.no_baseline,
         "max_calls": args.max_calls,
+        "condition": args.condition,
         "skills": digest(skills),
     }
     return {
@@ -206,7 +209,7 @@ def agent_prompt(intro, case):
 
 
 def respond(intro, case, with_skills, args):
-    project = harness.make_project(with_skills, providers.PROVIDERS[args.provider].skills_folder)
+    project = harness.make_project(with_skills, providers.PROVIDERS[args.provider].skills_folder, args.skills)
     try:
         return ask(agent_prompt(intro, case), project, args.provider, args.model, args)
     finally:
@@ -323,6 +326,9 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="keep finished results in --out and run the rest")
     parser.add_argument("--check-batches", nargs="+", type=Path, metavar="DIR", help="check that results are complete")
     parser.add_argument("--dry-run", action="store_true", help="show what would run, without a model call")
+    parser.add_argument(
+        "--condition", default="worktree", help="skills to test: current, rev:<commit> or variant:<name>"
+    )
     clients = sorted(providers.PROVIDERS)
     parser.add_argument("--provider", choices=clients, default="claude", help="client for the agent under test")
     parser.add_argument("--model", help="model for the agent under test")
@@ -373,6 +379,21 @@ def main(argv=None):
     if args.max_cases and len(pairs) > args.max_cases:
         parser.error(f"{len(pairs)} cases are over --max-cases {args.max_cases}. Use more batches")
 
+    if args.condition == "plain":
+        parser.error("the run without skills already is the plain condition")
+    with tempfile.TemporaryDirectory(prefix="codepail-conditions-") as tmp:
+        args.skills = harness.SKILLS
+        if args.condition != "worktree":
+            args.skills = Path(tmp) / "skills"
+            try:
+                conditions.build(args.condition, args.skills)
+            except conditions.ConditionError as error:
+                parser.error(str(error))
+        return evaluate(whole, pairs, own_grader, args, parser)
+
+
+def evaluate(whole, pairs, own_grader, args, parser):
+    """Run and grade the chosen cases, unless this is a dry run."""
     configs = ["with_skill"] if args.no_baseline else ["with_skill", "without_skill"]
     selection = describe_selection(whole, pairs, args)
     print(f"Batch {selection['batch']} of selection {selection['selection']}: {len(pairs)} of {len(whole)} cases")

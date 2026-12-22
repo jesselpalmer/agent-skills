@@ -305,8 +305,9 @@ class Claude(Provider):
         )
 
     def normalize(self, raw):
-        events, unsupported = [], 0
+        events, unsupported, helpers = [], 0, set()
         for event in raw:
+            events += self.finished(event, helpers)
             if event.get("type") not in ("assistant", "user", "system", "result", "rate_limit_event"):
                 unsupported += 1
             actor = event.get("parent_tool_use_id") or "lead"
@@ -325,10 +326,18 @@ class Claude(Provider):
                     item = {"kind": "read", "detail": str(given.get("file_path", ""))}
                 elif name in ("Agent", "Task"):
                     item = {"kind": "agent", "id": block.get("id"), "detail": str(given.get("prompt", ""))}
+                    helpers.add(block.get("id"))
                 else:
                     item = {"kind": "tool", "detail": str(name)}
                 events.append({"actor": actor, **item})
         return events, unsupported
+
+    def finished(self, event, helpers):
+        """The helpers whose results this event returns. One started in the background seems to end at once."""
+        blocks = (event.get("message") or {}).get("content") if event.get("type") == "user" else None
+        blocks = [block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else []
+        ended = [block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"]
+        return [{"actor": "lead", "kind": "agent-end", "id": name} for name in ended if name in helpers]
 
     def usage(self, raw):
         result = next((event for event in reversed(raw) if event.get("type") == "result"), {})

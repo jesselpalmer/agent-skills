@@ -180,6 +180,7 @@ class Conditions(unittest.TestCase):
 
     def test_every_variant_changes_only_its_skill(self):
         worktree, _ = self.build("worktree")
+        self.assertTrue(conditions.variant_names())
         for name in conditions.variant_names():
             with self.subTest(variant=name):
                 variant = conditions.load_variant(name)
