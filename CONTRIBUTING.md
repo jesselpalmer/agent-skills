@@ -51,6 +51,22 @@ The script fails on any warning or a high contamination rating in a skill or its
 
 CI runs both Ruff commands in check mode, without fixing anything, and checks that `uv.lock` is current. It also runs the tests, including the PyYAML check, on Linux and macOS with Python 3.9 and 3.15, and runs skill-validator. The commit message check is described under [Commit messages](#commit-messages). Commit `uv.lock` whenever you change `pyproject.toml`.
 
+Some tests of the evals run generated code, which needs [bubblewrap](https://github.com/containers/bubblewrap) on Linux. They are skipped without it, and on macOS. CI sets `REQUIRE_ISOLATION=1` on Linux so they can't be skipped there.
+
+## Decide what belongs in a skill
+
+A skill should say what an agent can't work out for itself, and get out of the way of what it can. Five principles guide changes here:
+
+1. **Specify outcomes.** State what must be true at the end and how anyone can tell.
+2. **Delegate judgment.** Leave the route to the agent when several work.
+3. **Automate deterministic work.** Put exact, repeatable steps in a tested script instead of asking a model to redo them.
+4. **Preserve safeguards.** Keep the rules on permission, privacy, data loss, provenance and independent review, whatever the model.
+5. **Earn complexity through evidence.** Add, keep or remove a rule because of results. When there are none yet, say so and keep the default.
+
+They come from our reading of Rich Sutton's [The Bitter Lesson](http://www.incompleteideas.net/IncIdeas/BitterLesson.html) (2019). Looking back over 70 years of AI research, it argues that general methods which use more computation, above all search and learning, ended up ahead of methods built on people's own knowledge of a problem. We take from it that detailed instructions about how to think may age badly as models improve, while clear goals and ways to check them should not. That is our hypothesis about coding agents. Sutton did not study them, or Codepail. The aim is to build for the models of tomorrow while delivering value with the models of today.
+
+To test a change, compare it with what we have. [`evals/`](evals/README.md) explains how, and how to decide whether to keep, modify or retire a rule. Change a default only on repeatable evidence. Until then, ship the idea as a variant that people can select in the evals.
+
 ## Commit messages
 
 Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
@@ -64,7 +80,7 @@ Optional footers, such as BREAKING CHANGE: or Refs: #42
 ```
 
 - **type** is one of the types in the table below.
-- **scope** is optional. Use the skill's folder name (`deliver`, `panel`), or `installer`, `plugin`, `website` (the codepail.dev site), `brand`, `readme` or `tests`. Scopes are lowercase letters, digits and hyphens.
+- **scope** is optional. Use the skill's folder name (`deliver`, `panel`), or `installer`, `plugin`, `website` (the codepail.dev site), `brand`, `readme`, `evals` or `tests`. Scopes are lowercase letters, digits and hyphens.
 - **description** says what the commit does in the imperative mood ("add", not "added" or "adds"). Start it in lowercase unless it begins with a name, and leave off the final period.
 - Keep the header line to 72 characters. Leave a blank line before the body.
 - Mark a breaking change with `!` before the colon, a `BREAKING CHANGE:` footer, or both. For skills, a change is breaking when it renames or removes a skill, changes how a skill is invoked, or changes the handoff between skills.
@@ -125,11 +141,13 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 - `install.py` is the standalone installer. It uses only the standard library.
 - `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
 - `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md). `brand/tokens.css` and `brand/tokens.json` state the same colors, and `tokens.json` and the tables in the brand README state the same roles and hex values. Nothing in the repository generates one from another, so change them together.
-- `scripts/` holds repository tooling: the commit message check, the skill-validator wrapper, the skill ZIP builder, and the script that copies a changelog section into a release.
+- `scripts/` holds repository tooling: the commit message check, the skill-validator wrapper, the skill ZIP builder, the script that copies a changelog section into a release, and the one that updates helper checksums.
+- `skills/<name>/scripts/` holds the few helpers a skill runs. They use only the standard library and Python 3.9, start only Git, report facts and grant no permission. List each in `HELPERS` in `install.py`, link it from its `SKILL.md`, and run `python3 scripts/update_checksums.py` after you have reviewed a change to one. The installer refuses a helper that doesn't match.
+- `evals/` holds the evals. `tasks/` has one folder per executable case, and `variants/` the changes under test.
 - `tests/` holds the unit tests and the agent test cases.
 - `.github/ISSUE_TEMPLATE/` holds the issue forms. Their agent lists match the README's compatibility table, so add a new agent in both places. codepail.dev links to the forms by file name, and its build stops if one is missing.
 
-Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification and Claude's extra rules (no `anthropic` or `claude` in names, no angle brackets in names or descriptions), require `license: MIT` in the frontmatter so that a skill copied on its own still names its license, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, this guide, `AGENTS.md`, `brand/README.md`, the skills and the test cases resolve. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. `tests/test_brand.py` checks that `brand/tokens.css` and `brand/tokens.json` state the same colors, that every color role names a defined color for light and for dark, that the brand README's role table and the hex values in its color table match `tokens.json`, that the README shows no hex value `tokens.json` lacks, and that text keeps the 4.5:1 contrast the brand README requires. It does not read the uses, the comments or the contrast figures stated in prose. The [workflow scenarios](tests/workflows.md) and the individual skill cases linked there describe the decisions each skill should lead to. [`evals/`](evals/README.md) runs those cases against Claude Code and grades the responses, and runs trigger queries that check each description picks the right skill, following Anthropic's skill-creator method. `tests/test_evals.py` checks that every skill has enough cases and queries.
+Installer tests use temporary homes. Skill tests check each `SKILL.md` against the Agent Skills specification and Claude's extra rules (no `anthropic` or `claude` in names, no angle brackets in names or descriptions), require `license: MIT` in the frontmatter so that a skill copied on its own still names its license, reject Codex's `$name` prefix and Claude Code's `` !`command` `` syntax in instructions, allow the name Codex only beside `fork_turns`, and check that relative links in the README, this guide, `AGENTS.md`, `brand/README.md`, the skills and the test cases resolve. `tests/test_plugin.py` checks the plugin and marketplace names, the repository URL, the `./` source, that neither manifest sets a version and `plugin.json` adds no skills folder, that the icon is a 1024 px PNG matching the brand icon, the README's clone URL, and that the old repository name appears only in the rename note. `tests/test_brand.py` checks that `brand/tokens.css` and `brand/tokens.json` state the same colors, that every color role names a defined color for light and for dark, that the brand README's role table and the hex values in its color table match `tokens.json`, that the README shows no hex value `tokens.json` lacks, and that text keeps the 4.5:1 contrast the brand README requires. It does not read the uses, the comments or the contrast figures stated in prose. The [workflow scenarios](tests/workflows.md) and the individual skill cases linked there describe the decisions each skill should lead to. [`evals/`](evals/README.md) runs those cases against Claude Code or Codex and grades the responses, and runs trigger queries that check each description picks the right skill, following Anthropic's skill-creator method. It also gives agents small real tasks and checks the work they leave. `tests/test_evals.py` checks that every skill has enough cases and queries.
 
 ## License
 
