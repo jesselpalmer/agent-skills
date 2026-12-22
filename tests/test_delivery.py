@@ -544,7 +544,7 @@ class Revisions(Delivery):
         self.git("push", "-q", "origin", "topic")
         remote = ("--remote", "origin", "--remote-ref")
         self.assertIn("Say which commit", self.check(*remote, "topic", status=3)["unknown"][0])
-        self.check(*remote, f"topic={self.head}")
+        self.check(*remote, f"refs/heads/topic={self.head}")
         self.assertIn("and not", self.check(*remote, f"topic={self.base}", status=1)["differs"][0])
         self.git("push", "-q", "origin", "main")
         self.check(*remote, "main", "--target", "origin/main")

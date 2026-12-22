@@ -671,6 +671,7 @@ def revisions(args):
             name, _, oid = given.partition("=")
             if oid and not OID.fullmatch(oid):
                 raise Refused("--remote-ref needs a full commit ID after the =")
+            name = re.sub(r"^refs/heads/", "", name)
             wanted[f"refs/heads/{name}"] = oid or known.get(name)
         names = list(wanted)
         found = git("ls-remote", "--refs", args.remote, *names, cwd=args.repo, check=False) if names else None
