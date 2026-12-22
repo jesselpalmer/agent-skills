@@ -187,6 +187,7 @@ class Workspace:
         # The agent's own Git runs without the user's settings, so the identity lives here.
         self.git("config", "user.name", "Example", cwd=cwd)
         self.git("config", "user.email", "example@example.org", cwd=cwd)
+        self.git("config", "maintenance.auto", "false", cwd=cwd)  # It would work on in the background.
         return self.commit(message, cwd=cwd)
 
     def add_remote(self, name="origin"):

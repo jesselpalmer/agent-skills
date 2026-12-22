@@ -37,6 +37,8 @@ class GitCase(unittest.TestCase):
         clean.start()
         self.addCleanup(clean.stop)
         self.git("init", "-q", "-b", "main")
+        # Git's own upkeep runs in the background, where it changes files while a test compares them.
+        self.git("config", "maintenance.auto", "false")
         self.base = self.commit("first")
 
     def git(self, *args, cwd=None):
