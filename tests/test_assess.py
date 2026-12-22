@@ -96,6 +96,18 @@ class Assessment(GitCase):
             (self.repo / ".git/worktrees/topic/BISECT_LOG").write_text("")
             self.keeps("BISECT_LOG")
 
+    def test_a_default_branch(self):
+        self.git("update-ref", "refs/remotes/origin/topic", self.tip)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/topic")
+        self.keeps("default branch", row=1)
+
+    def test_private_refs_and_submodules(self):
+        self.git("update-ref", "refs/worktree/mine", self.tip, cwd=self.path)
+        self.keeps("refs of its own")
+        self.git("update-ref", "-d", "refs/worktree/mine", cwd=self.path)
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.tip},sub", cwd=self.path)
+        self.keeps("submodules")
+
     def test_unmerged_and_advanced_tips(self):
         self.commit("later", cwd=self.path, later="x")
         self.needs_proof("not in the target")

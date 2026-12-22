@@ -6,7 +6,8 @@ and never decides that a resource may go.
 
 Each change to the record is its own file, written whole or not at all, so helpers can write
 at the same time and an interrupted write can't damage earlier entries. All output is JSON.
-Exit status: 0 done, 1 a difference or a refused step, 2 bad arguments, 3 something unknown.
+Exit status: 0 done, 1 a difference or a refused step, 2 bad arguments, 3 something
+unknown or a resource that needs attention.
 """
 
 import argparse
@@ -117,9 +118,13 @@ def write_new(folder, name, data):
             raise
         except OSError:  # Some file systems have no hard links.
             with open(folder / name, "xb") as file:
-                file.write(data)
-                file.flush()
-                os.fsync(file.fileno())
+                try:
+                    file.write(data)
+                    file.flush()
+                    os.fsync(file.fileno())
+                except OSError:
+                    os.unlink(folder / name)
+                    raise
     finally:
         os.unlink(partial)
     handle = os.open(folder, os.O_RDONLY)
@@ -533,6 +538,8 @@ def settle(args):
     now = live(item["kind"], item["locator"], args.repo)
     if args.outcome in FINISHED and isinstance(now, dict):
         raise Refused(f"{item['locator']} is still there")
+    if args.outcome in FINISHED and now and item["kind"] != "service":
+        raise Refused(now)
     allowed = {"removed": ("created", "pending removal"), "never created": ("pending creation",)}
     if args.outcome in allowed and item["state"] not in allowed[args.outcome]:
         raise Refused(f"{args.id} is {item['state']}, which can't become {args.outcome}")
@@ -656,13 +663,29 @@ def revisions(args):
         elif re.search(r"^[a-zS] ", git("ls-files", "-v", cwd=path), re.MULTILINE):
             unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
     if args.remote:
-        names = [f"refs/heads/{name}" for name in args.remote_ref or []]
+        # The commit each remote branch should have: as given, or that of the --branch or --target with its name.
+        known = {re.sub(r"^refs/heads/", "", args.branch or ""): args.head}
+        known[re.sub(rf"^(refs/heads/|(refs/remotes/)?{re.escape(args.remote)}/)", "", args.target or "")] = args.base
+        wanted = {}
+        for given in args.remote_ref or []:
+            name, _, oid = given.partition("=")
+            if oid and not OID.fullmatch(oid):
+                raise Refused("--remote-ref needs a full commit ID after the =")
+            wanted[f"refs/heads/{name}"] = oid or known.get(name)
+        names = list(wanted)
         found = git("ls-remote", "--refs", args.remote, *names, cwd=args.repo, check=False) if names else None
         if found is None:
             unknown.append(f"{args.remote} could not be read, or no --remote-ref was given")
         else:
             facts["remote"] = {ref: oid for oid, _, ref in (line.partition("\t") for line in found.splitlines())}
-            unknown += [f"{name} is not on {args.remote}" for name in names if name not in facts["remote"]]
+            for name, expected in wanted.items():
+                there = facts["remote"].get(name)
+                if there is None:
+                    unknown.append(f"{name} is not on {args.remote}")
+                elif expected is None:
+                    unknown.append(f"{name} is {there} on {args.remote}. Say which commit it should be with NAME=ID")
+                elif there != expected:
+                    differ.append(f"{name} on {args.remote} is {there} and not {expected}")
     verdict = "differs" if differ else "unknown" if unknown else "matches"
     return {"verdict": verdict, "differs": differ, "unknown": unknown, "facts": facts}, {
         "differs": 1,
@@ -773,7 +796,11 @@ def main(argv=None):
         command.add_argument(name, required=True)
     for name in ("--integration", "--target", "--branch", "--remote"):
         command.add_argument(name)
-    command.add_argument("--remote-ref", action="append", help="a branch to read from --remote, repeatable")
+    command.add_argument(
+        "--remote-ref",
+        action="append",
+        help="a branch to compare on --remote, as NAME=ID, or NAME alone for the --branch or --target, repeatable",
+    )
     command.add_argument("--worktree", action="append", help="a checkout that should be clean and at the head")
     command = add("evidence", evidence, "keep a redacted verification result")
     for name in ("--criterion", "--revision", "--ran"):

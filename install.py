@@ -246,7 +246,10 @@ def check_helpers(helpers):
     for file in helpers:
         digest = hashlib.sha256(file.read_bytes()).hexdigest()
         if f"{digest}  {file.name}" not in (file.parent / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-            raise ValueError(f"{file} does not match its line in SHA256SUMS. Use one complete release.")
+            raise ValueError(
+                f"{file} does not match its line in SHA256SUMS. Use one complete release. "
+                "If you changed the script yourself, run python3 scripts/update_checksums.py."
+            )
 
 
 def checked_sources(selected):

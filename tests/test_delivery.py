@@ -235,6 +235,53 @@ class Records(Delivery):
         self.plan("path", self.root / "topic/cache", "--origin", "shared")
         self.refused("inside", "removing", self.record, name, "--operation", "git worktree remove")
 
+    def test_a_use_that_starts_during_a_removal_wins(self):
+        self.start()
+        name = self.worktree()["ids"]["worktree"]
+        real = delivery.assess
+
+        def assess(item, record, cwd):
+            record.add(name, "used", consumer="late")
+            return real(item, record, cwd)
+
+        given = ("removing", self.record, name, "--operation", "git worktree remove")
+        with patch.object(delivery, "assess", assess), patch("builtins.print"):
+            self.assertEqual(delivery.main(["--repo", str(self.repo), *map(str, given)]), 1)
+        found = {r["id"]: r for r in self.call("show", self.record)["resources"]}[name]
+        self.assertEqual((found["state"], found["consumers"]), ("created", ["late"]))
+
+    def test_a_folder_that_cannot_be_seen_is_not_removed(self):
+        self.start()
+        name = self.worktree()["ids"]["worktree"]
+        given = ("settle", self.record, name, "removed", "--evidence", "x")
+        with patch.object(delivery, "live", return_value="can't look at it"), patch("builtins.print"):
+            self.assertEqual(delivery.main(["--repo", str(self.repo), *map(str, given)]), 1)
+
+    def test_entries_without_hard_links_and_with_a_clock_that_went_back(self):
+        self.start()
+        events = Path(self.record) / "events"
+        with patch.object(delivery.os, "link", side_effect=OSError("no hard links")):
+            delivery.write_new(events, "x", b"one")
+            with self.assertRaises(FileExistsError):
+                delivery.write_new(events, "x", b"two")
+            real, calls = os.fsync, []
+
+            def fsync(handle):
+                calls.append(1)
+                if len(calls) == 2:
+                    raise OSError("disk full")
+                real(handle)
+
+            with patch.object(delivery.os, "fsync", fsync), self.assertRaises(OSError):
+                delivery.write_new(events, "y", b"half")
+        self.assertEqual((events / "x").read_bytes(), b"one")
+        self.assertFalse((events / "y").exists())
+        record = delivery.Record(self.record)
+        for now, change in ((2000, "first"), (1000, "second")):
+            with patch.object(delivery.time, "time_ns", return_value=now):
+                record.add("r-1", change)
+        self.assertEqual([event["change"] for event in record.events()[0]], ["first", "second"])
+
     def test_nothing_inside_can_be_used_while_its_place_goes(self):
         self.start()
         name = self.worktree()["ids"]["worktree"]
@@ -495,7 +542,13 @@ class Revisions(Delivery):
         self.git("init", "-q", "--bare", str(self.root / "origin.git"))
         self.git("remote", "add", "origin", str(self.root / "origin.git"))
         self.git("push", "-q", "origin", "topic")
-        found = self.check("--remote", "origin", "--remote-ref", "topic")
+        remote = ("--remote", "origin", "--remote-ref")
+        self.assertIn("Say which commit", self.check(*remote, "topic", status=3)["unknown"][0])
+        self.check(*remote, f"topic={self.head}")
+        self.assertIn("and not", self.check(*remote, f"topic={self.base}", status=1)["differs"][0])
+        self.git("push", "-q", "origin", "main")
+        self.check(*remote, "main", "--target", "origin/main")
+        found = self.check(*remote, "topic", "--branch", "topic")
         self.assertEqual(found["facts"]["remote"], {"refs/heads/topic": self.head})
         self.assertIn(
             "is not on origin", self.check("--remote", "origin", "--remote-ref", "no", status=3)["unknown"][0]

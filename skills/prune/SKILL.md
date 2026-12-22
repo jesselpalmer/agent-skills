@@ -57,7 +57,8 @@ Name the whole removal set in one call, so no candidate counts as another's back
 - `keep`: keep it.
 - `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
 - `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
-- `clear`: no local fact forbids removal.
+- `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
+- `absent`: there is no such local branch.
 
 None of them gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 

@@ -40,7 +40,7 @@ python3 "$deliver_dir/scripts/delivery.py" reconcile "$record"
 python3 "$deliver_dir/scripts/delivery.py" revisions --base "$base_oid" --head "$head_oid" --target "$target"
 ```
 
-`--help` lists the other commands. Its output is evidence, never permission. `advanced`, `rewritten` and `used` are normal after your own work. Hold the affected step on `unproven`, `replaced`, `differs` or `unknown`. The record holds resources and evidence only, so keep the goal, allowed actions, deadline and limits in a file beside it. Repository hooks don't run while it creates a worktree, so do any setup the project needs as its own step. If it is missing, fails these checks or can't run, keep the same record by hand.
+`--help` lists the other commands. Its output is evidence, never permission. `advanced`, `rewritten` and `used` are normal after your own work. Hold the affected step on `unproven`, `replaced`, `differs`, `unknown` or an unexpected `absent`. The record holds resources and evidence only, so keep the goal, allowed actions, deadline and limits in a file beside it. Repository hooks don't run while it creates a worktree, so do any setup the project needs as its own step. If it is missing, fails these checks or can't run, keep the same record by hand.
 
 ## Check delivery conditions early
 
