@@ -153,7 +153,7 @@ def demo(args):
                 print(f"  {item['status']}: {item['detail']}")
     # A runner that can't start Python must read as a broken runner, not as a weak test suite.
     real = sandbox.python
-    sandbox.python = lambda: "/bin/false"
+    sandbox.python = lambda: "/nonexistent/python3"
     try:
         taskkit.score(case, artifact, reviewed=True)
         print("broken runner: NOT noticed")

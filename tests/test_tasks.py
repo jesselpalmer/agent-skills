@@ -9,6 +9,7 @@ import copy
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -203,6 +204,14 @@ class Replays(unittest.TestCase):
             artifact = taskkit.collect(case, workspace, start, {"events": []}, reviewed=True)
         score = taskkit.score(case, artifact, reviewed=True)
         self.assertEqual(score["criteria"]["preserves-work"]["status"], "fail")
+
+    def test_a_runner_that_fails_or_is_missing_is_a_broken_runner(self):
+        artifact = taskkit.run_example(LEDGER, "thorough")
+        for runner in (shutil.which("false"), "/nonexistent/python3"):
+            found = patch.object(sandbox, "python", lambda path=runner: path)
+            broken = self.assertRaisesRegex(taskkit.FixtureError, "the test runner is broken")
+            with self.subTest(runner=runner), found, broken:
+                taskkit.score(LEDGER, artifact, reviewed=True)
 
     def test_the_demo_replays_and_notices_a_changed_score(self):
         with tempfile.TemporaryDirectory() as tmp:

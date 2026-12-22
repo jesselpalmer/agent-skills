@@ -88,15 +88,18 @@ def run_suite(folder, program, source, tests, seed="0", reviewed=False):
     runner = folder / "suite_runner.py"
     shutil.copy2(RUNNER, runner)
     command = [sandbox.python(), "-B", "-s", runner, project, report / "report.json", "test_added"]
-    done = sandbox.run(
-        command,
-        project,
-        read=[runner, project],
-        write=[report],
-        env={"PYTHONHASHSEED": seed},
-        timeout=15,
-        reviewed=reviewed,
-    )
+    try:
+        done = sandbox.run(
+            command,
+            project,
+            read=[runner, project],
+            write=[report],
+            env={"PYTHONHASHSEED": seed},
+            timeout=15,
+            reviewed=reviewed,
+        )
+    except OSError as error:
+        return Ran("runner-error", f"Python could not start: {error}")
     if done.timed_out:
         return Ran("runner-error", "timed out")
     try:
