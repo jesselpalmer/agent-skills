@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '66011b660152'
+    reviewed: '0c95b590f70b'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -1748,7 +1748,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '0d8fccfa48e2'
+    reviewed: '3514ec23ede3'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
