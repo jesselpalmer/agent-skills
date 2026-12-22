@@ -259,7 +259,23 @@ When you add a skill, add a scenario file in `tests/` named after it and trigger
 
 ## In CI
 
-The [Skill evals](../.github/workflows/evals.yml) workflow runs the trigger or scenario suite, or both, by hand from the Actions tab, optionally for one skill or model, and uploads the results. It needs the chosen provider's repository secret, `ANTHROPIC_API_KEY` or `CODEX_API_KEY`, and gives each key only to the runner that uses it, also when both suites run. The scenario suite needs a skill or the cross-skill choice, and at most 30 cases per job, because more with baselines and grading could take longer than a job may run. Split a larger selection with the batch input, such as `1/2`. To check a choice on your machine, give the inputs as variables: `SUITE=scenarios CROSS_SKILL=true BATCH=1/2 HAS_CLAUDE_KEY=true python3 evals/workflow_inputs.py check`. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
+The [Skill evals](../.github/workflows/evals.yml) workflow runs any of these evals by hand from the Actions tab, or with `gh workflow run evals.yml`. Anyone with write access can start one, from any branch.
+
+| Suite | Runs | Spending limit |
+| --- | --- | --- |
+| `smoke` | The [smoke check](#isolation) of Claude Code, at most 4 calls | $1, or `max_usd` |
+| `tasks` | A smoke check on the same machine, then [one comparison](#compare-two-versions-of-a-skill) of `baseline` and `candidate` for a case or a skill | $10, or `max_usd`, with $1 of it for the smoke check |
+| `triggers`, `scenarios`, `both` | The two kinds above | None. The number of calls is limited |
+| `quality` | [Quality scores](#quality-scores) | None. One judged score per skill |
+
+```sh
+gh workflow run evals.yml -f suite=smoke
+gh workflow run evals.yml -f suite=tasks -f case=coverage-outbox -f max_usd=10
+```
+
+Claude Code enforces the limit on each call from its own cost estimate, so a run can end slightly above it. Codex has no limit, so `smoke` and `tasks` refuse it there. A tasks run prints its plan before anything is spent, and stops there if a case or condition is wrong. A job has time for 16 attempts, or 8 pairs, so the 12 pairs that a decision takes need a Linux machine of your own. The report is on the run's page, and the uploaded files can be scored again with `replay`. Transcripts aren't uploaded, because anyone signed in to GitHub can download the files of a public repository.
+
+The `triggers` and `scenarios` suites can run for one skill or model. It needs the chosen provider's repository secret, `ANTHROPIC_API_KEY` or `CODEX_API_KEY`, and gives each key only to the runner that uses it, also when both suites run. The scenario suite needs a skill or the cross-skill choice, and at most 30 cases per job, because more with baselines and grading could take longer than a job may run. Split a larger selection with the batch input, such as `1/2`. To check a choice on your machine, give the inputs as variables: `SUITE=scenarios CROSS_SKILL=true BATCH=1/2 HAS_CLAUDE_KEY=true python3 evals/workflow_inputs.py check`. Anthropic suggests testing with every model you plan to use, so run it once per model when a skill changes substantially.
 
 ## Quality scores
 

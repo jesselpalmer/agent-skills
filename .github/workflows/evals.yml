@@ -1,7 +1,7 @@
 name: Skill evals
 
-# Runs the trigger and behavior evals against Claude Code or Codex, or skill-validator's
-# LLM-judged quality scores. They call a model, so they run only when started by hand and need
+# Runs the trigger and behavior evals against Claude Code or Codex, skill-validator's LLM-judged
+# quality scores, the smoke check of Claude Code or the executable tasks. They call a model, so they run only when started by hand and need
 # the chosen provider's repository secret: ANTHROPIC_API_KEY or CODEX_API_KEY. Each key reaches
 # only the step that runs that provider. evals/workflow_inputs.py checks the inputs before
 # anything is installed. The free checks, including skill-validator's offline rules, run in ci.yml.
@@ -11,10 +11,10 @@ on:
       suite:
         description: Which evals to run
         type: choice
-        options: [triggers, scenarios, both, quality]
+        options: [triggers, scenarios, both, quality, smoke, tasks]
         default: triggers
       skill:
-        description: Only this skill (blank for all; scenarios need a skill or cross-skill)
+        description: Only this skill (blank for all; scenarios and tasks need a choice)
         required: false
       cross_skill:
         description: Run the scenarios that belong to no single skill
@@ -42,6 +42,21 @@ on:
       runs:
         description: Runs per trigger query
         default: "3"
+      case:
+        description: "Tasks: only this case, such as coverage-outbox (or choose a skill)"
+        required: false
+      baseline:
+        description: "Tasks: what the agent has today (plain, current, worktree, rev:<commit> or variant:<name>)"
+        default: plain
+      candidate:
+        description: "Tasks: what to compare it with"
+        default: worktree
+      repeat:
+        description: "Tasks: pairs per case. A job has time for 16 attempts, or 8 pairs"
+        default: "1"
+      max_usd:
+        description: "Smoke and tasks: spending limit in dollars for the run (blank for 1 and 10)"
+        required: false
 
 permissions:
   contents: read
@@ -53,7 +68,7 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.suite == 'tasks' && 350 || 120 }}
     env:
       SUITE: ${{ inputs.suite }}
       SKILL: ${{ inputs.skill }}
@@ -64,8 +79,17 @@ jobs:
       GRADER_PROVIDER: ${{ inputs.grader_provider }}
       GRADER_MODEL: ${{ inputs.grader_model }}
       RUNS: ${{ inputs.runs }}
+      CASE: ${{ inputs.case }}
+      BASELINE: ${{ inputs.baseline }}
+      CANDIDATE: ${{ inputs.candidate }}
+      REPEAT: ${{ inputs.repeat }}
+      MAX_USD: ${{ inputs.max_usd }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tasks can compare the skills at any commit.
+          fetch-depth: 0
+          persist-credentials: false
       - name: Check the inputs
         id: needs
         run: python3 evals/workflow_inputs.py check
@@ -80,6 +104,12 @@ jobs:
         run: |
           npm install --global @openai/codex@0.179.0
           # Codex confines its tools with user namespaces, which Ubuntu's runners restrict.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Agents' code and Claude Code's own tools run confined, which needs these and user namespaces.
+      - if: inputs.suite == 'smoke' || inputs.suite == 'tasks'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the evals
         if: inputs.suite != 'quality'
@@ -126,5 +156,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-results
-          path: evals-out/
+          # Anyone signed in to GitHub can download these from a public repository. Transcripts stay
+          # out, because redaction can miss things and scoring again doesn't need them.
+          path: |
+            evals-out/
+            !evals-out/**/transcript.jsonl
           if-no-files-found: warn

@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
 import harness
 import providers
 import run_scenarios
+import run_tasks
 import run_triggers
 import stand_in
 import workflow_inputs
@@ -267,6 +269,7 @@ class WorkflowInputs(unittest.TestCase):
             {"SUITE": "scenarios", "CROSS_SKILL": "true", "BATCH": "2/2"},
             {"SUITE": "scenarios", "SKILL": "deliver", "PROVIDER": "codex", "GRADER_PROVIDER": "claude"},
             {"SUITE": "quality"},
+            {"SUITE": "smoke"},
         ):
             with self.subTest(env=env):
                 self.assertEqual(self.check(**env), (0, ""))
@@ -289,6 +292,18 @@ class WorkflowInputs(unittest.TestCase):
             ({"MODEL": "--dangerous"}, "not a model name"),
             ({"RUNS": "1000"}, "1 to 10"),
             ({"PROVIDER": "other"}, "Choose a provider"),
+            ({"MAX_USD": "5"}, "no spending limit"),
+            ({"SUITE": "smoke", "PROVIDER": "codex"}, "claude only"),
+            ({"SUITE": "smoke", "MAX_USD": "0"}, "above $0"),
+            ({"SUITE": "smoke", "MAX_USD": "101"}, "up to $100"),
+            ({"SUITE": "smoke", "MAX_USD": "lots"}, "not a number of dollars"),
+            ({"SUITE": "tasks"}, "Choose a case or a skill"),
+            ({"SUITE": "tasks", "CASE": "nope"}, "No task case matches"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "SKILL": "panel"}, "No task case matches"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "MAX_USD": "1"}, "Use more than $1"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "9"}, "18 attempts"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "0"}, "whole number"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "CANDIDATE": "plain"}, "two different conditions"),
         ):
             with self.subTest(env=env):
                 code, text = self.check(**env)
@@ -321,6 +336,59 @@ class WorkflowInputs(unittest.TestCase):
             command = workflow_inputs.commands(workflow_inputs.read(env))["scenario"]
             self.assertEqual(call(run_scenarios, *command[1:], "--dry-run")[0], 0)
 
+    def test_live_runs_keep_a_spending_limit(self):
+        def limits(**env):
+            found = workflow_inputs.commands(workflow_inputs.read(env))
+            for command in found.values():
+                self.assertIn("--live", command)
+            return {name: command[command.index("--max-usd") + 1] for name, command in found.items()}
+
+        self.assertEqual(limits(SUITE="smoke"), {"smoke": "1"})
+        self.assertEqual(limits(SUITE="smoke", MAX_USD="0.5"), {"smoke": "0.5"})
+        self.assertEqual(limits(SUITE="tasks", CASE="coverage-outbox"), {"smoke": "1", "task": "9"})
+        self.assertEqual(limits(SUITE="tasks", SKILL="panel", MAX_USD="4.10"), {"smoke": "1", "task": "3.1"})
+
+    def test_the_smoke_and_task_commands_parse(self):
+        """Without --live they only print a plan."""
+        env = {"SUITE": "tasks", "CASE": "coverage-outbox", "MODEL": "m", "CLAUDE_BIN": "no-such-client"}
+        with patch.dict(os.environ, {"CLAUDE_BIN": "no-such-client"}):
+            for name, command in workflow_inputs.commands(workflow_inputs.read(env)).items():
+                code, *printed = call(run_tasks, *(part for part in command[1:] if part != "--live"))
+                self.assertEqual(code, 0, name)
+                self.assertIn("Nothing was started", "".join(map(str, printed)))
+
+    def test_a_wrong_condition_is_refused_before_anything_is_spent(self):
+        env = {"PATH": os.environ["PATH"], "SUITE": "tasks", "CASE": "coverage-outbox", "HAS_CLAUDE_KEY": "true"}
+        for candidate, expected in (("worktree", 0), ("variant:nope", 2), ("rev:0000000", 2), ("--live", 2)):
+            with self.subTest(candidate=candidate), redirect_stdout(StringIO()):
+                started = []
+
+                def quietly(command, env, check, started=started):
+                    started.append((command, env))
+                    return subprocess.run(command, env=env, check=check, capture_output=True)
+
+                with patch.object(workflow_inputs, "subprocess", Mock(run=quietly)):
+                    self.assertEqual(workflow_inputs.check({**env, "CANDIDATE": candidate}), expected)
+                (command, seen), *rest = started
+                self.assertEqual(rest, [])
+                self.assertNotIn("--live", command)
+                self.assertNotIn("ANTHROPIC_API_KEY", seen)
+
+    def test_the_findings_reach_the_page_of_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, page = Path(tmp), Path(tmp) / "page.md"
+            (root / workflow_inputs.TASKS_OUT).mkdir(parents=True)
+            (root / workflow_inputs.READINESS).write_text('{"tool-sandbox": "passed"}', encoding="utf-8")
+            (root / workflow_inputs.TASKS_OUT / "report.md").write_text("# The comparison\n", encoding="utf-8")
+            with patch.object(workflow_inputs.harness, "ROOT", root):
+                workflow_inputs.summarize({"GITHUB_STEP_SUMMARY": str(page)})
+            self.assertIn('"tool-sandbox": "passed"', page.read_text(encoding="utf-8"))
+            self.assertIn("# The comparison", page.read_text(encoding="utf-8"))
+
+    def test_the_workflow_keeps_transcripts_private(self):
+        text = (ROOT / ".github/workflows/evals.yml").read_text(encoding="utf-8")
+        self.assertIn("!evals-out/**/transcript.jsonl", text)
+
     def test_the_workflow_gives_each_step_only_its_keys(self):
         text = (ROOT / ".github/workflows/evals.yml").read_text(encoding="utf-8")
         job, steps = text.split("    steps:\n")
@@ -328,7 +396,17 @@ class WorkflowInputs(unittest.TestCase):
         for step in steps.split("      - "):
             if "npm install" in step or "go install" in step or "actions/" in step:
                 self.assertNotIn("secrets.", step)
-        for name in ("SUITE", "SKILL", "CROSS_SKILL", "BATCH", "PROVIDER", "GRADER_PROVIDER", "MODEL", "RUNS"):
+        for name in (
+            "SUITE",
+            "SKILL",
+            "CROSS_SKILL",
+            "BATCH",
+            "PROVIDER",
+            "GRADER_PROVIDER",
+            "MODEL",
+            "RUNS",
+            "MAX_USD",
+        ):
             self.assertIn(f"{name}: ${{{{ inputs.", job)
         self.assertNotIn("${{ inputs.", steps.replace("if: ${{ inputs.", ""))
 
