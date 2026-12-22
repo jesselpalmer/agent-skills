@@ -441,6 +441,7 @@ def evaluate(whole, pairs, own_grader, args, parser):
         return harness.EXIT_UNFINISHED
     if not args.resume:
         # What an earlier selection left here must not pass for this one's results after an interruption.
+        (args.out / "benchmark.json").unlink(missing_ok=True)
         for _, case in pairs:
             for config in ("with_skill", "without_skill"):
                 (args.out / case["id"] / config / "grading.json").unlink(missing_ok=True)

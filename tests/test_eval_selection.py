@@ -122,6 +122,12 @@ class Selection(unittest.TestCase):
         for condition in ("plain", "variant:none"):
             self.assertEqual(call(run_scenarios, "--condition", condition, "--dry-run")[0], 2)
 
+    def test_a_condition_without_the_tested_skill_is_refused(self):
+        with patch.object(run_scenarios.conditions, "build", side_effect=lambda name, folder: folder.mkdir()):
+            code, text = call(run_scenarios, "--skill", "deps", "--condition", "current", "--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("current has no skill named deps", text)
+
     def test_the_export_keeps_its_group_for_cross_skill_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             call(run_scenarios, "--cross-skill", "--export", tmp)
@@ -198,6 +204,7 @@ class Batches(unittest.TestCase):
         with patch.object(harness, "run_pool", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self.run_batch(1, "--model", "new")
         self.assertEqual(self.check(1)[0], 1)
+        self.assertFalse((self.tmp / "1/benchmark.json").exists())
         before = len(self.calls)
         self.assertEqual(self.run_batch(1, "--model", "new", "--resume")[0], 0)
         self.assertEqual(len(self.calls) - before, 1 + 2 * len(harness.take_batch(CROSS, 1, 2)))

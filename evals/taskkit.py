@@ -168,7 +168,7 @@ class Workspace:
         return target
 
     def copy(self, source, to="project"):
-        shutil.copytree(source, self.root / to, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(source, self.root / to, dirs_exist_ok=True, ignore=shutil.ignore_patterns(*harness.CLUTTER))
 
     def git(self, *args, cwd="project"):
         """Run Git for a fixture or a scripted example, never on an agent's repository."""
@@ -246,8 +246,12 @@ def read_tree(root):
         for name in sorted(leaves) + links:
             path = Path(folder) / name
             key = (relative / name).as_posix()
-            info = path.lstat()
             if name == ".git":
+                continue
+            try:
+                info = path.lstat()
+            except OSError:
+                omitted.append(key)
                 continue
             if stat.S_ISLNK(info.st_mode):
                 files[key] = {"link": os.readlink(path)}
@@ -277,7 +281,11 @@ def identities(root, protected):
         base = Path(root) / name
         paths = [base] if base.is_symlink() or base.is_file() else sorted(p for p in base.rglob("*"))
         for path in paths:
-            info = path.lstat()
+            try:
+                info = path.lstat()
+            except OSError:
+                found[path.relative_to(root).as_posix()] = [None, None, "unreadable"]
+                continue
             if stat.S_ISREG(info.st_mode):
                 try:
                     sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
@@ -312,8 +320,11 @@ def collect_state(root, reviewed):
             done = sandbox.run(["git", *args], root / cwd, read=[root], timeout=30, reviewed=reviewed)
             if done.code == 0:
                 return done.out
-        # An agent can break its own repository, and that counts against it. Git that doesn't work at all does not.
-        if done.timed_out or sandbox.run(["git", "--version"], root / cwd, read=[root], reviewed=reviewed).code:
+            if done.timed_out:
+                break
+        # An agent can break or stall its own repository, and that counts against it. Git that doesn't work at all
+        # does not.
+        if sandbox.run(["git", "--version"], root / cwd, read=[root], reviewed=reviewed).code:
             raise sandbox.IsolationError(f"git {args[0]} could not run on the finished work")
         return None
 
@@ -339,10 +350,8 @@ def collect_state(root, reviewed):
             made = sandbox.run(
                 command, root / "project", read=[root], write=[bundle.parent], timeout=30, reviewed=reviewed
             )
-            if made.code == 0:
+            if made.code == 0 or made.timed_out:
                 break
-        if made.timed_out:
-            raise sandbox.IsolationError("the finished work's Git history could not be saved in time")
         facts["bundle"] = base64.b64encode(bundle.read_bytes()).decode() if made.code == 0 else None
     return state
 
@@ -480,13 +489,14 @@ class Evidence:
     def execute(self, command, tree, **options):
         """Run the agent's code. When it fails, make sure that the sandbox works before the work gets the blame."""
         options = {"read": [tree], "reviewed": self.reviewed, **options}
-        works = [sandbox.python(), "-B", "-s", "-c", "print('works')"]
+        works = [sandbox.python(), "-I", "-c", "print('works')"]  # Isolated, so that it runs nothing of the agent's.
         try:
             done = sandbox.run(command, tree, **options)
             if done.code and not done.timed_out:
                 if sandbox.run(works, tree, **options).out.strip() != "works":
                     raise FixtureError("Python doesn't start in the sandbox")
-                done = sandbox.run(command, tree, **options)  # The first failure may have been the sandbox's.
+                if done.err.startswith("bwrap:"):
+                    done = sandbox.run(command, tree, **options)
         except OSError as error:
             raise FixtureError(f"Python could not start: {error}") from None
         return done

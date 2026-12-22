@@ -203,6 +203,6 @@ def compare(plan, rows, baseline, candidate, out):
         if score and not why:
             why = "; ".join(f"{k}: {v['detail']}" for k, v in score["criteria"].items() if v["status"] != "pass")
         lines.append(f"- {item['case']}, {item['condition']}, run {item['repetition']}: **{item['verdict']}**. {why}")
-        if item["path"] and score:
+        if score and score["criteria"]:
             lines.append(f"  Score it again: `python3 evals/run_tasks.py replay {out}/{item['path']}`")
     return data, "\n".join(lines) + "\n"

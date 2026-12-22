@@ -59,9 +59,12 @@ def write_json(path, value):
 
 def read_json(path):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        found = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise taskkit.ArtifactError(f"can't read {path}: {error}") from None
+    if not isinstance(found, dict):
+        raise taskkit.ArtifactError(f"{path} holds no JSON object")
+    return found
 
 
 def choose(cases, args):
@@ -174,6 +177,9 @@ def find_artifacts(path):
     found = [path] if path.is_file() else sorted(path.rglob("artifact.json"))
     if not found:
         raise taskkit.ArtifactError(f"there is no artifact.json in {path}")
+    for score in sorted(path.rglob("score.json")) if path.is_dir() else ():
+        if not score.with_name("artifact.json").is_file():
+            print(f"SKIPPED  {score.parent}: its work was never recorded")
     return found
 
 
@@ -183,7 +189,7 @@ def replay(args):
     for path in find_artifacts(args.path):
         try:
             artifact = read_json(path)
-            case = cases.get(artifact.get("case") if isinstance(artifact, dict) else None)
+            case = cases.get(artifact.get("case"))
             if not case:
                 raise taskkit.ArtifactError("it names no case in this checkout")
             score = taskkit.rescore(case, artifact)

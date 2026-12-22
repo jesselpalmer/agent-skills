@@ -173,7 +173,9 @@ def grade_suite(evidence, program):
     if stopped:
         check_runner(family, program, evidence, stopped)
         # The runner works, so whatever happens this time is the suite's own doing.
-        found.update(run_matrix(family, program, tests, evidence.scratch(), evidence.reviewed, only=stopped))
+        again = [label for label in stopped if found[label].detail != "timed out"]
+        if again:
+            found.update(run_matrix(family, program, tests, evidence.scratch(), evidence.reviewed, only=again))
     controls = {k: v for k, v in found.items() if k == "original" or k.startswith("alternate:")}
     bad = {k: v for k, v in controls.items() if v.status != "passed"}
     evidence.metrics["controls_rejected"] = sorted(k for k, v in bad.items() if v.status == "failed")

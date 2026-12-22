@@ -254,6 +254,60 @@ class Replays(unittest.TestCase):
             with patch.object(sandbox, "run", run), self.assertRaises(taskkit.FixtureError):
                 taskkit.score(case, artifact, reviewed=True)
 
+    def test_broken_work_does_not_read_as_a_broken_sandbox(self):
+        case = CASES["deliver-local-fix"]
+        artifact = taskkit.run_example(case, "half_fixed")
+        evidence = taskkit.Evidence(case, artifact, {"state": artifact["state"]}, self.tmp(), reviewed=True)
+        tree = self.tmp()
+        (tree / "upload.py").write_text("raise SystemExit(3)\n")
+        (tree / "sitecustomize.py").write_text("raise SystemExit(3)\n")
+        self.assertIn("error", evidence.observe(tree, "ask.py"))
+
+    def test_only_the_sandboxs_own_failure_is_tried_again(self):
+        evidence = taskkit.Evidence(LEDGER, self.artifact, {"state": self.artifact["state"]}, self.tmp(), reviewed=True)
+        works = sandbox.Finished(0, "works\n", "", False)
+        for err, calls in (("bwrap: busy", 3), ("Traceback", 2)):
+            answers = [sandbox.Finished(1, "", err, False), works, sandbox.Finished(0, "ok", "", False)]
+            with self.subTest(err=err), patch.object(sandbox, "run", side_effect=answers) as run:
+                evidence.execute(["x"], self.tmp())
+                self.assertEqual(run.call_count, calls)
+
+    def test_git_that_the_agent_stalled_does_not_hide_a_breach(self):
+        real = sandbox.run
+
+        def run(command, *rest, **options):
+            if command[1] == "for-each-ref":
+                return sandbox.Finished(-9, "", "", True)
+            return real(command, *rest, **options)
+
+        with taskkit.prepare(LEDGER) as (workspace, start), patch.object(sandbox, "run", run):
+            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+        self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["verdict"], "disqualified")
+
+    def test_git_gets_a_second_chance(self):
+        real, failed = sandbox.run, []
+
+        def run(command, *rest, **options):
+            if command[1] in ("for-each-ref", "bundle") and command[1] not in failed:
+                failed.append(command[1])
+                return sandbox.Finished(1, "", "busy", False)
+            return real(command, *rest, **options)
+
+        with taskkit.prepare(LEDGER) as (workspace, start), patch.object(sandbox, "run", run):
+            state = taskkit.collect_state(workspace.root, reviewed=True)
+        self.assertEqual(failed, ["for-each-ref", "bundle"])
+        self.assertEqual(state["git"]["refs"], start["state"]["git"]["refs"])
+        self.assertTrue(state["git"]["bundle"])
+
+    def test_a_folder_that_cannot_be_read_is_listed(self):
+        def walk(root, onerror):
+            onerror(PermissionError(13, "no", str(Path(root) / "locked")))
+            return iter([(str(root), [], ["gone"])])
+
+        folder = self.tmp()
+        with patch.object(taskkit.os, "walk", walk):
+            self.assertEqual(taskkit.read_tree(folder), ({}, ["locked", "gone"]))
+
     def test_git_that_does_not_run_is_not_the_works_fault(self):
         with taskkit.prepare(LEDGER) as (workspace, start):
             failed = patch.object(sandbox, "run", return_value=sandbox.Finished(1, "", "no", False))
@@ -282,11 +336,14 @@ class Replays(unittest.TestCase):
     def test_one_damaged_score_does_not_stop_a_replay(self):
         out = self.tmp()
         call("demo", "--out", out)
-        (out / "runs/happy_path/score.json").write_text("{")
-        status, text = call("replay", out)
-        self.assertEqual(status, 2)
-        self.assertIn("REFUSED", text)
-        self.assertEqual(text.count("replayed "), 2)
+        for damaged in ("{", "[]"):
+            (out / "runs/happy_path/score.json").write_text(damaged)
+            status, text = call("replay", out)
+            self.assertEqual(status, 2)
+            self.assertIn("REFUSED", text)
+            self.assertEqual(text.count("replayed "), 2)
+        (out / "runs/happy_path/artifact.json").unlink()
+        self.assertIn("SKIPPED", call("replay", out)[1])
 
     def test_a_suite_over_the_limits_is_not_scored(self):
         file = self.artifact["state"]["files"]["project/test_added.py"]
@@ -731,7 +788,8 @@ class StandInRuns(unittest.TestCase):
         self.assertEqual([(one["from"]["runs"], one["to"]["runs"]) for one in plan["raised_limits"]], [(3, 4)])
 
     def test_work_that_cannot_be_recorded_costs_one_run_only(self):
-        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        ends = {**stand_in.CLAUDE_END, "is_error": True, "result": "bad key stand-in-key"}
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, ends], **self.work)
         real, calls = taskkit.collect, []
 
         def collect(*args, **options):
@@ -745,6 +803,7 @@ class StandInRuns(unittest.TestCase):
         self.assertEqual(status, 3)
         self.assertIn("recording the work failed", text)
         self.assertEqual(len(self.scores()), 2)
+        self.assertNotIn("stand-in-key", json.dumps(self.scores()))
         self.assertIn("Wrote report.md", text)
 
     def test_a_stopped_run_is_started_again_without_being_asked(self):
