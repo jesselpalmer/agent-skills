@@ -419,7 +419,9 @@ class SignIns(Isolated):
         gone = patch.object(sandbox, "probe", return_value="no isolation here")
         with patch.dict(os.environ, bare, clear=True), gone:
             self.assertEqual(call("list")[0], 0)
-            status, text = call("run", "--case", "coverage-ledger", "--out", self.tmp / "o")
+            # The default conditions read an older commit, which a shallow clone doesn't have.
+            pair = ("--condition", "plain", "--condition", "worktree")
+            status, text = call("run", "--case", "coverage-ledger", *pair, "--out", self.tmp / "o")
             self.assertEqual(status, 0, text)
             self.assertEqual(self.log(), [])
 
