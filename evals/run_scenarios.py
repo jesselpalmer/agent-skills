@@ -3,7 +3,8 @@
 
 Each case runs twice in a fresh session: once with every codepail skill
 installed and once without any (the baseline), as Anthropic's skill-creator does. The
-agent may read but not run commands or change files, so it simulates its decisions.
+agent may read but not change files, so it simulates its decisions. Codex reads by running
+commands in a read-only sandbox, and Claude Code gets no shell.
 A case whose prompt starts with a skill call, such as `prune all`, tells the agent that
 the user invoked that skill directly. A separate grader session then checks each sentence
 of the expected behavior against the response and gives evidence. Each run's files use
@@ -313,6 +314,9 @@ def cannot_resume(out, selection):
         saved = json.loads((out / "selection.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return f"there is nothing to resume in {out}"
+    calls = (saved.get("settings", {}).get("max_calls"), selection["settings"]["max_calls"])
+    if None not in calls and calls[1] > calls[0]:
+        saved = {**saved, "settings": {**saved["settings"], "max_calls": calls[1]}}  # This limit may go up.
     if saved == selection:
         return None
     changed = sorted(key for key in selection if saved.get(key) != selection[key])

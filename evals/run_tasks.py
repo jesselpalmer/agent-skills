@@ -289,7 +289,7 @@ class Budget:
         self.limits = limits
         self.lock = threading.Lock()
         lines = self.path.read_text(encoding="utf-8").splitlines() if self.path.exists() else []
-        self.used = [json.loads(line) for line in lines if line.strip()]
+        self.used = [self.entry(line) for line in lines if line.strip()]
 
     def start(self, name):
         """This attempt's entry, or None when a limit is reached."""
@@ -298,10 +298,23 @@ class Budget:
             if len(self.used) >= self.limits["runs"] or share == 0:
                 return None
             attempt = {"run": name, "attempt": sum(item["run"] == name for item in self.used) + 1, "usd": share}
+            torn = self.path.exists() and self.path.read_bytes()[-1:] not in (b"", b"\n")
             with self.path.open("a", encoding="utf-8") as file:
+                file.write("\n" if torn else "")
                 file.write(json.dumps({**attempt, "started": int(time.time())}) + "\n")
             self.used.append(attempt)
             return attempt
+
+    def entry(self, line):
+        try:
+            return json.loads(line)
+        except ValueError:
+            # Cut off by a crash. The attempt may have run, so it counts in full.
+            return {
+                "run": None,
+                "attempt": 0,
+                "usd": self.limits.get("usd") and self.limits["usd"] / self.limits["runs"],
+            }
 
     @staticmethod
     def first_share(limits):
@@ -392,7 +405,7 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd):
             "skills": skill_use(case, plan, supplied, outcome),
             "events": outcome.events,
         }
-        artifact = taskkit.collect(case, workspace, start, run)
+        artifact = taskkit.collect(case, workspace, start, run, literals=provider.secrets())
     write_json(folder / "artifact.json", artifact)
     try:
         score = taskkit.score(case, artifact)
@@ -469,7 +482,7 @@ def run(args):
     earlier = read_json(saved) if saved and saved.exists() else None
     limits = merge_limits(args, earlier, order)
     if Budget.first_share(limits) == 0:
-        raise conditions.ConditionError(f"${args.max_usd:g} is too little for {limits['runs']} attempts")
+        raise conditions.ConditionError(f"${limits['usd']:g} is too little for {limits['runs']} attempts")
     with tempfile.TemporaryDirectory(prefix="codepail-conditions-") as tmp:
         folders = {name: Path(tmp) / str(number) for number, name in enumerate(names)}
         built = {name: conditions.build(name, folder) for name, folder in folders.items()}
@@ -480,6 +493,8 @@ def run(args):
                 plan["raised_limits"] = [*plan["raised_limits"], {"from": earlier["limits"], "to": limits}]
                 earlier = {**earlier, "limits": limits, "raised_limits": plan["raised_limits"]}
             differ = changed_settings(earlier, plan)
+            if earlier["limits"]["seconds"] != limits["seconds"]:
+                differ = [*(name for name in differ if name != "limits"), "timeout"]
             if differ:
                 raise conditions.ConditionError(
                     f"{args.out} holds an experiment with a different {', '.join(differ)}. "
@@ -508,7 +523,7 @@ def run(args):
                 name = run_id(*item)
                 attempt = budget.start(name)
                 if attempt is None:
-                    print(f"{name}: not started. {used_up(limits)}", flush=True)
+                    print(f"{name}: not started. {used_up(budget)}", flush=True)
                     return
                 folder = args.out / "runs" / name / f"attempt-{attempt['attempt']}"
                 case = next(case for case in chosen if case.id == case_id)
@@ -519,11 +534,18 @@ def run(args):
     return report(args.out, args)
 
 
-def used_up(limits):
-    usd = f" and a higher --max-usd than {limits['usd']:g}" if limits["usd"] else ""
+def used_up(budget):
+    """Which limit stopped an attempt, and how to go on."""
+    limits = budget.limits
+    if len(budget.used) >= limits["runs"]:
+        more = f", and a higher --max-usd than {limits['usd']:g} to pay for it" if limits["usd"] else ""
+        return (
+            f"The limit of {limits['runs']} attempts is used up. To go on, run the same command with a higher "
+            f"--max-runs than {limits['runs']}{more}"
+        )
     return (
-        f"The limit of {limits['runs']} attempts is used up. To go on, run the same command with a higher "
-        f"--max-runs than {limits['runs']}{usd}"
+        f"All of the ${limits['usd']:g} was promised to earlier attempts. To go on, run the same command with a "
+        f"higher --max-usd than {limits['usd']:g}"
     )
 
 

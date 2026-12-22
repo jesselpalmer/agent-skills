@@ -113,6 +113,12 @@ class Provider:
         self.stand_in = secret is not None
         self.secret = secret or os.environ.get(self.key, "")
 
+    def secrets(self):
+        """The exact values that must never be saved: the key, and any sign-in for a proxy."""
+        proxies = [os.environ.get(name, "") for name in NETWORK if name.lower().endswith("_proxy")]
+        found = [match[1] for proxy in proxies if (match := re.search(r"//([^/@]+)@", proxy))]
+        return [value for value in (self.secret, *found) if value]
+
     def path(self):
         return shutil.which(self.binary) or self.binary
 
@@ -125,6 +131,7 @@ class Provider:
                 text=True,
                 timeout=30,
                 stdin=subprocess.DEVNULL,
+                env={name: os.environ[name] for name in ("PATH", "HOME", "LANG") if name in os.environ},
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -142,7 +149,7 @@ class Provider:
         except OSError as error:
             return failure("client-error", error)
         if keep:
-            lines = [json.dumps(taskkit.redact(event)) for event in done.events]
+            lines = [json.dumps(taskkit.redact(event, self.secrets())) for event in done.events]
             Path(keep).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
         if harness.STOPPING.is_set():
             return failure("cancelled", "the runner was interrupted")

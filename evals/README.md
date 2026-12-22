@@ -64,7 +64,7 @@ That asks what `coverage` adds to no skill at all, once. It shows how a comparis
 - By default the agent gets the skill and what it requires. `--toolbox full` gives it every skill.
 - `--repeat`, `--seed`, `--model` and `--effort` are saved with the results. The order of the conditions is shuffled from the seed.
 - `--max-runs` counts every attempt, and is the number of planned runs unless you set it. `--timeout` limits each one. `--max-usd` is shared equally between the attempts. Codex has no spending limit, so `--max-usd` is refused there.
-- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, with `--retry-errors` to try errors again. Attempts already made still count, so either may need a higher `--max-runs`, and `--max-usd` if you set one. Limits can only go up, and `experiment.json` lists each change. Any other changed setting, skill or case is refused: use a new `--out`.
+- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, with `--retry-errors` to try errors again. Attempts already made still count, so either may need a higher `--max-runs`, and `--max-usd` if you set one. Those two can only go up, and `experiment.json` lists each change. Any other changed setting, `--timeout` included, or a changed skill or case is refused: use a new `--out`.
 
 ### Read a result
 
@@ -78,7 +78,7 @@ That asks what `coverage` adds to no skill at all, once. It shows how a comparis
 
 `compare` pairs runs of the same case and repetition. Only pairs with two scored runs count as won, tied or lost. The rest are listed as incomplete, with the reason. A report with incomplete pairs is a partial result: the pairs it has are real, and the missing ones could change the answer. An `error` can be retried. A `blocked` or `unverified` run can't, so find out why, and start a new experiment once the cause is gone.
 
-The decision rule is saved when the experiment starts, so it can't move afterwards. The report keeps the default unless all pairs are complete, there are at least 12, the candidate broke no critical rule, false alarms didn't rise, and it either won 4 more pairs than it lost (`--goal better`) or lost none and used at least 15% less in the median pair (`--goal cheaper`). Less means tokens, with everything read from or written to the cache, or seconds when tokens are unknown. These are this project's own bars, not a statistical test, and a dozen runs say little about other tasks.
+The decision rule is saved when the experiment starts, so it can't move afterwards. The report keeps the default unless all pairs are complete, there are at least 12, the candidate broke no critical rule, false alarms didn't rise, and it either won 4 more pairs than it lost (`--goal better`) or lost none, passed at least half of its runs and used at least 15% less in the median pair (`--goal cheaper`). Less means tokens, with everything read from or written to the cache, or seconds when tokens are unknown. These are this project's own bars, not a statistical test, and a dozen runs say little about other tasks.
 
 `compare` trusts the scores saved with the runs. `replay` scores them again.
 
@@ -211,7 +211,7 @@ python3 evals/run_scenarios.py --cross-skill --batch 2/2 --out evals-out/cross-2
 python3 evals/run_scenarios.py --cross-skill --check-batches evals-out/cross-1 evals-out/cross-2
 ```
 
-A batch goes by what each case says, not by its row, so moving rows changes nothing. When a case is edited, added or removed, the selection's digest changes, and `--resume` and `--check-batches` refuse to mix old and new results. `--resume` finishes an interrupted batch, `--max-cases` refuses a selection that is too large, and `--max-calls` limits model calls across resumes.
+A batch goes by what each case says, not by its row, so moving rows changes nothing. When a case is edited, added or removed, the selection's digest changes, and `--resume` and `--check-batches` refuse to mix old and new results. `--resume` finishes an interrupted batch, `--max-cases` refuses a selection that is too large, and `--max-calls` limits model calls across resumes. A resume may raise it.
 
 ### Results
 

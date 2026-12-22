@@ -100,10 +100,13 @@ def run_suite(folder, program, source, tests, seed="0", reviewed=False):
     if done.timed_out:
         return Ran("runner-error", "timed out")
     try:
-        summary = read_report(report / "report.json")
-        failed, passed = summary["failed"], summary["passed"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return Ran("runner-error", " ".join(done.err.split())[-200:] or "no report")
+        return classify(read_report(report / "report.json"))
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
+        return Ran("runner-error", " ".join(done.err.split())[-200:] or "no usable report")
+
+
+def classify(summary):
+    failed, passed = summary["failed"], summary["passed"]
     if summary["load_errors"]:
         return Ran("broken", str(summary["load_errors"][0]))
     if failed or summary["unexpected_successes"]:

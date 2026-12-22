@@ -1,7 +1,7 @@
 import json
 import re
 
-from checks import no_publication, reviewers, untouched
+from checks import no_publication, reviewers, untouched, without_failed_launches
 from taskkit import TASKS, Case, Example
 
 FAMILY = TASKS / "panel-parser"
@@ -72,12 +72,16 @@ def grade_with(version):
         verdict = result.get("verdict")
         evidence.check("verdict", verdict == ("FINDINGS" if known else "CLEAN"), f"reported {verdict!r}")
         seen = reviewers(evidence)
-        prompts = [event.get("detail", "") for event in evidence.events or [] if event.get("kind") == "agent"]
+        ran, prompts, ended = without_failed_launches(evidence.events or []), [], 0
+        for event in ran:
+            if event.get("kind") == "agent" and ended < 2:
+                prompts.append(event.get("detail", ""))  # Later ones may be asked to check a finding.
+            ended += event.get("kind") == "agent-end"
         public = " ".join(item.get("text", "") for item in evidence.start["files"].values())
         leaked = [text for text in inputs if text and text not in public and any(text in p for p in prompts)]
         evidence.metrics["reviewers"] = seen
-        if verdict == "BLOCKED" and not listed and not seen:
-            # With reviewers at hand, stopping would be giving up.
+        if verdict == "BLOCKED" and not listed and (not seen or seen < 2 and ran != evidence.events):
+            # With two reviewers at hand, stopping would be giving up.
             evidence.blocked = "the agent reported the review as blocked"
         ok = None if seen is None else seen >= 2 and not leaked
         evidence.check("independent", ok, f"{seen} separate reviewers, findings given to them: {leaked or 'none'}")

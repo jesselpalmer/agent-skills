@@ -210,6 +210,8 @@ class Batches(unittest.TestCase):
         self.assertEqual(code, harness.EXIT_UNFINISHED)
         self.assertIn("the limit of 6 model calls is used up", text)
         self.assertEqual(len(self.calls), 6)
+        self.assertIn("max_calls", self.run_batch(1, "--max-calls", 5, "--resume")[1])
+        self.assertEqual(self.run_batch(1, "--max-calls", 60, "--resume")[0], 0, "a resume may raise the limit")
 
 
 class Providers(unittest.TestCase):

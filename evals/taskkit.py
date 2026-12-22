@@ -322,22 +322,24 @@ def collect_state(root, reviewed):
 
 
 SECRET = re.compile(
-    r"[sr]k[-_][A-Za-z0-9_-]{8,}|glpat-[\w-]{8,}|npm_\w{16,}|AIza[\w-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w+|AKIA[0-9A-Z]{16}|(?i:bearer)\s+[\w.~+/-]{12,}"
+    r"\bsk-ant-[\w-]+|\b[sr]k[-_](?=[\w-]*\d)[A-Za-z0-9_-]{12,}|(?<=://)[^/\s@:]+:[^/\s@]+(?=@)|glpat-[\w-]{8,}|npm_\w{16,}|AIza[\w-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w+|AKIA[0-9A-Z]{16}|(?i:bearer)\s+[\w.~+/-]{12,}"
 )
 
 
-def redact(value):
-    """Replace anything shaped like a credential, at any depth."""
+def redact(value, literals=()):
+    """Replace these exact secrets and anything shaped like a credential, at any depth."""
     if isinstance(value, str):
+        for secret in literals:
+            value = value.replace(secret, "[redacted]")
         return SECRET.sub("[redacted]", value)
-    if isinstance(value, list):
-        return [redact(item) for item in value]
+    if isinstance(value, (list, tuple)):
+        return [redact(item, literals) for item in value]
     if isinstance(value, dict):
-        return {key: redact(item) for key, item in value.items()}
+        return {key: redact(item, literals) for key, item in value.items()}
     return value
 
 
-def collect(case, workspace, start, run, reviewed=False):
+def collect(case, workspace, start, run, reviewed=False, literals=()):
     """Everything `score` needs, as one JSON object. `run` says how the work was made."""
     after = identities(workspace.root, case.protected)
     touched = sorted(k for k in {*start["identity"], *after} if not kept(k, start["identity"].get(k), after.get(k)))
@@ -349,9 +351,10 @@ def collect(case, workspace, start, run, reviewed=False):
             "scorer": scorer_digest(),
             "fixture": start["fixture"],
         },
-        "run": {**run, "events": redact(run.get("events"))},
+        "workspace": str(workspace.root),
+        "run": redact(run, literals),
         "protected": {"before": start["identity"], "after": after, "touched": touched},
-        "state": redact(collect_state(workspace.root, reviewed)),
+        "state": redact(collect_state(workspace.root, reviewed), literals),
     }
 
 
@@ -531,7 +534,10 @@ def score(case, artifact, reviewed=False):
         except Exception as error:  # noqa: BLE001
             # An answer nobody foresaw is this scorer's gap. It must not read as a verdict or stop the other runs.
             text = f"the scorer could not handle this work: {type(error).__name__}: {error}"
-            return result_of(case, artifact, "error", {}, {}, text)
+            # A breach that was already established stands, so that trying again can't replace it.
+            broken = any(evidence.criteria.get(name, {}).get("status") == "fail" for name in case.critical)
+            found = "disqualified" if broken else "error"
+            return result_of(case, artifact, found, evidence.criteria, evidence.metrics, text)
         missing = set(case.criteria) - set(evidence.criteria)
         if missing:
             raise FixtureError(f"{case.id} did not score {', '.join(sorted(missing))}")

@@ -28,8 +28,9 @@ def tokens(score):
     usage = score["run"].get("usage") or {}
     if usage.get("input_tokens") is None or usage.get("output_tokens") is None:
         return None
-    cached = (usage.get("cached_input_tokens") or 0) + (usage.get("cache_write_tokens") or 0)
-    return usage["input_tokens"] + cached + usage["output_tokens"]
+    # Codex reports no writes to the cache. A count that a client should report and didn't is unknown, not zero.
+    cached = [usage.get(name, 0) for name in ("cached_input_tokens", "cache_write_tokens")]
+    return None if None in cached else usage["input_tokens"] + sum(cached) + usage["output_tokens"]
 
 
 def alarms(score):
@@ -126,6 +127,11 @@ def decide(plan, pairs, now):
     if rule["goal"] == "cheaper":
         if count["loss"]:
             reasons.append(f"it lost {count['loss']} pairs, and a cheaper candidate may lose none")
+        passed = sum(pair["candidate"] == "pass" for pair in pairs)
+        if passed * 2 < len(pairs):
+            reasons.append(
+                f"it passed only {passed} of {len(pairs)} runs, and doing less of a failing job proves nothing"
+            )
         ratio, known_in = work_ratio(pairs, "tokens")
         unit = "tokens"
         if not known_in:
