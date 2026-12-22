@@ -87,7 +87,7 @@ of the smoke check. The check makes at most four short calls with harmless files
 
 ```sh
 python3 evals/run_tasks.py doctor
-python3 evals/run_tasks.py smoke --provider claude --max-usd 1
+python3 evals/run_tasks.py smoke --provider claude --max-usd 4
 ```
 
 Not known until then: whether Claude Code reports the cost of a continued session for that call alone or for the whole

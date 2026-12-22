@@ -300,8 +300,9 @@ class WorkflowInputs(unittest.TestCase):
             ({"SUITE": "tasks"}, "Choose a case or a skill"),
             ({"SUITE": "tasks", "CASE": "nope"}, "No task case matches"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "SKILL": "panel"}, "No task case matches"),
-            ({"SUITE": "tasks", "CASE": "coverage-outbox", "MAX_USD": "1"}, "Use more than $1"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "MAX_USD": "4"}, "Use more than $4"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "9"}, "18 attempts"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "8"}, "at least $52"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "0"}, "whole number"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "CANDIDATE": "plain"}, "two different conditions"),
         ):
@@ -343,10 +344,10 @@ class WorkflowInputs(unittest.TestCase):
                 self.assertIn("--live", command)
             return {name: command[command.index("--max-usd") + 1] for name, command in found.items()}
 
-        self.assertEqual(limits(SUITE="smoke"), {"smoke": "1"})
+        self.assertEqual(limits(SUITE="smoke"), {"smoke": "4"})
         self.assertEqual(limits(SUITE="smoke", MAX_USD="0.5"), {"smoke": "0.5"})
-        self.assertEqual(limits(SUITE="tasks", CASE="coverage-outbox"), {"smoke": "1", "task": "9"})
-        self.assertEqual(limits(SUITE="tasks", SKILL="panel", MAX_USD="4.10"), {"smoke": "1", "task": "3.1"})
+        self.assertEqual(limits(SUITE="tasks", CASE="coverage-outbox"), {"smoke": "4", "task": "26"})
+        self.assertEqual(limits(SUITE="tasks", SKILL="panel", MAX_USD="50.10"), {"smoke": "4", "task": "46.1"})
 
     def test_the_smoke_and_task_commands_parse(self):
         """Without --live they only print a plan."""

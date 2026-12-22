@@ -22,10 +22,12 @@ import taskkit
 
 SUITES = ("triggers", "scenarios", "both", "quality", "smoke", "tasks")
 # Suites with a spending limit, and the limit in dollars when none is given.
-LIMITS = {"smoke": 1, "tasks": 10}
+LIMITS = {"smoke": 4, "tasks": 30}
 LARGEST_LIMIT = 100
 # What a tasks run sets aside of its limit for the smoke check that comes first.
-SMOKE_SHARE = 1
+SMOKE_SHARE = 4
+# Each attempt gets an equal part of the rest. With less than this it would likely be cut short, which shows nothing.
+ATTEMPT_SHARE = 3
 READINESS = "evals-out/readiness-claude.json"
 TASKS_OUT = "evals-out/tasks"
 # Attempts take up to 20 minutes each, one at a time, and the job stops after 350 minutes.
@@ -107,6 +109,9 @@ def task_command(given, limit):
     attempts = len(cases) * 2 * int(given["repeat"])
     if attempts > MAX_ATTEMPTS:
         raise InputError(f"That is {attempts} attempts, and a job has time for {MAX_ATTEMPTS}. Choose fewer")
+    if limit < attempts * ATTEMPT_SHARE:
+        least = SMOKE_SHARE + attempts * ATTEMPT_SHARE
+        raise InputError(f"{attempts} attempts need a limit of at least ${least}, or they could be cut short")
     command = ["run_tasks.py", "run", "--provider", "claude"]
     for flag, name in (("--case", "case"), ("--skill", "skill")):
         command += [f"{flag}={given[name]}"] if given[name] else []

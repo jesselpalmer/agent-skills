@@ -55,7 +55,7 @@ on:
         description: "Tasks: pairs per case. A job has time for 16 attempts, or 8 pairs"
         default: "1"
       max_usd:
-        description: "Smoke and tasks: spending limit in dollars for the run (blank for 1 and 10)"
+        description: "Smoke and tasks: spending limit in dollars for the run (blank for 4 and 30)"
         required: false
 
 permissions:

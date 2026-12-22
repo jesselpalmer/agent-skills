@@ -144,7 +144,7 @@ In a live run the client itself needs the network and one API key. Its tools get
 Codex can try its sandbox without a model. Claude Code can't, so it is `unverified` and real Claude tasks are refused until a smoke check has shown it for that version and these settings. `smoke` prints its plan, and with `--live` makes at most four short calls with harmless files:
 
 ```sh
-python3 evals/run_tasks.py smoke --provider claude --max-usd 1
+python3 evals/run_tasks.py smoke --provider claude --max-usd 4
 ```
 
 Claude Code starts its sandbox inside ours, and some systems forbid that. `doctor` and `smoke` try it first, without a model. Ubuntu 26.04 needs `sudo apparmor_parser --remove /etc/apparmor.d/bwrap-userns-restrict`, which lifts a protection for the whole machine, so do it only on one you can throw away.
@@ -265,14 +265,14 @@ The [Skill evals](../.github/workflows/evals.yml) workflow runs any of these eva
 
 | Suite | Runs | Spending limit |
 | --- | --- | --- |
-| `smoke` | The [smoke check](#isolation) of Claude Code, at most 4 calls | $1, or `max_usd` |
-| `tasks` | A smoke check on the same machine, then [one comparison](#compare-two-versions-of-a-skill) of `baseline` and `candidate` for a case or a skill | $10, or `max_usd`, with $1 of it for the smoke check |
+| `smoke` | The [smoke check](#isolation) of Claude Code, at most 4 calls | $4, or `max_usd` |
+| `tasks` | A smoke check on the same machine, then [one comparison](#compare-two-versions-of-a-skill) of `baseline` and `candidate` for a case or a skill | $30, or `max_usd` up to $100, with $4 of it for the smoke check and at least $3 for each attempt |
 | `triggers`, `scenarios`, `both` | The two kinds above | None. The number of calls is limited |
 | `quality` | [Quality scores](#quality-scores) | None. One judged score per skill |
 
 ```sh
 gh workflow run evals.yml -f suite=smoke
-gh workflow run evals.yml -f suite=tasks -f case=coverage-outbox -f max_usd=10
+gh workflow run evals.yml -f suite=tasks -f case=coverage-outbox -f max_usd=30
 ```
 
 Claude Code enforces the limit on each call from its own cost estimate, so a run can end slightly above it. Codex has no limit, so `smoke` and `tasks` refuse it there. A tasks run prints its plan before anything is spent, and stops there if a case or condition is wrong. A job has time for 16 attempts, or 8 pairs, so the 12 pairs that a decision takes need a Linux machine of your own. The report is on the run's page, and the uploaded files can be scored again with `replay`. Transcripts aren't uploaded, because anyone signed in to GitHub can download the files of a public repository.
