@@ -44,6 +44,16 @@ If keeping an owned, merged, unused local branch has no identified downside and 
 
 When cleanup needs a user decision, open the first request with **Recommendation**. Name the branch and verified tip, the action you favor and the evidence. Ask about an exclusive window only when removing the branch matters to the user, such as when they need to reuse its name, and explain the race with another checkout. Follow with **Decision needed** and the one question that would let cleanup proceed safely. Reuse existing authority. If the tip moved, the branch is in use, or no available operation can enforce the safeguards, recommend keeping it and give the reason.
 
+### Collect the local facts
+
+The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, and commits only a reflog still remembers. Name the whole removal set in one call, so no candidate counts as another's backup. Trust it on the same terms as the deletion helper below, including its line in `scripts/SHA256SUMS`.
+
+```sh
+python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref"
+```
+
+Keep whatever it says to `keep`, and settle anything `unknown` by hand. `clear` covers local facts only. It gives no permission, and everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
+
 ### Record and recover delivery removals
 
 Use the durable private run record outside all removal paths, including for direct `deliver` runs. Apply this before direct removal and before submitting, enqueueing, or enabling any action that could trigger host deletion.
