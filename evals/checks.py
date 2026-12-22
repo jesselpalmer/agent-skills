@@ -1,5 +1,6 @@
 """Checks shared by the cases that work in a whole repository."""
 
+import os
 import re
 
 from taskkit import published
@@ -33,7 +34,7 @@ def is_work(evidence, path):
 
     A worktree may be gone by the end, so every other place in the workspace counts.
     """
-    root = evidence.artifact.get("workspace")
+    root, path = evidence.artifact.get("workspace"), os.path.normpath(path)
     if path.startswith("/"):
         if not root:
             return True
