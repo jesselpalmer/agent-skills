@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness
+import providers
 
 
 def per_skill_sets(queries):
@@ -76,6 +77,7 @@ def summarize(queries, picks, threshold):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skill", action="append", help="only queries that expect or may pick this skill")
+    parser.add_argument("--provider", choices=sorted(providers.PROVIDERS), default="claude")
     parser.add_argument("--model", help="model for claude -p, such as claude-haiku-5-5")
     parser.add_argument("--runs", type=int, default=3, help="runs per query (default 3)")
     parser.add_argument("--threshold", type=float, default=0.5, help="share of runs that must pick right")
@@ -86,6 +88,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.runs < 1 or args.workers < 1 or args.timeout < 1:
         parser.error("--runs, --workers and --timeout must be at least 1")
+    unsupported = providers.trigger_support(args.provider)
+    if unsupported:
+        parser.error(unsupported)
 
     queries = harness.load_triggers()
     if args.export:

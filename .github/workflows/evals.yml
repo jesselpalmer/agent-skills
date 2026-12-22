@@ -1,9 +1,10 @@
 name: Skill evals
 
-# Runs the trigger and behavior evals against Claude Code, or skill-validator's LLM-judged
-# quality scores. They call the Claude API, so they run only when started by hand and need an
-# ANTHROPIC_API_KEY repository secret. The free checks, including skill-validator's offline
-# rules, run in ci.yml.
+# Runs the trigger and behavior evals against Claude Code or Codex, or skill-validator's
+# LLM-judged quality scores. They call a model, so they run only when started by hand and need
+# the chosen provider's repository secret: ANTHROPIC_API_KEY or CODEX_API_KEY. Each key reaches
+# only the step that runs that provider. evals/workflow_inputs.py checks the inputs before
+# anything is installed. The free checks, including skill-validator's offline rules, run in ci.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -13,10 +14,30 @@ on:
         options: [triggers, scenarios, both, quality]
         default: triggers
       skill:
-        description: Only this skill (blank for all; required for scenarios)
+        description: Only this skill (blank for all; scenarios need a skill or cross-skill)
         required: false
+      cross_skill:
+        description: Run the scenarios that belong to no single skill
+        type: boolean
+        default: false
+      batch:
+        description: Part of the scenario selection to run, such as 1/2
+        default: 1/1
+      provider:
+        description: Agent under test (Codex can run scenarios only)
+        type: choice
+        options: [claude, codex]
+        default: claude
       model:
         description: Model for the agent under test, or the quality judge (blank for the default)
+        required: false
+      grader_provider:
+        description: Client that grades scenarios (blank for the same one)
+        type: choice
+        options: ["", claude, codex]
+        default: ""
+      grader_model:
+        description: Model for grading (blank for the default)
         required: false
       runs:
         description: Runs per trigger query
@@ -34,69 +55,46 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      SKILL: ${{ inputs.skill }}
-      MODEL: ${{ inputs.model }}
-      RUNS: ${{ inputs.runs }}
       SUITE: ${{ inputs.suite }}
+      SKILL: ${{ inputs.skill }}
+      CROSS_SKILL: ${{ inputs.cross_skill }}
+      BATCH: ${{ inputs.batch }}
+      PROVIDER: ${{ inputs.provider }}
+      MODEL: ${{ inputs.model }}
+      GRADER_PROVIDER: ${{ inputs.grader_provider }}
+      GRADER_MODEL: ${{ inputs.grader_model }}
+      RUNS: ${{ inputs.runs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the API key
-        run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Add an ANTHROPIC_API_KEY repository secret to run the evals"
-            exit 1
-          fi
-          # All 260+ scenarios, with baselines and grading, take far longer than one job may run.
-          if { [ "$SUITE" = scenarios ] || [ "$SUITE" = both ]; } && [ -z "$SKILL" ]; then
-            echo "::error::Choose a skill to run the scenario evals"
-            exit 1
-          fi
-          if [ -n "$SKILL" ] && [ ! -f "skills/$SKILL/SKILL.md" ]; then
-            echo "::error::No skill named $SKILL"
-            exit 1
-          fi
-      # Pinned so results stay comparable between runs. Bump it deliberately.
-      - if: inputs.suite != 'quality'
+      - name: Check the inputs
+        id: needs
+        run: python3 evals/workflow_inputs.py check
+        env:
+          # Only whether each secret is set. The keys themselves stay out of this step.
+          HAS_CLAUDE_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_CODEX_KEY: ${{ secrets.CODEX_API_KEY != '' }}
+      # Pinned so results stay comparable between runs. Bump them deliberately.
+      - if: inputs.suite != 'quality' && steps.needs.outputs.claude == 'true'
         run: npm install --global @anthropic-ai/claude-code@2.1.353
+      - if: inputs.suite != 'quality' && steps.needs.outputs.codex == 'true'
+        run: |
+          npm install --global @openai/codex@0.179.0
+          # Codex confines its tools with user namespaces, which Ubuntu's runners restrict.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the evals
         if: inputs.suite != 'quality'
-        run: |
-          args=()
-          [ -n "$SKILL" ] && args+=(--skill "$SKILL")
-          [ -n "$MODEL" ] && args+=(--model "$MODEL")
-          # Exit code 1 means an eval failed, 2 bad arguments, and 3 runs that could not
-          # finish, which says nothing about the skills (a bad key or model, a rate limit,
-          # a timeout). Keep the worst code across both suites.
-          status=0
-          report() {
-            case "$1" in
-              0) ;;
-              1) echo "::error::Some $2 evals failed. See the log for which." ;;
-              2) echo "::error::The $2 eval runner rejected its arguments. Check the skill and runs inputs." ;;
-              3) echo "::error::Some $2 eval runs could not finish. See the log for each run's error." ;;
-              *) echo "::error::The $2 eval runner stopped with exit code $1." ;;
-            esac
-            [ "$1" -gt "$status" ] && status=$1
-            return 0
-          }
-          if [ "$SUITE" = triggers ] || [ "$SUITE" = both ]; then
-            code=0
-            python3 evals/run_triggers.py "${args[@]}" --runs "${RUNS:-3}" --out evals-out/triggers.json || code=$?
-            report "$code" trigger
-          fi
-          if [ "$SUITE" = scenarios ] || [ "$SUITE" = both ]; then
-            code=0
-            python3 evals/run_scenarios.py "${args[@]}" --out evals-out/scenarios || code=$?
-            report "$code" scenario
-          fi
-          exit "$status"
+        run: python3 evals/workflow_inputs.py run
+        env:
+          ANTHROPIC_API_KEY: ${{ steps.needs.outputs.claude == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
+          CODEX_API_KEY: ${{ steps.needs.outputs.codex == 'true' && secrets.CODEX_API_KEY || '' }}
       # The same version as the offline check in ci.yml; tests/test_skill_validator.py keeps them equal.
       - if: inputs.suite == 'quality'
         run: go install github.com/agent-ecosystem/skill-validator/cmd/skill-validator@v1.8.0
       - name: Score the skills
         if: inputs.suite == 'quality'
         shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           # An LLM judge rates each SKILL.md from 1 to 5 on clarity, actionability, token
           # efficiency, scope discipline, directive precision and novelty. The scores guide
