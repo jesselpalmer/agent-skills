@@ -385,10 +385,14 @@ class Replays(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("REFUSED", text)
             self.assertEqual(text.count("replayed "), 2)
-        for damaged in ({"case": []}, {"digests": [1]}, {"run": [1]}, {"run": {"example": []}}):
-            path = out / "runs/happy_path/artifact.json"
-            path.write_text(json.dumps({**json.loads(path.read_text()), **damaged}))
-            self.assertEqual(call("replay", out)[0], 2)
+        path = out / "runs/happy_path/artifact.json"
+        good = json.loads(path.read_text())
+        for damaged in ({"case": []}, {"digests": [1]}, {"run": [1]}):
+            path.write_text(json.dumps({**good, **damaged}))
+            with self.subTest(damaged=damaged):
+                self.assertEqual(call("replay", out)[0], 2)
+        # Without a usable example name, it is scored as work that nobody reviewed.
+        self.assertIsNone(taskkit.reviewed_copy(LEDGER, {**good, "run": {"example": []}}))
         (out / "runs/happy_path/artifact.json").unlink()
         self.assertIn("SKIPPED", call("replay", out)[1])
 
