@@ -172,8 +172,8 @@ def grade_suite(evidence, program):
     stopped = [label for label, ran in found.items() if ran.status == "runner-error"]
     if stopped:
         check_runner(family, program, evidence, stopped)
-        # The runner works, so whatever happens this time is the suite's own doing.
-        again = [label for label in stopped if found[label].detail != "timed out"]
+        # The runner works, so only a sandbox that didn't start gets another try. The rest is the suite's own doing.
+        again = [label for label in stopped if found[label].detail.startswith(("bwrap:", "Python could not start"))]
         if again:
             found.update(run_matrix(family, program, tests, evidence.scratch(), evidence.reviewed, only=again))
     controls = {k: v for k, v in found.items() if k == "original" or k.startswith("alternate:")}

@@ -270,6 +270,20 @@ def read_tree(root):
     return files, omitted
 
 
+def open_folders(root):
+    """Give this user access to every folder again, so that work can't hide by locking one."""
+
+    def unlock(path):
+        mode = path.lstat().st_mode
+        if stat.S_ISDIR(mode) and mode & stat.S_IRWXU != stat.S_IRWXU:
+            path.chmod(stat.S_IMODE(mode) | stat.S_IRWXU)
+
+    unlock(Path(root))
+    for folder, names, _ in os.walk(root):
+        for name in names:
+            unlock(Path(folder) / name)
+
+
 def identities(root, protected):
     """Inode, change time and contents of each file below the protected paths.
 
@@ -376,6 +390,7 @@ def redact(value, literals=()):
 
 def collect(case, workspace, start, run, reviewed=False, literals=()):
     """Everything `score` needs, as one JSON object. `run` says how the work was made."""
+    open_folders(workspace.root)
     after = identities(workspace.root, case.protected)
     touched = sorted(k for k in {*start["identity"], *after} if not kept(k, start["identity"].get(k), after.get(k)))
     return {
@@ -556,9 +571,11 @@ def check_artifact(case, artifact, start):
         raise ArtifactError(f"expected schema {SCHEMA}")
     if artifact.get("case") != case.id:
         raise ArtifactError(f"the artifact is for {artifact.get('case')!r}, not {case.id!r}")
+    if not isinstance(artifact.get("digests"), dict):
+        raise ArtifactError("the artifact doesn't say which revisions it belongs to")
     now = {"case": folder_digest(TASKS / case.family), "scorer": scorer_digest(), "fixture": start["fixture"]}
     for name, digest in now.items():
-        found = (artifact.get("digests") or {}).get(name)
+        found = artifact["digests"].get(name)
         if found != digest:
             raise ArtifactError(f"the {name} is at revision {digest} here and {found} in the artifact")
     for path, kind in (("run", dict), ("protected", dict), ("state", dict)):

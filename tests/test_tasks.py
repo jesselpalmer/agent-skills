@@ -299,6 +299,28 @@ class Replays(unittest.TestCase):
         self.assertEqual(state["git"]["refs"], start["state"]["git"]["refs"])
         self.assertTrue(state["git"]["bundle"])
 
+    def test_locked_folders_hide_nothing(self):
+        # As root nothing is locked, so this only tests something for an ordinary user.
+        with taskkit.prepare(LEDGER) as (workspace, start):
+            for name, mode in (("project/none/inner", 0), ("project/list/inner", 0o444), ("project", 0), (".", 0)):
+                folder = workspace.root / name
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "file").write_text("x")
+                locked = folder.parent if folder.name == "inner" else folder
+                locked.chmod(mode)
+            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+        self.assertEqual(artifact["state"]["omitted"], [])
+        self.assertLessEqual({"project/none/inner/file", "project/list/inner/file"}, set(artifact["state"]["files"]))
+        self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["criteria"]["scope"]["status"], "fail")
+
+    def test_a_suite_that_stops_at_random_gets_no_second_try(self):
+        program = LEDGER.module.PROGRAM
+        text = self.artifact["state"]["files"]["project/test_added.py"]["text"]
+        good = suites.run_matrix("coverage-ledger", program, text, self.tmp(), True)
+        stuck = {**good, "original": suites.Ran("runner-error", "no usable report")}
+        with patch.object(suites, "run_matrix", side_effect=[stuck, {}, good]):
+            self.assertEqual(taskkit.score(LEDGER, self.artifact, reviewed=True)["verdict"], "fail")
+
     def test_a_folder_that_cannot_be_read_is_listed(self):
         def walk(root, onerror):
             onerror(PermissionError(13, "no", str(Path(root) / "locked")))
@@ -342,6 +364,10 @@ class Replays(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("REFUSED", text)
             self.assertEqual(text.count("replayed "), 2)
+        for damaged in ({"case": []}, {"digests": [1]}):
+            path = out / "runs/happy_path/artifact.json"
+            path.write_text(json.dumps({**json.loads(path.read_text()), **damaged}))
+            self.assertEqual(call("replay", out)[0], 2)
         (out / "runs/happy_path/artifact.json").unlink()
         self.assertIn("SKIPPED", call("replay", out)[1])
 

@@ -189,7 +189,7 @@ def replay(args):
     for path in find_artifacts(args.path):
         try:
             artifact = read_json(path)
-            case = cases.get(artifact.get("case"))
+            case = cases.get(str(artifact.get("case")))
             if not case:
                 raise taskkit.ArtifactError("it names no case in this checkout")
             score = taskkit.rescore(case, artifact)
