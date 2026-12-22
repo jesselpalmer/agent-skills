@@ -135,7 +135,7 @@ def build(condition, folder):
         extract(revision, folder)
     elif condition == "worktree" or condition.startswith("variant:"):
         for name in harness.SKILL_NAMES:
-            shutil.copytree(harness.SKILLS / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(harness.SKILLS / name, folder / name, ignore=shutil.ignore_patterns(*harness.CLUTTER))
         if condition != "worktree":
             variant = load_variant(condition[len("variant:") :])
             why = variant.why
@@ -146,6 +146,11 @@ def build(condition, folder):
         )
     digests = {path.name: folder_digest(path) for path in sorted(folder.iterdir()) if (path / "SKILL.md").is_file()}
     return {"name": condition, "revision": revision, "why": why, "skills": digests}
+
+
+def names_in(folder):
+    """The skills that a folder holds."""
+    return {path.parent.name for path in Path(folder).glob("*/SKILL.md")}
 
 
 def required(skill):
@@ -171,7 +176,7 @@ def material(folder, skill):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="show the variants and how much text each one moves out of SKILL.md")
+    commands.add_parser("list", help="show the variants and how each one changes the amount of text")
     make = commands.add_parser("build", help="write a condition's skills to a new folder")
     make.add_argument("condition")
     make.add_argument("--out", type=Path, required=True)

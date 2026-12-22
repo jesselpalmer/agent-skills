@@ -64,7 +64,7 @@ That asks what `coverage` adds to no skill at all, once. It shows how a comparis
 - By default the agent gets the skill and what it requires. `--toolbox full` gives it every skill.
 - `--repeat`, `--seed`, `--model` and `--effort` are saved with the results. The order of the conditions is shuffled from the seed.
 - `--max-runs` counts every attempt, and is the number of planned runs unless you set it. `--timeout` limits each one. `--max-usd` is shared equally between the attempts. Codex has no spending limit, so `--max-usd` is refused there.
-- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, with `--retry-errors` to try errors again. Attempts already made still count, so either may need a higher `--max-runs`, and `--max-usd` if you set one. Those two can only go up, and `experiment.json` lists each change. Any other changed setting, `--timeout` included, or a changed skill or case is refused: use a new `--out`.
+- Nothing is retried by itself. Run the same command again to finish an interrupted experiment, the run that was stopped included, with `--retry-errors` to try errors again. Attempts already made still count, so either may need a higher `--max-runs`, and `--max-usd` if you set one. Those two can only go up, and `experiment.json` lists each change. Any other changed setting, `--timeout` included, or a changed skill or case is refused: use a new `--out`.
 
 ### Read a result
 
@@ -117,7 +117,7 @@ evals-out/outbox/
 
 ### Isolation
 
-An agent's code is untrusted on the first run and on every replay. It runs in [bubblewrap](https://github.com/containers/bubblewrap) with no network, home folder or credentials. Before the first use, a probe tries to read a dummy secret, write outside the project and reach a local listener. If bubblewrap is missing or any attempt works, only that execution is refused. The demo, plans, reports, stand-ins and reviewed examples still run, on macOS too.
+An agent's code is untrusted on the first run and on every replay. It runs in [bubblewrap](https://github.com/containers/bubblewrap) with no network, home folder or credentials. Before the first use, a probe tries to read a dummy secret, write outside the project and reach a local listener. If bubblewrap is missing or any attempt works, only that execution is refused. The demo, plans, reports and reviewed examples still run, on macOS too. A stand-in run needs the isolation as well.
 
 In a live run the client itself needs the network and one API key. Its tools get neither. Claude Code's sandbox or a Codex permission profile confines them, inside a bubblewrap that shows the client only the workspace, a fresh home folder and its own files. A signed-in account isn't visible there, so live tasks need `ANTHROPIC_API_KEY` or `CODEX_API_KEY`. Claude Code also needs `socat`. `doctor` checks all of this without a model, except Claude Code's own sandbox, which can't be tested without one. Claude Code is told to stop if that sandbox can't start.
 
@@ -183,7 +183,7 @@ A query passes when the expected skill, or one listed in `also`, is the first on
 
 ## Behavior evals
 
-The agent may read files but not edit them or use the web, so it simulates its decisions. Claude Code gets no tool for running commands. Codex can run them, in a sandbox that can only read the project, and is asked not to. The runner loads only a temporary project's settings, so your own skills, plugins and MCP servers don't take part.
+The agent may read files but not edit them or use the web, so it simulates its decisions. Claude Code gets no tool for running commands. Codex can run them, in a sandbox that can only read the project, and is asked not to. The runner loads only a temporary project's settings, so your own skills, plugins and MCP servers don't take part. Without `CODEX_API_KEY`, Codex signs in through your own Codex folder, so set the key for a clean comparison.
 
 The scenario tables in [`tests/`](../tests/workflows.md) are the behavior evals. Each row is a prompt with its facts and the expected behavior.
 

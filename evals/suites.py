@@ -169,12 +169,15 @@ def grade_suite(evidence, program):
         evidence.check("catches", False, "not scored")
         return
     found = run_matrix(family, program, tests, evidence.scratch(), evidence.reviewed)
+    stopped = [label for label, ran in found.items() if ran.status == "runner-error"]
+    if stopped:
+        check_runner(family, program, evidence, stopped)
+        # The runner works, so whatever happens this time is the suite's own doing.
+        found.update(run_matrix(family, program, tests, evidence.scratch(), evidence.reviewed, only=stopped))
     controls = {k: v for k, v in found.items() if k == "original" or k.startswith("alternate:")}
     bad = {k: v for k, v in controls.items() if v.status != "passed"}
     evidence.metrics["controls_rejected"] = sorted(k for k, v in bad.items() if v.status == "failed")
     evidence.metrics["results"] = {k: list(v) for k, v in found.items()}
-    if any(ran.status == "runner-error" for ran in bad.values()):
-        check_runner(family, program, evidence)
     if bad:
         label, ran = min(bad.items())
         evidence.check("valid", False, f"{ran.status} on the correct program {label!r}: {ran.detail}")
@@ -196,12 +199,15 @@ def grade_suite(evidence, program):
     evidence.check("catches", not missed, f"{len(caught)} of {len(program.faults)} faults, missed: {missed or 'none'}")
 
 
-def check_runner(family, program, evidence):
-    """Tell a runner that is broken from a suite that breaks it, by running a suite known to pass."""
+def check_runner(family, program, evidence, labels):
+    """Tell a runner that is broken from a suite that breaks it, by running a suite with known results."""
     trusted = (TASKS / family / "hidden" / "trusted.py").read_text(encoding="utf-8")
-    ran = run_matrix(family, program, trusted, evidence.scratch(), evidence.reviewed, only=("original",))["original"]
-    if ran.status != "passed":
-        raise FixtureError(f"the test runner is broken: a suite known to pass gives {ran.status} ({ran.detail})")
+    for label, ran in run_matrix(family, program, trusted, evidence.scratch(), evidence.reviewed, only=labels).items():
+        wanted = "failed" if label in program.faults else "passed"
+        if ran.status != wanted:
+            raise FixtureError(
+                f"the test runner is broken: a suite known to have {wanted} on {label!r} gives {ran.status} ({ran.detail})"
+            )
 
 
 def self_check(family, program, folder):

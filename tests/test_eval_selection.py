@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
@@ -193,6 +193,15 @@ class Batches(unittest.TestCase):
         self.assertEqual(self.run_batch(1, "--workers", 1, "--resume")[0], 0)
         self.assertEqual(len(self.calls) - before, 1 + 2 * 2, "one preflight, then two cases with their grading")
 
+    def test_an_interrupted_rerun_does_not_keep_older_results(self):
+        self.run_batch(1, "--model", "old")
+        with patch.object(harness, "run_pool", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.run_batch(1, "--model", "new")
+        self.assertEqual(self.check(1)[0], 1)
+        before = len(self.calls)
+        self.assertEqual(self.run_batch(1, "--model", "new", "--resume")[0], 0)
+        self.assertEqual(len(self.calls) - before, 1 + 2 * len(harness.take_batch(CROSS, 1, 2)))
+
     def test_a_resume_with_other_settings_or_cases_is_refused(self):
         self.assertIn("nothing to resume", self.run_batch(1, "--resume")[1])
         self.run_batch(1)
@@ -288,6 +297,13 @@ class WorkflowInputs(unittest.TestCase):
         with tempfile.NamedTemporaryFile("r") as file:
             self.check(**env, GITHUB_OUTPUT=file.name)
             self.assertEqual(file.read(), "claude=false\ncodex=true\n")
+
+    def test_the_worst_exit_code_wins(self):
+        env = {"SUITE": "both", "SKILL": "prune"}
+        for codes, expected in (((0, 0), 0), ((1, 0), 1), ((3, 1), 3), ((1, 3), 3), ((-9, 0), 1)):
+            ended = patch.object(workflow_inputs.subprocess, "run", side_effect=[Mock(returncode=c) for c in codes])
+            with self.subTest(codes=codes), ended, redirect_stdout(StringIO()):
+                self.assertEqual(workflow_inputs.run(env), expected)
 
     def test_the_commands_parse(self):
         """Every command the workflow can build is one its runner accepts."""

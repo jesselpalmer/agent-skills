@@ -19,8 +19,10 @@ uses a model and an API key:
         --provider claude --repeat 3 --out evals-out/coverage
     python3 evals/run_tasks.py compare evals-out/coverage
 
-Exit status: 0 when everything passed, 1 when a check failed or a replay disagreed, 2 for bad
-arguments or an artifact that doesn't match this checkout, and 3 when runs could not finish.
+Exit status: 2 for bad arguments or an artifact that doesn't match this checkout, and 3 when
+something could not run or finish. Otherwise demo, examples and replay give 0 when the scores
+are the expected ones and 1 when one is not. run and compare give 0 once every run has a score,
+even a failing one, so read the report.
 """
 
 import argparse
@@ -185,12 +187,12 @@ def replay(args):
             if not case:
                 raise taskkit.ArtifactError("it names no case in this checkout")
             score = taskkit.rescore(case, artifact)
+            saved = path.with_name("score.json")
+            before = read_json(saved).get("verdict") if saved.is_file() else None
         except (taskkit.ArtifactError, taskkit.FixtureError, sandbox.IsolationError) as error:
             print(f"REFUSED {path}: {error}")
             status = max(status, 2 if isinstance(error, taskkit.ArtifactError) else 3)
             continue
-        saved = path.with_name("score.json")
-        before = read_json(saved).get("verdict") if saved.is_file() else None
         same = before in (None, score["verdict"])
         if not same:
             status = max(status, 1)
@@ -203,7 +205,7 @@ def doctor(args):
     """What this machine could run. Starts no model."""
     problem = sandbox.probe()
     print(f"Isolation for generated code: {'refused. ' + problem if problem else 'working, escape attempts failed'}")
-    print("  Always available: list, examples, demo, compare, and run without --live.")
+    print("  Always available: list, examples, demo, compare, and run as a plan, without --live or --stand-in.")
     for name in args.provider or providers.PROVIDERS:
         provider = providers.get(name)
         version = provider.version()
@@ -336,7 +338,7 @@ def only_runner(out):
     with (out / ".lock").open("w") as file:
         try:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        except BlockingIOError:
             raise conditions.ConditionError(f"another run is using {out}. Wait for it, or use a new --out") from None
         yield
 
@@ -405,7 +407,14 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd):
             "skills": skill_use(case, plan, supplied, outcome),
             "events": outcome.events,
         }
-        artifact = taskkit.collect(case, workspace, start, run, literals=provider.secrets())
+        try:
+            artifact = taskkit.collect(case, workspace, start, run, literals=provider.secrets())
+        except (OSError, sandbox.IsolationError) as error:
+            # The run is paid for and can't be scored. The others can still go on.
+            kept = {"digests": {}, "run": {**taskkit.redact(run, provider.secrets()), "events": None}}
+            score = taskkit.result_of(case, kept, "error", {}, {}, f"recording the work failed: {error}")
+            write_json(folder / "score.json", score)
+            return score
     write_json(folder / "artifact.json", artifact)
     try:
         score = taskkit.score(case, artifact)
@@ -486,6 +495,10 @@ def run(args):
     with tempfile.TemporaryDirectory(prefix="codepail-conditions-") as tmp:
         folders = {name: Path(tmp) / str(number) for number, name in enumerate(names)}
         built = {name: conditions.build(name, folder) for name, folder in folders.items()}
+        for name, condition in built.items():
+            missing = sorted({case.skill for case in chosen} - set(condition["skills"])) if name != "plain" else []
+            if missing:
+                raise conditions.ConditionError(f"{name} has no skill named {', '.join(missing)}")
         plan = settings(args, chosen, built, provider, provider.version(), limits)
         if earlier:
             plan["raised_limits"] = earlier.get("raised_limits", [])
@@ -560,13 +573,16 @@ def last_attempt(out, item):
 
 
 def wants_run(args, item):
-    """Whether a run still has to happen: it has no score yet, or it ended in an error and may be retried."""
+    """Whether a run still has to happen: it has no score yet, was interrupted, or ended in an error and may be retried."""
     last = last_attempt(args.out, item) if args.out else None
     if last is None:
         return True
     if not (last / "score.json").exists():
         return True
-    return args.retry_errors and read_json(last / "score.json")["verdict"] == "error"
+    score = read_json(last / "score.json")
+    # Ctrl-C is no result. The attempt still counts toward the limits.
+    stopped = score["run"].get("error_kind") == "cancelled"
+    return score["verdict"] == "error" and (args.retry_errors or stopped)
 
 
 def git_version():

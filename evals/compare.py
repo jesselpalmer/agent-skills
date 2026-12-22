@@ -149,9 +149,12 @@ def shown(value, unit=""):
 
 def compare(plan, rows, baseline, candidate, out):
     """The report as (JSON data, Markdown text)."""
-    pairs = pair_up(plan, rows, baseline, candidate)
+    alone = baseline == candidate
+    pairs = [] if alone else pair_up(plan, rows, baseline, candidate)
     sides = {name: totals(rows, name) for name in plan["conditions"]}
     decision, reasons, count = decide(plan, pairs, sides[candidate])
+    if alone:
+        decision, reasons = "nothing to compare", ["this report covers one condition"]
     data = {
         "schema": plan["schema"],
         "source": plan["source"],
@@ -165,7 +168,7 @@ def compare(plan, rows, baseline, candidate, out):
         "runs": [{key: value for key, value in row.items() if key != "score"} for row in rows],
     }
     label = "" if plan["source"] == "live" else " (STAND-IN CLIENT, NOT AGENT EVIDENCE)"
-    lines = [f"# {candidate} compared with {baseline}{label}", ""]
+    lines = [f"# {candidate}{'' if alone else f' compared with {baseline}'}{label}", ""]
     lines += [f"**{decision[0].upper()}{decision[1:]}.** {'; '.join(reasons)}".strip() + ("." if reasons else ""), ""]
     lines += [
         (

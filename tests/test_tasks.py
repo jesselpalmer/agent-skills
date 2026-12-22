@@ -213,6 +213,89 @@ class Replays(unittest.TestCase):
             with self.subTest(runner=runner), found, broken:
                 taskkit.score(LEDGER, artifact, reviewed=True)
 
+    def tmp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name).resolve()
+
+    def test_only_a_failing_test_catches_a_fault(self):
+        for status in ("broken", "empty"):
+            found = {"original": suites.Ran("passed", ""), "alternate:x": suites.Ran("passed", "")}
+            found.update(dict.fromkeys(LEDGER.module.PROGRAM.faults, suites.Ran(status, "")))
+            with self.subTest(status=status), patch.object(suites, "run_matrix", return_value=found):
+                score = taskkit.score(LEDGER, self.artifact, reviewed=True)
+                self.assertEqual((score["metrics"]["caught"], score["verdict"]), (0, "fail"))
+
+    def test_a_runner_that_breaks_halfway_does_not_count_against_the_work(self):
+        program = LEDGER.module.PROGRAM
+        text = self.artifact["state"]["files"]["project/test_added.py"]["text"]
+        good = suites.run_matrix("coverage-ledger", program, text, self.tmp(), True)
+        stuck = {**good, **dict.fromkeys(program.faults, suites.Ran("runner-error", "bwrap: no"))}
+        broken = self.assertRaisesRegex(taskkit.FixtureError, "the test runner is broken")
+        with patch.object(suites, "run_matrix", side_effect=[stuck, stuck]), broken:
+            taskkit.score(LEDGER, self.artifact, reviewed=True)
+        # Once the runner works again, the suite gets another chance.
+        with patch.object(suites, "run_matrix", side_effect=[stuck, {}, good]):
+            self.assertEqual(taskkit.score(LEDGER, self.artifact, reviewed=True)["verdict"], "pass")
+
+    def test_a_sandbox_that_does_not_start_is_not_the_works_fault(self):
+        case = CASES["deliver-local-fix"]
+        artifact = taskkit.run_example(case, "fixes_it")
+        real = sandbox.run
+        for error in (None, OSError("no")):
+
+            def run(command, *rest, problem=error, **options):
+                if command[0] == "git":
+                    return real(command, *rest, **options)
+                if problem:
+                    raise problem
+                return sandbox.Finished(1, "", "bwrap: no", False)
+
+            with patch.object(sandbox, "run", run), self.assertRaises(taskkit.FixtureError):
+                taskkit.score(case, artifact, reviewed=True)
+
+    def test_git_that_does_not_run_is_not_the_works_fault(self):
+        with taskkit.prepare(LEDGER) as (workspace, start):
+            failed = patch.object(sandbox, "run", return_value=sandbox.Finished(1, "", "no", False))
+            with failed, self.assertRaisesRegex(sandbox.IsolationError, "could not run"):
+                taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+            # A repository that the agent broke is another matter.
+            (workspace.project / ".git/HEAD").write_text("nonsense")
+            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+        self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["verdict"], "disqualified")
+
+    def test_a_file_that_cannot_be_read_is_listed(self):
+        real = Path.read_bytes
+
+        def read(path):
+            if path.name == "locked":
+                raise PermissionError(13, "no", str(path))
+            return real(path)
+
+        folder = self.tmp()
+        for name in ("locked", "open"):
+            (folder / name).write_text("x")
+        with patch.object(Path, "read_bytes", read):
+            files, omitted = taskkit.read_tree(folder)
+        self.assertEqual((list(files), omitted), (["open"], ["locked"]))
+
+    def test_one_damaged_score_does_not_stop_a_replay(self):
+        out = self.tmp()
+        call("demo", "--out", out)
+        (out / "runs/happy_path/score.json").write_text("{")
+        status, text = call("replay", out)
+        self.assertEqual(status, 2)
+        self.assertIn("REFUSED", text)
+        self.assertEqual(text.count("replayed "), 2)
+
+    def test_a_suite_over_the_limits_is_not_scored(self):
+        file = self.artifact["state"]["files"]["project/test_added.py"]
+        text = file["text"]
+        for more in ("\n" * 200, "".join(f"\n    def test_{n}(self): pass" for n in range(20))):
+            file["text"] = text + more
+            score = taskkit.score(LEDGER, self.artifact, reviewed=True)
+            self.assertIn("over the limit", score["criteria"]["valid"]["detail"])
+
     def test_the_demo_replays_and_notices_a_changed_score(self):
         with tempfile.TemporaryDirectory() as tmp:
             status, text = call("demo", "--out", tmp)
@@ -307,6 +390,53 @@ class Commands(unittest.TestCase):
 
 
 class Conditions(unittest.TestCase):
+    def test_a_revision_gives_the_text_it_had_then(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+
+            def git(*args):
+                done = taskkit.git(["-c", "user.name=T", "-c", "user.email=t@example.org", *args], repo)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                return done.stdout.strip()
+
+            git("init", "-q")
+            tips = []
+            for text in ("first", "second"):
+                for name in ("coverage", "panel"):
+                    (repo / "skills" / name).mkdir(parents=True, exist_ok=True)
+                    (repo / "skills" / name / "SKILL.md").write_text(text)
+                git("add", "-A")
+                git("commit", "-q", "-m", text)
+                tips.append(git("rev-parse", "HEAD"))
+            with patch.object(conditions.harness, "ROOT", repo), patch.object(conditions, "PINNED", tips[0]):
+                for name, tip, text in (("current", tips[0], "first"), (f"rev:{tips[1]}", tips[1], "second")):
+                    built, folder = self.build(name)
+                    self.assertEqual((built["revision"], sorted(built["skills"])), (tip, ["coverage", "panel"]))
+                    self.assertEqual((folder / "panel/SKILL.md").read_text(), text)
+
+    def test_a_condition_without_the_tested_skill_is_refused(self):
+        built = {"name": "current", "revision": None, "why": "", "skills": {"panel": "x"}}
+        with patch.object(conditions, "build", return_value=built):
+            status, text = call("run", "--case", "coverage-ledger", "--condition", "current")
+        self.assertEqual(status, 2)
+        self.assertIn("current has no skill named coverage", text)
+
+    def test_the_toolbox_holds_what_the_skill_needs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            needed, full = Path(tmp) / "needed", Path(tmp) / "full"
+            supplied = run_tasks.install_skills(ROOT / "skills", "deliver", "required", needed)
+            self.assertEqual(supplied, sorted(conditions.required("deliver")))
+            self.assertLess({"deliver", "panel"}, set(supplied))
+            run_tasks.install_skills(ROOT / "skills", "deliver", "full", full)
+            self.assertEqual(sorted(p.name for p in full.iterdir()), conditions.harness.SKILL_NAMES)
+
+    def test_clutter_does_not_change_a_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "SKILL.md").write_text("x")
+            before = taskkit.folder_digest(tmp)
+            (Path(tmp) / ".DS_Store").write_text("x")
+            self.assertEqual(taskkit.folder_digest(tmp), before)
+
     def build(self, name):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -418,6 +548,14 @@ class Reports(unittest.TestCase):
             with self.subTest(reason=name):
                 self.assertEqual(data["decision"], "keep the default")
                 self.assertTrue(data["reasons"])
+
+    def test_more_false_alarms_keep_the_default(self):
+        plan = {"source": "live", "thresholds": dict(compare.THRESHOLDS)}
+        pairs = [{"result": "win", "false_alarms": [0, int(number == 0)]} for number in range(12)]
+        self.assertEqual(
+            compare.decide(plan, pairs, {"verdicts": {}})[:2],
+            ("keep the default", ["false alarms rose from 0 to 1"]),
+        )
 
     def test_a_cheaper_candidate_may_not_lose(self):
         ties = [(("pass", 10),) * 2] * 12
@@ -591,6 +729,48 @@ class StandInRuns(unittest.TestCase):
         self.assertEqual(self.experiment(broken)[0], 0)
         plan = json.loads((self.out / "experiment.json").read_text())
         self.assertEqual([(one["from"]["runs"], one["to"]["runs"]) for one in plan["raised_limits"]], [(3, 4)])
+
+    def test_work_that_cannot_be_recorded_costs_one_run_only(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        real, calls = taskkit.collect, []
+
+        def collect(*args, **options):
+            calls.append(1)
+            if len(calls) == 1:
+                raise PermissionError(13, "no")
+            return real(*args, **options)
+
+        with patch.object(taskkit, "collect", collect):
+            status, text = self.experiment(client)
+        self.assertEqual(status, 3)
+        self.assertIn("recording the work failed", text)
+        self.assertEqual(len(self.scores()), 2)
+        self.assertIn("Wrote report.md", text)
+
+    def test_a_stopped_run_is_started_again_without_being_asked(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        self.assertEqual(self.experiment(client, "--max-runs", 3)[0], 0)
+        path = self.out / "runs/coverage-ledger--plain--1/attempt-1/score.json"
+        score = json.loads(path.read_text())
+        path.write_text(json.dumps({**score, "verdict": "error", "run": {**score["run"], "error_kind": "cancelled"}}))
+        self.assertEqual(self.experiment(client)[0], 0)
+        self.assertTrue((path.parent.parent / "attempt-2/score.json").is_file())
+
+    def test_a_key_the_client_prints_is_not_saved(self):
+        lines = [stand_in.CLAUDE_START, stand_in.claude_tool("Bash", command="echo stand-in-key"), stand_in.CLAUDE_END]
+        self.experiment(stand_in.write(self.tmp, "claude", lines, **self.work))
+        saved = [path for path in self.out.rglob("*") if path.is_file()]
+        self.assertTrue(any(path.name == "transcript.jsonl" for path in saved))
+        for path in saved:
+            self.assertNotIn("stand-in-key", path.read_text(encoding="utf-8"), path)
+
+    def test_one_condition_gets_totals_and_no_decision(self):
+        client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
+        run = ("run", "--case", "coverage-ledger", "--condition", "worktree", "--stand-in", client, "--out", self.out)
+        status, text = call(*run)
+        self.assertEqual(status, 0, text)
+        self.assertIn("Nothing to compare", text)
+        self.assertNotIn("compared with", text)
 
     def test_a_torn_last_line_still_counts_as_an_attempt(self):
         self.out.mkdir()

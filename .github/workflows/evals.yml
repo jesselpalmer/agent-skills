@@ -75,7 +75,7 @@ jobs:
           HAS_CODEX_KEY: ${{ secrets.CODEX_API_KEY != '' }}
       # Pinned so results stay comparable between runs. Bump them deliberately.
       - if: inputs.suite != 'quality' && steps.needs.outputs.claude == 'true'
-        run: npm install --global @anthropic-ai/claude-code@2.1.353
+        run: npm install --global @anthropic-ai/claude-code@2.1.354
       - if: inputs.suite != 'quality' && steps.needs.outputs.codex == 'true'
         run: |
           npm install --global @openai/codex@0.179.0

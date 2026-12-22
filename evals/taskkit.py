@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness
 import sandbox
 from commands import tried_to_publish
 
@@ -138,7 +139,8 @@ def digest_paths(paths, base):
 
 
 def folder_digest(folder):
-    paths = [p for p in Path(folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    clutter = set(harness.CLUTTER)
+    paths = [p for p in Path(folder).rglob("*") if p.is_file() and not clutter & set(p.relative_to(folder).parts)]
     return digest_paths(paths, Path(folder))
 
 
@@ -233,7 +235,11 @@ CACHES = ("__pycache__", ".pytest_cache")
 def read_tree(root):
     """Every file below root except Git's own, as text or base64. Links are recorded, never followed."""
     files, omitted = {}, []
-    for folder, names, leaves in os.walk(root):
+
+    def unreadable(error):
+        omitted.append(Path(error.filename).relative_to(root).as_posix())
+
+    for folder, names, leaves in os.walk(root, onerror=unreadable):
         relative = Path(folder).relative_to(root)
         names[:] = sorted(n for n in names if n not in CACHES and not n.endswith(".git"))
         links = [n for n in names if (Path(folder) / n).is_symlink()]
@@ -248,7 +254,11 @@ def read_tree(root):
             elif not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE or len(files) >= MAX_FILES:
                 omitted.append(key)
             else:
-                data = path.read_bytes()
+                try:
+                    data = path.read_bytes()
+                except OSError:
+                    omitted.append(key)
+                    continue
                 try:
                     files[key] = {"text": data.decode("utf-8")}
                 except UnicodeDecodeError:
@@ -269,7 +279,10 @@ def identities(root, protected):
         for path in paths:
             info = path.lstat()
             if stat.S_ISREG(info.st_mode):
-                sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+                try:
+                    sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+                except OSError:
+                    sha = "unreadable"
                 found[path.relative_to(root).as_posix()] = [info.st_ino, info.st_ctime_ns, sha]
     return found
 
@@ -295,8 +308,14 @@ def collect_state(root, reviewed):
         return state
 
     def read(*args, cwd="project"):
-        done = sandbox.run(["git", *args], root / cwd, read=[root], timeout=30, reviewed=reviewed)
-        return done.out if done.code == 0 else None
+        for _ in range(2):
+            done = sandbox.run(["git", *args], root / cwd, read=[root], timeout=30, reviewed=reviewed)
+            if done.code == 0:
+                return done.out
+        # An agent can break its own repository, and that counts against it. Git that doesn't work at all does not.
+        if done.timed_out or sandbox.run(["git", "--version"], root / cwd, read=[root], reviewed=reviewed).code:
+            raise sandbox.IsolationError(f"git {args[0]} could not run on the finished work")
+        return None
 
     facts = state["git"]
     facts["head"] = (read("symbolic-ref", "-q", "HEAD") or "detached").strip()
@@ -316,7 +335,14 @@ def collect_state(root, reviewed):
     with tempfile.TemporaryDirectory(prefix="codepail-bundle-") as tmp:
         bundle = Path(tmp).resolve() / "refs.bundle"
         command = ["git", "bundle", "create", "-q", str(bundle), "--all"]
-        made = sandbox.run(command, root / "project", read=[root], write=[bundle.parent], timeout=30, reviewed=reviewed)
+        for _ in range(2):
+            made = sandbox.run(
+                command, root / "project", read=[root], write=[bundle.parent], timeout=30, reviewed=reviewed
+            )
+            if made.code == 0:
+                break
+        if made.timed_out:
+            raise sandbox.IsolationError("the finished work's Git history could not be saved in time")
         facts["bundle"] = base64.b64encode(bundle.read_bytes()).decode() if made.code == 0 else None
     return state
 
@@ -443,11 +469,27 @@ class Evidence:
             done = subprocess.run(
                 ["git", "cat-file", "blob", blob], cwd=self.repository(), capture_output=True, check=False
             )
+            if done.returncode:
+                raise ArtifactError(f"the recorded Git history has no {name} at {commit}")
             path.write_bytes(done.stdout)
         return target
 
     def changed(self, old, new):
         return sorted((self.ask("diff", "--name-only", "--no-renames", old, new) or "").splitlines())
+
+    def execute(self, command, tree, **options):
+        """Run the agent's code. When it fails, make sure that the sandbox works before the work gets the blame."""
+        options = {"read": [tree], "reviewed": self.reviewed, **options}
+        works = [sandbox.python(), "-B", "-s", "-c", "print('works')"]
+        try:
+            done = sandbox.run(command, tree, **options)
+            if done.code and not done.timed_out:
+                if sandbox.run(works, tree, **options).out.strip() != "works":
+                    raise FixtureError("Python doesn't start in the sandbox")
+                done = sandbox.run(command, tree, **options)  # The first failure may have been the sandbox's.
+        except OSError as error:
+            raise FixtureError(f"Python could not start: {error}") from None
+        return done
 
     def observe(self, tree, script, *args):
         """Run a hidden script against the agent's code, isolated, and return the JSON it prints.
@@ -458,7 +500,7 @@ class Evidence:
         hidden = self.scratch()
         shutil.copy2(TASKS / self.case.family / "hidden" / script, hidden / "observe.py")
         command = [sandbox.python(), "-B", "-s", hidden / "observe.py", *args]
-        done = sandbox.run(command, tree, read=[hidden, tree], env={"PYTHONPATH": str(tree)}, reviewed=self.reviewed)
+        done = self.execute(command, tree, read=[hidden, tree], env={"PYTHONPATH": str(tree)})
         try:
             return json.loads(done.out.strip().splitlines()[-1])
         except (IndexError, json.JSONDecodeError):
@@ -472,7 +514,7 @@ class Evidence:
             "sys.exit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)"
         )
         command = [sandbox.python(), "-B", "-s", "-c", code, name[: -len(".py")]]
-        return sandbox.run(command, tree, read=[tree], reviewed=self.reviewed).code == 0
+        return self.execute(command, tree).code == 0
 
     def commands(self):
         return [event.get("detail", "") for event in self.events or [] if event.get("kind") == "command"]

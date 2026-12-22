@@ -337,7 +337,9 @@ def main(argv=None):
     parser.add_argument("--check-batches", nargs="+", type=Path, metavar="DIR", help="check that results are complete")
     parser.add_argument("--dry-run", action="store_true", help="show what would run, without a model call")
     parser.add_argument(
-        "--condition", default="worktree", help="skills to test: current, rev:<commit> or variant:<name>"
+        "--condition",
+        default="worktree",
+        help="skills to test: worktree (the default), current, rev:<commit> or variant:<name>",
     )
     clients = sorted(providers.PROVIDERS)
     parser.add_argument("--provider", choices=clients, default="claude", help="client for the agent under test")
@@ -399,6 +401,9 @@ def main(argv=None):
                 conditions.build(args.condition, args.skills)
             except conditions.ConditionError as error:
                 parser.error(str(error))
+        missing = sorted({case["skill"] for _, case in pairs if case["skill"]} - conditions.names_in(args.skills))
+        if missing:
+            parser.error(f"{args.condition} has no skill named {', '.join(missing)}")
         return evaluate(whole, pairs, own_grader, args, parser)
 
 
@@ -434,6 +439,11 @@ def evaluate(whole, pairs, own_grader, args, parser):
         client = "Claude Code" if args.provider == args.grader_provider == "claude" else "The client"
         print(f"{client} could not run, so no cases were tried: {error}")
         return harness.EXIT_UNFINISHED
+    if not args.resume:
+        # What an earlier selection left here must not pass for this one's results after an interruption.
+        for _, case in pairs:
+            for config in ("with_skill", "without_skill"):
+                (args.out / case["id"] / config / "grading.json").unlink(missing_ok=True)
     (args.out / "selection.json").write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
 
     for number, (_, case) in enumerate(pairs, start=1):

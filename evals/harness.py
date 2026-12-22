@@ -1,9 +1,9 @@
-"""Shared pieces of the skill evals: reading cases, installing skills, and running Claude Code.
+"""Shared pieces of the skill evals: reading cases, installing skills, and running a client.
 
-The runners drive the `claude` CLI in print mode, as skill-creator's run_eval.py does, but
-inside a temporary project that holds every codepail skill. They need Claude Code and an
-API key or a signed-in account, and run on macOS and Linux. Everything here uses only the
-standard library, like the installer and tests.
+The runners start a client's command line without a person, as skill-creator's run_eval.py does,
+inside a temporary project that holds every codepail skill. providers.py holds what differs between
+Claude Code and Codex. Everything here uses only the standard library, like the installer and
+tests, and runs on macOS and Linux.
 """
 
 import hashlib
@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 CASES = ROOT / "tests"
 SKILL_NAMES = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md"))
+# What Finder, Python and the skill validator may leave in a skill's folder.
+CLUTTER = ("__pycache__", ".DS_Store", ".score_cache")
 # Tools that change files, run commands or reach the network. Evals simulate decisions, so
 # the agent under test may read the skills and reason, but not act.
 BLOCKED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]
@@ -212,7 +214,9 @@ def make_project(with_skills=True, folder=".claude/skills", source=SKILLS):
             target = project / folder
             target.mkdir(parents=True)
             for name in SKILL_NAMES:
-                shutil.copytree(Path(source) / name, target / name)
+                # An older revision may lack a skill that exists today.
+                if (Path(source) / name).is_dir():
+                    shutil.copytree(Path(source) / name, target / name, ignore=shutil.ignore_patterns(*CLUTTER))
     except OSError:
         remove_project(project)
         raise

@@ -141,6 +141,14 @@ class Adapters(unittest.TestCase):
                 outcome = self.ask(name, [], stderr=message, exit=1)
                 self.assertEqual(outcome.error_kind, "authentication", outcome.error)
 
+    def test_a_bad_exit_after_a_complete_answer_is_an_error(self):
+        self.assertEqual(self.ask("codex", GOOD["codex"], exit=1).status, "error")
+
+    def test_a_proxy_sign_in_is_a_secret(self):
+        given = {name: "" for name in providers.NETWORK}
+        with patch.dict(os.environ, {**given, "HTTPS_PROXY": "http://user:hunter22@proxy:1"}):
+            self.assertEqual(providers.get("claude", secret="key").secrets(), ["key", "user:hunter22"])
+
     def test_a_missing_client(self):
         for name in GOOD:
             outcome = providers.get(name, str(self.tmp / "absent")).simulate("hello", self.tmp)
@@ -150,7 +158,7 @@ class Adapters(unittest.TestCase):
         for name, lines in GOOD.items():
             with self.subTest(client=name):
                 pid = self.tmp / f"{name}.pid"
-                outcome = self.ask(name, lines[:-1], timeout=1.5, sleep=30, child=str(pid))
+                outcome = self.ask(name, lines[:-1], timeout=6, sleep=30, child=str(pid))
                 self.assertEqual(outcome.error_kind, "timeout")
                 self.assertTrue(self.gone(int(pid.read_text())), "the client's own child is still running")
 
