@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '8e9662749c86'
+    reviewed: 'f3db96f4746c'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -779,6 +779,7 @@ skills:
     - A Git repository and Git worktrees. New work gets a unique branch and a dedicated worktree.
     - 'For remote delivery: access to the repository host. Repository rules, protections and required approvals still apply.'
     - A restricted, disposable environment for running untrusted code. If required checks cannot run safely, the item is held.
+    - 'Optional: Python 3, for the helper that keeps the run record and checks exact revisions. Without it, your agent keeps the same record by hand.'
     needsEvidence:
     - quote: If missing or incompatible, hold delivery and report how to run `python3 install.py deliver` from the current Codepail release.
       source: skills/deliver/SKILL.md
@@ -787,6 +788,8 @@ skills:
     - quote: For remote delivery, inspect the repository and host before implementation or adoption.
       source: skills/deliver/SKILL.md
     - quote: If required checks cannot run safely, hold the item.
+      source: skills/deliver/SKILL.md
+    - quote: If it is missing, fails these checks or can't run, keep the same record by hand.
       source: skills/deliver/SKILL.md
     examples:
     - prompt: 'deliver Fix issue #42 and leave the PR open.'
@@ -816,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '3ad286e007e6'
+    reviewed: 'c72e4611914b'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -1745,7 +1748,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '6abb85f91abe'
+    reviewed: '8a32ff44f760'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
@@ -1866,7 +1869,7 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: '4820a74ea9d8'
+    reviewed: 'b8a2c61d5b80'
     job: tidy
     line: 'Find reusable improvements to the skills from this chat.'
     reach: reads
@@ -1884,7 +1887,7 @@ skills:
     useWhen:
     - A run needed repeated corrections or wasted work and you want to know which skill instruction to change.
     - You want to compare what happened in this chat with what the skills actually say.
-    - You maintain skills and want reusable improvements, each with a regression scenario.
+    - You maintain skills and want reusable improvements, each written as a proposal you can test, with a boundary case and what would reverse it.
     canModify: []
     never:
     - quote: Do not resume the work, run reviewed skills or tests, delegate, save notes, edit files or trackers, publish, or clean up.
@@ -1928,7 +1931,7 @@ skills:
       source: README.md
     - prompt: retro Focus on triage
       source: tests/retro.md
-    output: A report in chat. When the evidence supports a change it opens with Recommendation and the highest-impact action. Otherwise it leads with the no-change verdict or the evidence gap. Each recommendation gives the observed cost, the responsible skill and section, concrete proposed wording or behavior, and a regression scenario labeled as unrun.
+    output: A report in chat. When the evidence supports a change it opens with Recommendation and the highest-impact action. Otherwise it leads with the no-change verdict or the evidence gap. Each recommendation gives the observed cost, the responsible skill and section, concrete proposed wording or behavior, and a regression scenario labeled as unrun. A change that matters is written as a proposal to test, with a hypothesis, a small invented task and what would reverse it.
     outputEvidence:
     - quote: When the evidence supports a change, open with **Recommendation** and name the highest-impact action and why in one line. Otherwise lead with the no-change verdict or the evidence gap.
       source: skills/retro/SKILL.md

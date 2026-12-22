@@ -16,7 +16,7 @@ import OutputBlock from '../components/OutputBlock.astro';
 import Reach from '../components/Reach.astro';
 import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
-import { helperScript, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, startupWords, stopPhrase, testCount } from '../lib/content.ts';
+import { helperScripts, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, startupWords, stopPhrase, testCount } from '../lib/content.ts';
 import { demoById, getDemos } from '../lib/demos.ts';
 import { coverageGaps, panelFindings, refText, type CodeRef } from '../lib/findings.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
@@ -36,7 +36,8 @@ const skillLink = (skill: Skill) => `/skills/${skill.name}`;
 // How a skill works.
 const instructions = repo.skills.flatMap((skill) => skill.files.filter((file) => file.kind === 'instructions'));
 const totalWords = repo.skills.reduce((sum, skill) => sum + skill.words, 0);
-const helper = helperScript(repo);
+const helpers = helperScripts(repo);
+const helperLines = helpers.all.reduce((sum, helper) => sum + helper.lines, 0);
 const chooses = await readmeSentencesHtml('Every agent can also choose a skill on its own');
 const openaiYaml = await readmeSentencesHtml('Each skill also includes `agents/openai.yaml`', 2);
 const callsSkills = await readmeSentencesHtml('The same lead follows the linked instructions', 3);
@@ -95,7 +96,8 @@ const kinds = [
   ['instructions', 'SKILL.md'],
   ['agent entry', 'agents/openai.yaml'],
   ['document', 'other Markdown files'],
-  ['script', 'helper script'],
+  ['script', 'helper scripts'],
+  ['checksums', 'checksum lists'],
 ] as const;
 const skillFiles = repo.skills.flatMap((skill) => skill.files);
 const fileCounts = kinds.map(([kind, name]) => ({ name, count: skillFiles.filter((file) => file.kind === kind).length })).filter((k) => k.count > 0);
@@ -154,7 +156,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
     <div class="flow">
       <dl class="sheet">
         <div><dt>A skill is</dt><dd><p>Plain Markdown. A skill is a file named <code>SKILL.md</code> that your agent reads and follows. It is instructions, not a program.</p><p>You call a skill by name. <Fragment set:html={chooses} /> <a href="#authority">What that does and does not start</a></p></dd></div>
-        <div><dt>What is installed</dt><dd><p>{instructions.length} <code>SKILL.md</code> files, {about(totalWords)} words in all, and one {helper.lines}-line Python helper in <code>{helper.skill.name}</code>. <Fragment set:html={openaiYaml} /></p><p>Nothing runs when you install. There is no runtime, no background process and no telemetry: the installer makes no network requests and starts no other program, and the helper starts only <code>git</code>.</p></dd></div>
+        <div><dt>What is installed</dt><dd><p>{instructions.length} <code>SKILL.md</code> files, {about(totalWords)} words in all, and {numberWord(helpers.all.length)} Python helper scripts, {helperLines.toLocaleString('en-US')} lines in all. <Fragment set:html={openaiYaml} /></p><p>Nothing runs when you install. There is no runtime, no background process and no telemetry: the installer makes no network requests and starts no other program, and the helpers start only <code>git</code>.</p></dd></div>
         <div><dt>What your agent loads</dt><dd><p>When it starts, your agent loads only each skill’s name and description: {startupWords(repo)} words for all {repo.skills.length}. It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls. <Ext href={LOADING_SOURCE.url}>How the format loads skills</Ext></p></dd></div>
         <div><dt>Who runs the commands</dt><dd><p>Your agent. It chooses the commands and runs them on your machine, with your credentials and under its own permission settings. <a href="/runs/ci">The recorded <code>ci</code> run</a> shows every command one agent ran.</p></dd></div>
         <div><dt>Skills that call skills</dt><dd><p>The README: “<Fragment set:html={callsSkills} />”</p></dd></div>
@@ -274,7 +276,7 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
       <dl class="sheet">
         <div><dt>Status</dt><dd><p>{releaseStatus()} Every link from this site into the repository points at commit <Ext href={commitUrl()}><code>{shortCommit()}</code></Ext>, so what you read here is what that commit holds.</p></dd></div>
         <div><dt>Skills</dt><dd><p><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext> holds {skillFiles.length} files: {fileCounts.map((k, i) => <>{i === 0 ? '' : i === fileCounts.length - 1 ? ' and ' : ', '}{k.count === 1 ? 'one' : k.count} {k.name.includes('/') || k.name.endsWith('.md') ? <code>{k.name}</code> : k.name}</>)}. The <code>SKILL.md</code> files come to {about(totalWords)} words, from {Math.min(...words).toLocaleString('en-US')} to {Math.max(...words).toLocaleString('en-US')} each.</p></dd></div>
-        <div><dt>Helper script</dt><dd><p><Ext href={sourceUrl(helper.path)}><Code text={helper.path} /></Ext>, {plural(helper.lines, 'line')}, is the only code a skill carries. Its first line: “{helper.docstring}” Every command it starts is <code>git</code>, and the deletion itself is <code>git branch -d</code>.</p></dd></div>
+        <div><dt>Helper scripts</dt><dd><p>These are the only code the skills carry:</p><ul>{helpers.all.map((helper) => <li><Ext href={sourceUrl(helper.path)}><Code text={helper.path} /></Ext>, {plural(helper.lines, 'line')}: “{helper.docstring}”</li>)}</ul><p>Your agent runs them, and every program they start is <code>git</code>. Only <code>{helpers.creates.skill.name}</code>’s creates a worktree and its branch, and it keeps a private record outside your repository. Only <code>{helpers.deletes.path.split('/').at(-1)}</code> deletes a branch, with <code>git branch -d</code>.</p></dd></div>
         <div><dt>Installer</dt><dd><p><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext>, {plural(installer.lines, 'line')}.</p></dd></div>
         <div><dt>Tests</dt><dd><p><Ext href={sourceUrl('tests', 'tree')}><code>tests/</code></Ext> holds {tests} tests. Installer tests use temporary homes, and skill tests check each <code>SKILL.md</code> against the Agent Skills specification. Run them from the repository root:</p><CommandBlock lines={testsCommand} what="the command that runs the tests" /></dd></div>
         <div><dt>CI</dt><dd><p><Ext href={sourceUrl('.github/workflows/ci.yml')}><code>ci.yml</code></Ext> and <Ext href={sourceUrl('.github/workflows/commits.yml')}><code>commits.yml</code></Ext>. The contributing guide: “<Fragment set:html={ciSays} />”</p></dd></div>

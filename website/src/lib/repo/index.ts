@@ -26,13 +26,14 @@ export interface SkillChecks {
  * entry an agent's skill picker shows (agents/openai.yaml), a script the instructions run, or a
  * document they point to.
  */
-export type SkillFileKind = 'instructions' | 'agent entry' | 'script' | 'document';
+export type SkillFileKind = 'instructions' | 'agent entry' | 'script' | 'checksums' | 'document';
 
 /** The kind of a file in a skill's folder, from its path there, or null for a file the site can't describe yet. */
 export function skillFileKind(name: string): SkillFileKind | null {
   if (name === 'SKILL.md') return 'instructions';
   if (/^agents\/[^/]+\.ya?ml$/.test(name)) return 'agent entry';
   if (name.endsWith('.md')) return 'document';
+  if (name.endsWith('SHA256SUMS')) return 'checksums';
   if (name.startsWith('scripts/') || /\.(?:py|sh|bash|js|mjs|cjs|ts|rb|pl|ps1)$/.test(name)) return 'script';
   return null;
 }

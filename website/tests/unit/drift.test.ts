@@ -163,6 +163,7 @@ describe("a skill folder's files", () => {
     ['scripts/README.md', 'document'],
     ['scripts/delete_local.py', 'script'],
     ['scripts/run', 'script'],
+    ['scripts/SHA256SUMS', 'checksums'],
     ['check.sh', 'script'],
     ['notes.txt', null],
     ['assets/logo.png', null],
