@@ -9,11 +9,12 @@
  * --host is the domain the server answers as, for vercel.json rules that match on the host. The
  * server listens on 127.0.0.1 only.
  */
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { forHost, loadVercelConfig } from './vercel-config.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const website = path.resolve(here, '..');
@@ -47,58 +48,8 @@ const types = {
   '.woff2': 'font/woff2',
 };
 
-/**
- * vercel.json source patterns, limited to the forms this site uses: a literal path, optionally
- * ending in (.*) or :name*, and (.*) followed by escaped extensions, such as /(.*)\\.md.
- */
-function pattern(source) {
-  if (!/^\/[\w/.-]*(\(\.\*\)(\\\.\w+)*|:\w+\*)?$/.test(source)) {
-    throw new Error(`scripts/serve.mjs does not understand the vercel.json source "${source}". Extend pattern().`);
-  }
-  const escaped = source
-    .replace(/\(\.\*\)|:\w+\*$/, '\u0000')
-    .replace(/\\\./g, '\u0001')
-    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace('\u0000', '(.*)')
-    .replace(/\u0001/g, '\\.');
-  return new RegExp(`^${escaped}$`);
-}
-
-/**
- * Read vercel.json and refuse anything this emulator would get wrong, so a test run never passes
- * against rules it silently ignored.
- */
-function loadConfig() {
-  const config = JSON.parse(readFileSync(path.join(website, 'vercel.json'), 'utf8'));
-  const known = new Set([
-    '$schema',
-    'framework',
-    'installCommand',
-    'buildCommand',
-    'outputDirectory',
-    'ignoreCommand',
-    'cleanUrls',
-    'trailingSlash',
-    'redirects',
-    'headers',
-  ]);
-  const unknown = Object.keys(config).filter((key) => !known.has(key));
-  if (unknown.length > 0) throw new Error(`scripts/serve.mjs does not emulate vercel.json's ${unknown.join(', ')}. Extend it.`);
-  const rules = (list, kind) =>
-    (list ?? []).map((rule) => {
-      if (rule.missing !== undefined) throw new Error(`scripts/serve.mjs does not emulate "missing" in vercel.json ${kind}.`);
-      for (const condition of rule.has ?? []) {
-        if (condition.type !== 'host' || typeof condition.value !== 'string') {
-          throw new Error(`scripts/serve.mjs only emulates "has" conditions on an exact host, in vercel.json ${kind}.`);
-        }
-      }
-      return { ...rule, regex: pattern(rule.source) };
-    });
-  return { ...config, redirects: rules(config.redirects, 'redirects'), headers: rules(config.headers, 'headers') };
-}
-
-const config = loadConfig();
-const matchesHost = (rule) => (rule.has ?? []).every((condition) => condition.value === values.host);
+const config = loadVercelConfig();
+const matchesHost = (rule) => forHost(rule, values.host);
 
 function resolve(pathname) {
   const inside = (file) => {
