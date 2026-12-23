@@ -366,7 +366,7 @@ test.describe('the menu on narrow screens', { tag: '@engines' }, () => {
     await expect(menu).toBeHidden();
   });
 
-  test('closes when focus or a press moves outside it', async ({ page }) => {
+  test('closes when focus or a press moves outside it', async ({ page, context, browserName }) => {
     await page.goto('/');
     const menu = page.locator('#site-nav');
     await page.getByRole('button', { name: 'Menu' }).click();
@@ -381,7 +381,17 @@ test.describe('the menu on narrow screens', { tag: '@engines' }, () => {
     await expect(menu, `after Tab, focus is on ${await focused()}`).toBeHidden();
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('button', { name: 'Menu' }).focus();
-    await page.keyboard.press('Shift+Tab');
+    // Playwright's WebKit on Linux may ignore Shift+Tab on any page. A plain page tells whether it
+    // does: if so, the focus moves there directly, and if not, the site has to answer the key.
+    const plain = await context.newPage();
+    await plain.setContent('<a href="#x">before</a><button>here</button>');
+    await plain.getByRole('button').focus();
+    await plain.keyboard.press('Shift+Tab');
+    const answersKey = await plain.evaluate(() => document.activeElement?.tagName === 'A');
+    await plain.close();
+    if (browserName !== 'webkit') expect(answersKey).toBe(true);
+    if (answersKey) await page.keyboard.press('Shift+Tab');
+    else await page.locator('.brand').focus();
     await expect(menu, `after Shift+Tab, focus is on ${await focused()}`).toBeHidden();
   });
 
