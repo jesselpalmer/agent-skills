@@ -67,7 +67,7 @@ You don't need Python to install Codepail. Most agents can install it from this 
 | Agent | Install with | Checked |
 | --- | --- | --- |
 | Claude Code | [Its plugin commands](#install-as-a-claude-code-plugin) | Installed; a skill ran from the plugin loaded locally |
-| Claude chats, Cowork and cloud sessions | [Skill ZIPs uploaded to claude.ai](#claude-apps-and-cloud-sessions) | Not yet checked whether uploaded skills find each other |
+| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | Installed locally from the same marketplace; hosted sessions not yet checked |
 | Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
 | Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
@@ -95,30 +95,49 @@ Use either the plugin or skills in `~/.claude/skills`, not both. With both, Clau
 
 ### Claude apps and cloud sessions
 
-Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load the skills on your claude.ai account, not the folders on your computer. To use these skills there, upload each one with the skills it needs, as listed under **Also installs** in the table at the top. For example, `deliver` needs `panel` and `prune`.
+Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load what is on your claude.ai account, not the folders or plugins on your computer. Add the plugin to your account once, and every new cloud session has all 17 skills, in any repository. You don't need to name one: ask for what you want, and Claude can choose a skill from its description.
 
-1. Download the ZIP for each skill you chose from the [latest release](https://github.com/jesselpalmer/codepail/releases/tag/skills-latest), for example `deliver.zip`, `panel.zip` and `prune.zip`. Whenever `skills/` changes on `main`, a workflow rebuilds every ZIP from that one commit. The release notes name the commit.
+1. On claude.ai, click **Plugins** in the sidebar, or **Customize** > **Plugins** in older layouts. Choose **Add** > **Add marketplace**, choose to add it from a repository, and enter `jesselpalmer/codepail`.
+2. Open **Codepail** in that marketplace and click **Add**. Check that it's turned on in [your plugins](https://claude.ai/customize/plugins/yours).
+3. Start a new cloud session. A session that is already open keeps what it started with.
 
-   To zip a checkout yourself instead, run the loop below from your Codepail checkout, replacing `deliver panel prune` with the skills you chose. The folder name must match the skill's name. Some Linux systems need the `zip` package installed first.
+To check it, type `/` in a session you don't need for anything else. The menu should list `codepail:ci`, `codepail:ready` and the others. Then start a fresh session for your real question, such as "Why is the Linux job red? Just explain it."
 
-   ```sh
-   cd skills
-   for s in deliver panel prune; do rm -f ~/"$s".zip; zip -r ~/"$s".zip "$s" -x '*.DS_Store' '*/__pycache__/*' '*.pyc' '*/.git/*'; done
-   ```
+This needs only your own account, on any plan. On Team and Enterprise plans an owner decides whether you can add marketplaces. This repository is public, so adding it needs no GitHub connection. The repositories you work in still need their usual access. Loading a skill gives Claude no new permission: what it may push, merge or spend stays up to you and the session's settings.
 
-2. On claude.ai, click **Plugins** in the sidebar, then **Add** > **Upload plugin**, and upload one ZIP. Repeat for each ZIP, then check that each skill is turned on in [your skills list](https://claude.ai/customize/skills/yours). If your sidebar still shows **Customize**, go to **Customize** > **Skills**, click **+**, then **Create skill** > **Upload a skill**.
+- **Update:** choose **Check for updates** on the marketplace, or turn on **Sync automatically** there. The plugin follows the latest commit on `main`. Start a new session afterwards.
+- **Turn off:** open the plugin in [your plugins](https://claude.ai/customize/plugins/yours) and use its switch, or **Remove** if it has none.
+- **Remove:** choose **Add** > **Manage marketplaces**, open the menu beside `codepail`, and choose **Remove**. That removes the plugin too.
 
-Skills need code execution. On Free, Pro, Max and Ultra plans, turn on **Code execution and file creation** (called **Create and edit files** in newer layouts) under **Settings** > **Capabilities**. On Team plans it is on by default. On Enterprise plans, or if skills are greyed out on a Team plan, an owner turns on **Code execution and file creation** and **Skills** under **Organization settings** > **Plugins & skills**, in the **Policy** tab.
+| In a cloud session | Likely reason | What to do |
+| --- | --- | --- |
+| No `codepail:` commands | The session is older than the plugin | Start a new session |
+| Still none | The plugin is turned off, or only the marketplace was added | Turn it on or add it in your plugins |
+| No way to add a marketplace | Your organization restricts it | Ask an owner, or [copy the skills into the repository](#without-an-account-plugin) |
+| Each skill shows twice | Copies in the repository's `.claude/skills`, or uploaded skills | Keep the plugin or the copies, not both |
+| Commands are there and Claude never picks one | Many other skills: Claude Code drops descriptions when all of them don't fit | Turn off plugins you don't use, or name the skill |
+| Old behavior after an update | The marketplace wasn't refreshed | **Check for updates**, then a new session |
+| "Missing prerequisite" | Only some skills were copied or uploaded | Use the plugin, which holds all of them |
+| A step stops for a tool | The session has no subagents, GitHub access or network for it | The skill says what it needs, and does the rest |
 
-Skills like `deliver` find their prerequisites by relative path, so they need them in the same folder. Whether uploaded skills can find each other hasn't been checked yet. If a skill reports a missing prerequisite after you upload all of them, it will suggest running the installer, which doesn't help there. For cloud sessions, commit the skills to the repository instead, as described below. Download or zip a skill and its prerequisites at the same time, so they come from one revision, and upload them again after an update, because uploaded copies don't change with this repository.
+What is known, as of 2026-12-23: the steps follow Anthropic's documentation for [plugins](https://code.claude.com/docs/en/plugins/install) and [skills in cloud sessions](https://code.claude.com/docs/en/skills#skills-in-cowork-and-cloud-sessions). Installing this repository's marketplace with Claude Code 2.1.357 in an empty home folder listed all 17 skills with their full descriptions, in a project that isn't Codepail. **Adding it to an account and using it in a hosted session hasn't been checked yet.** Sessions in Claude Code on the web and threads in a project both load account plugins. Claude Code in your terminal does too, from version 2.1.273, when you sign in with `/login`. A session that runs on your own computer through Remote Control uses that computer's plugins and skills.
 
-For cloud sessions on a repository you control, you can instead commit copies of the skills, with their prerequisites and from one revision, to that repository's `.claude/skills` folder. Commit real folders, not the installer's links, which point to your computer.
+These skills expect a coding agent with a shell, Git and subagents, so they are most useful in Claude Code, locally or in the cloud. In a claude.ai chat without your repository, most of their steps stop early.
 
-Claude Code in your terminal also loads your account's skills when you sign in with `/login` and restart, on version 2.1.273 or later, and lists them under **claude.ai sync** in `/skills`. If you also installed the skills locally, the local copy runs when you type `/deliver`, and the synced copy needs the full name that `/skills` shows.
+#### Without an account plugin
 
-See [Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude) and [Skills in Cowork and cloud sessions](https://code.claude.com/docs/en/skills#skills-in-cowork-and-cloud-sessions).
+If you can't add the plugin to your account, put copies in a repository you control. From a Codepail checkout, this shows what it would copy into the repository's `.claude/skills` folder, with everything the skills depend on and all from one commit:
 
-These skills expect a coding agent with a shell, Git and subagents, so they are most useful in Claude Code, locally or in the cloud. In a claude.ai chat without your repository, you can start them, but most of their steps need your repository and subagents, so they stop early.
+```sh
+python3 scripts/stage_skills.py ../my-app
+python3 scripts/stage_skills.py ../my-app --apply
+```
+
+Name skills after the folder, such as `../my-app ci ready`, to copy only those and what they need. Review the files and commit them there yourself, then start a new session on that repository. Run it again after `git pull` here to refresh the copies, or with `--remove --apply` to take them out. It changes only files it wrote, and stops if one was edited or a skill of the same name was already there. Don't commit the links that `install.py` makes, which point into your computer.
+
+Hosted sessions and project threads read a repository's `.claude/skills`. Threads started before October 2026 and self-hosted environments don't. The copied skills are called `ci` and `ready`, without `codepail:`. Everybody who works in that repository gets them.
+
+Each skill can also be uploaded to claude.ai as a ZIP from the [latest release](https://github.com/jesselpalmer/codepail/releases/tag/skills-latest), with **Add** > **Upload plugin**. Use that only for skills that stand alone, such as `ready`, `retro` or `triage`. Whether uploaded skills can find the others they need hasn't been checked, and uploaded copies don't update. Skills need code execution, which is under **Settings** > **Capabilities**, or with an owner on Enterprise plans.
 
 ### Install as a Codex or Copilot plugin
 

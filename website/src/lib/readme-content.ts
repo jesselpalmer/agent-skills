@@ -24,6 +24,7 @@ export const readmeAnchors: Readonly<Record<string, string>> = {
   'install-with-the-github-cli': '/start#github-cli',
   uninstall: '/start#uninstall',
   'claude-apps-and-cloud-sessions': '/start#claude-apps-and-cloud-sessions',
+  'without-an-account-plugin': '/start#without-an-account-plugin',
   compatibility: '/start#compatibility',
 };
 
