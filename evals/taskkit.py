@@ -613,7 +613,8 @@ def check_envelope(case, artifact):
         raise ArtifactError("it names a scripted example and says it comes from somewhere else")
 
 
-SOURCES = ("live", "stand-in", "scripted-example")
+# A hosted patch is only files: it has no events, so nothing about commands, skills or publishing is known from it.
+SOURCES = ("live", "stand-in", "scripted-example", "hosted-patch")
 
 
 def check_artifact(case, artifact, start):
