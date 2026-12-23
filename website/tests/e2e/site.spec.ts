@@ -366,33 +366,29 @@ test.describe('the menu on narrow screens', { tag: '@engines' }, () => {
     await expect(menu).toBeHidden();
   });
 
-  test('closes when focus or a press moves outside it', async ({ page, context, browserName }) => {
+  test('closes when focus or a press moves outside it', async ({ page }) => {
     await page.goto('/');
     const menu = page.locator('#site-nav');
-    await page.getByRole('button', { name: 'Menu' }).click();
+    const button = page.getByRole('button', { name: 'Menu' });
+    await button.click();
     await expect(menu).toBeVisible();
     await page.mouse.click(300, 780);
     await expect(menu).toBeHidden();
-    await page.getByRole('button', { name: 'Menu' }).click();
-    // Forward out of the menu, past its last link, then back out of it, before its button.
-    const focused = () => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80));
+    // From here on with the keys alone, on a fresh page: once a button has been clicked, WebKit
+    // ignores Shift+Tab from it, on any page.
+    await page.reload();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    // Back out of the menu, before its button, then forward out of it, past its last link.
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu).toBeHidden();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
     await menu.getByRole('link').filter({ visible: true }).last().focus();
     await page.keyboard.press('Tab');
-    await expect(menu, `after Tab, focus is on ${await focused()}`).toBeHidden();
-    await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('button', { name: 'Menu' }).focus();
-    // Playwright's WebKit on Linux may ignore Shift+Tab on any page. A plain page tells whether it
-    // does: if so, the focus moves there directly, and if not, the site has to answer the key.
-    const plain = await context.newPage();
-    await plain.setContent('<a href="#x">before</a><button>here</button>');
-    await plain.getByRole('button').focus();
-    await plain.keyboard.press('Shift+Tab');
-    const answersKey = await plain.evaluate(() => document.activeElement?.tagName === 'A');
-    await plain.close();
-    if (browserName !== 'webkit') expect(answersKey).toBe(true);
-    if (answersKey) await page.keyboard.press('Shift+Tab');
-    else await page.locator('.brand').focus();
-    await expect(menu, `after Shift+Tab, focus is on ${await focused()}`).toBeHidden();
+    await expect(menu).toBeHidden();
   });
 
   test('is a plain list of links without JavaScript', async ({ browser }) => {
