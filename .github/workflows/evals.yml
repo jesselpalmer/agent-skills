@@ -54,6 +54,13 @@ on:
       repeat:
         description: "Tasks: pairs per case. A job has time for 16 attempts, or 8 pairs"
         default: "1"
+      automatic:
+        description: "Tasks: compare no skills with the whole toolbox, and name no skill (blank case: coverage-outbox)"
+        type: boolean
+        default: false
+      effort:
+        description: "Tasks: effort level, such as high (blank for the default)"
+        required: false
       max_usd:
         description: "Smoke and tasks: spending limit in dollars for the run (blank for 4 and 30)"
         required: false
@@ -83,6 +90,8 @@ jobs:
       BASELINE: ${{ inputs.baseline }}
       CANDIDATE: ${{ inputs.candidate }}
       REPEAT: ${{ inputs.repeat }}
+      AUTOMATIC: ${{ inputs.automatic }}
+      EFFORT: ${{ inputs.effort }}
       MAX_USD: ${{ inputs.max_usd }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
