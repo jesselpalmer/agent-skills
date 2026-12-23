@@ -101,7 +101,7 @@ function plainText(nodes: readonly ElementContent[]): string {
 
 /**
  * The text of preformatted content. A `.cmd-line` is one line of a shell block, a `.lt` one line of
- * a file listing; the site's markup has no newlines between them.
+ * a file listing. A shell line may hold its own newline; the rest of the markup has none between lines.
  */
 function preText(nodes: readonly ElementContent[]): string {
   let text = '';
@@ -111,7 +111,7 @@ function preText(nodes: readonly ElementContent[]): string {
       if (node.tagName === 'br') text += '\n';
       else {
         text += preText(node.children);
-        if (hasClass(node, 'cmd-line') || hasClass(node, 'lt')) text += '\n';
+        if ((hasClass(node, 'cmd-line') && !text.endsWith('\n')) || hasClass(node, 'lt')) text += '\n';
       }
     }
   }

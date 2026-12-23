@@ -11,7 +11,7 @@ import SyntaxSwitch from './SyntaxSwitch.astro';
 import { tryPrompt } from '../lib/content.ts';
 import { getRepository, skillByName } from '../lib/repo/index.ts';
 import { INSTALLER_HEADING, installerCommand, readmeCommandLines } from '../lib/readme-content.ts';
-import { codeBreaksHtml } from '../lib/code-breaks.ts';
+import { commandLinesHtml } from '../lib/code-breaks.ts';
 import { lowerFirst } from '../lib/text.ts';
 
 interface Props {
@@ -41,7 +41,6 @@ const steps = [
     note: `Links all ${repo.skills.length}. To link one, add its name: \`${installerCommand(first.name)}\`.`,
   },
 ];
-const html = (lines: readonly string[]) => lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
 const promptId = `${prefix}-first`;
 const tryIt = tryPrompt(repo, first);
 ---
@@ -53,7 +52,7 @@ const tryIt = tryPrompt(repo, first);
         <span class="proc-n" aria-hidden="true">{i + 1}</span>
         <div class="proc-main">
           <p class="proc-head"><span class="label">{step.label}</span> <span class="proc-where">Terminal</span></p>
-          <pre data-name={`Step ${i + 1}: ${step.label}`} tabindex="0" role="region" aria-label={`Step ${i + 1}: ${step.label}`}><code set:html={html(step.lines)} /></pre>
+          <pre data-name={`Step ${i + 1}: ${step.label}`} tabindex="0" role="region" aria-label={`Step ${i + 1}: ${step.label}`}><code set:html={commandLinesHtml(step.lines)} /></pre>
           <p class="proc-note"><Md text={step.note} /></p>
         </div>
         <CopyButton text={step.lines.join('\n')} what={`step ${i + 1}, ${lowerFirst(step.label)}`} />

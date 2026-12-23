@@ -107,3 +107,13 @@ export function codeBreaksHtml(text: string): string {
     .map((pieces) => pieces.map((piece) => `<span class="${pieceClass(piece)}">${escapeHtml(piece)}</span>`).join('<wbr>'))
     .join(' ');
 }
+
+/**
+ * Commands as CommandBlock.astro and Procedure.astro show them: one line each, after a "$" that is
+ * neither read out nor copied. Every line but the last ends in a newline, which adds no empty line
+ * on the page. Without it, Firefox runs the commands together when they are selected and copied.
+ */
+export const commandLinesHtml = (lines: readonly string[]) =>
+  lines
+    .map((line, i) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}${i < lines.length - 1 ? '\n' : ''}</span>`)
+    .join('');

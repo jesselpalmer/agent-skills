@@ -145,13 +145,15 @@ function copyable(pre: Element, names: Set<string>): Element {
   if (code === undefined) throw new Error('A shell block has no code element to copy.');
   const lines = command.split('\n');
   code.properties = {};
-  code.children = lines.map((line) => ({
+  code.children = lines.map((line, i) => ({
     type: 'element' as const,
     tagName: 'span',
     properties: { className: ['cmd-line'] },
     children: [
       { type: 'element' as const, tagName: 'span', properties: { className: ['ps'], ariaHidden: 'true' }, children: [{ type: 'text' as const, value: '$ ' }] },
       ...codeBreakNodes(line),
+      // As in commandLinesHtml (code-breaks.ts): it keeps the commands apart when Firefox copies them.
+      ...(i < lines.length - 1 ? [{ type: 'text' as const, value: '\n' }] : []),
     ],
   }));
   const what = commandsName(lines);

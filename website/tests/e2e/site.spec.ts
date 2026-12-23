@@ -374,9 +374,15 @@ test.describe('the menu on narrow screens', { tag: '@engines' }, () => {
     await page.mouse.click(300, 780);
     await expect(menu).toBeHidden();
     await page.getByRole('button', { name: 'Menu' }).click();
+    // Forward out of the menu, past its last link, then back out of it, before its button.
+    const focused = () => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80));
+    await menu.getByRole('link').filter({ visible: true }).last().focus();
+    await page.keyboard.press('Tab');
+    await expect(menu, `after Tab, focus is on ${await focused()}`).toBeHidden();
+    await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('button', { name: 'Menu' }).focus();
     await page.keyboard.press('Shift+Tab');
-    await expect(menu).toBeHidden();
+    await expect(menu, `after Shift+Tab, focus is on ${await focused()}`).toBeHidden();
   });
 
   test('is a plain list of links without JavaScript', async ({ browser }) => {
@@ -474,7 +480,8 @@ test.describe('copy buttons', () => {
     for (const block of await blocks.all()) {
       const button = block.getByRole('button');
       await expect(button).toBeVisible();
-      const shown = (await block.locator('pre').innerText()).replace(/^\$ /gm, '').trim();
+      // Its text, not innerText, which counts the end of a line's box and the newline in it as two.
+      const shown = ((await block.locator('pre').textContent()) ?? '').replace(/^\$ /gm, '').trim();
       expect(shown).toBe((await button.getAttribute('data-copy'))?.trim());
     }
   });

@@ -78,9 +78,10 @@ describe('rendering', () => {
   test('each line of a shell block is its own line after a "$" that is not copied, its words unbreakable', async () => {
     const markdown = '```sh\ncd codepail\npython3 install.py --dry-run\n```';
     const { html } = await renderMarkdown(markdown, 'README.md', names, { copyShell: true });
-    const line = (...words: string[]) =>
-      `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${words.map((word) => `<span class="nw">${word}</span>`).join(' ')}</span>`;
-    expect(html).toContain(line('cd', 'codepail') + line('python3', 'install.py', '--dry-run'));
+    // Each line but the last ends in a newline, or Firefox runs the commands together when they are copied.
+    const line = (end: string, ...words: string[]) =>
+      `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${words.map((word) => `<span class="nw">${word}</span>`).join(' ')}${end}</span>`;
+    expect(html).toContain(line('\n', 'cd', 'codepail') + line('', 'python3', 'install.py', '--dry-run'));
     expect(html).toContain('data-copy="cd codepail\npython3 install.py --dry-run"');
     // Several commands get a head row, so the "$" reads as a terminal's.
     expect(html).toMatch(/<div class="block cmd"><div class="block-head"><span class="label">Terminal<\/span><button class="copy"[^>]*aria-label="Copy the 2 commands from cd codepail"/);

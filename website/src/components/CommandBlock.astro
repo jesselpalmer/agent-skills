@@ -7,7 +7,7 @@
  * flag such as --dry-run never splits (lib/code-breaks.ts); the copied text is unchanged.
  */
 import CopyButton from './CopyButton.astro';
-import { codeBreaksHtml } from '../lib/code-breaks.ts';
+import { commandLinesHtml } from '../lib/code-breaks.ts';
 import { capitalize } from '../lib/text.ts';
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
 
 const { lines: given, label, copy = true, what, class: className } = Astro.props;
 const lines = typeof given === 'string' ? [given] : given;
-const body = lines.map((line) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${codeBreaksHtml(line)}</span>`).join('');
+const body = commandLinesHtml(lines);
 // From 640 px a long command in a labeled block can scroll sideways (a block without a label
 // always wraps): the block is focusable and named in the HTML, and scripts/site.ts takes that off
 // again wherever it fits.
