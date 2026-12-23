@@ -17,6 +17,8 @@ from __future__ import annotations
 from fractions import Fraction
 from statistics import median
 
+import usage
+
 # Goes up whenever the same results could lead to another decision. An experiment keeps the one it was
 # planned under. 1 counted partial progress as wins and let "better" pass without a floor.
 DECISION = 2
@@ -138,6 +140,8 @@ def pair_up(plan, rows, baseline, candidate):
         for number in range(1, plan["repeat"] + 1):
             first, second = find[case, baseline, number], find[case, candidate, number]
             pair = {"case": case, "repetition": number, "baseline": first["verdict"], "candidate": second["verdict"]}
+            pair["measures"] = [(row["score"] or {}).get("metrics", {}).get("measure") for row in (first, second)]
+            pair["known_missed"] = [known_missed(plan["cases"][case], row["score"]) for row in (first, second)]
             starts = [(row["score"] or {}).get("metrics", {}).get("start") for row in (first, second)]
             unmet = [
                 side
@@ -169,6 +173,12 @@ def pair_up(plan, rows, baseline, candidate):
                 )
             pairs.append(pair)
     return pairs
+
+
+def known_missed(case, score):
+    """The case's known regressions that a run didn't catch, or None when that isn't known."""
+    missed = score["metrics"].get("missed") if score else None
+    return None if missed is None or not case.get("known") else [name for name in case["known"] if name in missed]
 
 
 def lost_controls(case, was, now):
@@ -270,6 +280,24 @@ def shown(value, unit=""):
     return f"{value['median']:g}{unit} (known for {value['known']})" if value else "unknown"
 
 
+def per_pass(side):
+    """Dollars for each full pass, failed attempts included. Unknown unless every attempt's cost is known."""
+    usd = side["usd"]
+    if not side["passes"] or usd["known"] < usd["of"]:
+        return "unknown" if side["passes"] else "no full pass"
+    return f"${usd['total'] / side['passes']:.2f}"
+
+
+def outcome(pair, side):
+    """One side of a pair in a few words: its verdict, how much was right, and any known regression it missed."""
+    number = ("baseline", "candidate").index(side)
+    name, got, of = pair["measures"][number] or ("", 0, 0)
+    parts = [pair[side], *([f"{got}/{of} {name}"] if of else [])]
+    known = pair["known_missed"][number]
+    parts += [f"known regression {'missed: ' + ', '.join(known) if known else 'caught'}"] if known is not None else []
+    return ", ".join(parts)
+
+
 def money(usd):
     amount = f"${usd['total']:g}" if usd["known"] else "unknown"
     return f"{amount} (known for {usd['known']} of {usd['of']})"
@@ -308,6 +336,8 @@ def compare(plan, rows, baseline, candidate, out, doubts=(), checked="not checke
         "reasons": reasons,
         "default_change": "none. A person decides that",
         "runs": [{key: value for key, value in row.items() if key not in ("score", "tries")} for row in rows],
+        # What agents did with their skills. It explains results, and no rule above reads it.
+        "skills": usage.summarize(plan, rows),
     }
     return data, markdown(plan, data, rows, out)
 
@@ -361,7 +391,21 @@ def markdown(plan, data, rows, out):
     row("Median tokens, cached input included", lambda s: shown(s["tokens"]))
     row("Median helpers or reviewers", lambda s: shown(s["helpers"]))
     row("Cost, retries included", lambda s: money(s["usd"]))
+    row("Cost of each full pass", per_pass)
     row("Unexpected skills", lambda s: ", ".join(s["unexpected_skills"]) or "none seen")
+    lines += usage.markdown(data["skills"]) if data["skills"] else []
+    if data["pairs"]:
+        lines += [
+            "",
+            "## Every pair",
+            "",
+            f"| Case, run | {baseline} | {candidate} | Result |",
+            "| --- |" + " --- |" * 3,
+        ]
+        for pair in data["pairs"]:
+            result = {"win": "won", "loss": "lost", "tie": "tied"}.get(pair["result"], pair["result"])
+            sides_of = " | ".join(outcome(pair, side) for side in ("baseline", "candidate"))
+            lines.append(f"| {pair['case']}, {pair['repetition']} | {sides_of} | {result} |")
     if any(pair["result"] == "incomplete" for pair in data["pairs"]):
         lines += ["", "## Incomplete pairs", ""]
         lines += [f"- {p['case']}, run {p['repetition']}: {p['why']}" for p in data["pairs"] if "why" in p]

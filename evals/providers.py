@@ -78,6 +78,9 @@ class Outcome(NamedTuple):
     ended: bool = False  # Whether the client stopped by itself and without an error code.
 
 
+UNFINISHED = "the run did not finish"  # The one gap that leaves the start of a run's record whole.
+
+
 def classify(text):
     for kind, pattern in REASONS:
         if re.search(pattern, text or "", re.IGNORECASE):
@@ -178,7 +181,7 @@ class Provider:
 
     def version(self):
         """What the client says its version is, or None. This makes no model call, and no sign-in or proxy goes in."""
-        with tempfile.TemporaryDirectory(prefix="codepail-home-") as home:
+        with tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}home-") as home:
             try:
                 done = subprocess.run(
                     [self.path(), "--version"],
@@ -230,7 +233,7 @@ class Provider:
         if done.garbled:
             gaps.append(f"{done.garbled} unreadable lines")
         if outcome.status != "completed":
-            gaps.append("the run did not finish")
+            gaps.append(UNFINISHED)
         error = outcome.error and taskkit.redact(outcome.error, self.secrets())
         seconds = round(time.monotonic() - started, 1)
         return outcome._replace(error=error, complete=not gaps, gaps=tuple(gaps), seconds=seconds)
@@ -326,7 +329,7 @@ class Provider:
         if ready.problem:
             kind = "missing-binary" if ready.open[0].name == "client" else "isolation"
             return failure(kind, f"nothing was started: {ready.problem}")
-        with tempfile.TemporaryDirectory(prefix="codepail-home-") as home:
+        with tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}home-") as home:
             return self.finish(self.simulate_command(prompt, model), cwd, timeout, self.simulate_env(home))
 
     def simulate_env(self, home):
@@ -443,6 +446,18 @@ CLAUDE_EVENTS = (
 )
 
 
+def failed_calls(raw):
+    """The ids of the tool calls that Claude Code answered with an error."""
+    found = set()
+    for event in raw:
+        message = event.get("message") if event.get("type") == "user" else None
+        blocks = message.get("content") if isinstance(message, dict) else None
+        for block in blocks if isinstance(blocks, list) else ():
+            if block.get("type") == "tool_result" and block.get("is_error"):
+                found.add(block.get("tool_use_id"))
+    return found
+
+
 class Claude(Provider):
     name = "claude"
     variable = "CLAUDE_BIN"
@@ -487,7 +502,7 @@ class Claude(Provider):
         ready = self.readiness(readiness.LOOK)
         if ready.problem:
             raise harness.RunError(f"nothing was started: {ready.problem}")
-        with tempfile.TemporaryDirectory(prefix="codepail-home-") as home:
+        with tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}home-") as home:
             command, env = self.simulate_command(query, model), self.simulate_env(home)
             done = harness.stream(command, project, timeout, env, stop_when=harness.calls_tool)
         try:
@@ -555,6 +570,7 @@ class Claude(Provider):
             "usage": self.usage(done.events),
             "model": self.model(done.events),
             "session": self.start(done.events).get("session_id"),
+            "listed": self.start(done.events).get("skills"),
         }
         try:
             harness.claude_events(done, "the allowed")
@@ -571,12 +587,13 @@ class Claude(Provider):
                 kind = "truncated" if kind == "client-error" and done.events else kind
             return failure(kind, text, **seen)
         text, skills = harness.final_result(done.events)
-        return Outcome("completed", text=text, skills=skills, listed=self.start(done.events).get("skills"), **seen)
+        return Outcome("completed", text=text, skills=skills, **seen)
 
     def normalize(self, raw):
         """The stream as events of one shape. ledger.py describes those about helpers."""
         helpers = ClaudeHelpers()
         events, unsupported = [], 0
+        refused = failed_calls(raw)
         for event in raw:
             if event.get("type") not in CLAUDE_EVENTS:
                 unsupported += 1
@@ -588,7 +605,10 @@ class Claude(Provider):
                 name, given = block.get("name"), block.get("input") or {}
                 skill = harness.skill_of_tool_use(block)
                 if skill:
-                    item = {"kind": "skill", "detail": skill}
+                    how, source = harness.skill_source(block)
+                    item = {"kind": "skill", "detail": skill, "via": how, "source": source}
+                    if block.get("id") in refused:
+                        item["outcome"] = "failed"
                 elif name == "Bash":
                     item = {"kind": "command", "detail": str(given.get("command", ""))}
                 elif name in ("Edit", "Write", "NotebookEdit"):

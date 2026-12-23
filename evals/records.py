@@ -23,7 +23,7 @@ import taskkit
 
 # What differs between two scorings of the same work and says nothing about it: the name of the temporary
 # folder that a detail quotes. Everything else has to match.
-VOLATILE = re.compile(r"/[^\s'\":,]*?(codepail-[a-z]+-)[A-Za-z0-9_]{6,}")
+VOLATILE = re.compile(r"/[^\s'\":,]*?((?:codepail|workspace)-[a-z]+-)[A-Za-z0-9_]{6,}")
 
 
 def read_json(path):

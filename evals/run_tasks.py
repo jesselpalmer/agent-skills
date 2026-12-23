@@ -53,8 +53,24 @@ import records
 import sandbox
 import smoke
 import taskkit
+import usage
 from records import read_json, run_id
 
+# Ready answers for `run`. `fixed` is what makes the comparison what it is, and `defaults` may be changed.
+PRESETS = {
+    "automatic": {
+        "fixed": {"condition": ["plain", "worktree"], "invocation": "auto", "toolbox": "full"},
+        "defaults": {"goal": "better", "seed": 23, "repeat": 2},
+        "case": "coverage-outbox",
+    }
+}
+RUN_DEFAULTS = {
+    "condition": ["current", "worktree"],
+    "invocation": "direct",
+    "toolbox": "required",
+    "seed": 1,
+    "repeat": 1,
+}
 SKILL_TASKS = "coverage, panel, deliver, coordinate, prune, reconcile and do-the-things"
 FIRST, REPAIR = "coverage-ledger", "coordinate-focused-repair"
 
@@ -95,7 +111,7 @@ def list_cases(args):
     cases = taskkit.load_cases()
     for case in choose(cases, args) if args.case or args.skill else cases.values():
         label = f"  [{case.split}]" if case.split != "development" else ""
-        print(f"{case.id}  ({case.skill}){label}\n  {case.title}")
+        print(f"{case.id}  ({case.skill or 'no skill'}){label}\n  {case.title}")
         if args.verbose:
             print(f"  Contrast: {case.contrast or 'none'}")
             for name, text in case.criteria.items():
@@ -335,6 +351,12 @@ def confined_version(provider):
 # Live experiments
 
 
+def known_faults(case):
+    """The seeded faults a case keeps because of an earlier incident. Catching one is no new evidence."""
+    faults = getattr(getattr(case.module, "PROGRAM", None), "faults", {})
+    return sorted(name for name, fault in faults.items() if getattr(fault, "known", ""))
+
+
 def settings(args, chosen, built, version, limits, names, order):
     """Everything that defines an experiment. A resumed run has to match all of it."""
     plan = {
@@ -363,6 +385,7 @@ def settings(args, chosen, built, version, limits, names, order):
                 "controls": sorted({*case.critical, *case.controls}),
                 "critical": list(case.critical),
                 "needs": list(case.needs),
+                "known": known_faults(case),
             }
             for case in chosen
         },
@@ -482,10 +505,14 @@ def merge_limits(args, saved, order):
 
 
 def install_skills(source, skill, toolbox, target):
-    """Copy a condition's skills into a fresh home folder and return their names."""
+    """Copy a condition's skills into a fresh home folder and return their names. A case without a skill gets them all."""
     import shutil
 
-    wanted = conditions.required(skill) if toolbox == "required" else [path.name for path in Path(source).iterdir()]
+    wanted = (
+        conditions.required(skill)
+        if toolbox == "required" and skill
+        else [path.name for path in Path(source).iterdir()]
+    )
     names = sorted(name for name in wanted if (Path(source) / name / "SKILL.md").is_file())
     for name in names:
         shutil.copytree(Path(source) / name, target / name)
@@ -495,7 +522,10 @@ def install_skills(source, skill, toolbox, target):
 def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proof=None):
     """One agent run: prepare, let it work, record, score. Returns the score."""
     folder.mkdir(parents=True)
-    with taskkit.prepare(case) as (workspace, start), tempfile.TemporaryDirectory(prefix="codepail-home-") as tmp:
+    with (
+        taskkit.prepare(case) as (workspace, start),
+        tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}home-") as tmp,
+    ):
         home = Path(tmp).resolve()
         target = home / provider.skills_folder
         target.mkdir(parents=True)
@@ -507,6 +537,7 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proo
             named = plan["invocation"] == "direct" and case.skill in supplied
             return f"{provider.prefix}{case.skill} {text}" if named else text
 
+        request = prefixed(case.prompt())
         shared = {"model": plan["model"], "effort": plan["effort"], "proof": proof, "needs": case.needs}
         seconds, stages = plan["limits"]["seconds"], None
         if case.conduct:
@@ -517,7 +548,7 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proo
                 launch.close()
         else:
             outcome = provider.act(
-                prefixed(case.prompt()),
+                request,
                 workspace.root,
                 home,
                 timeout=seconds,
@@ -539,6 +570,8 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proo
             "model": outcome.model,  # What the client said it used, or None when it doesn't say.
             "effort": plan["effort"],
             "invocation": plan["invocation"],
+            # A conducted case sends each stage a request of its own.
+            "request": None if case.conduct else hashlib.sha256(request.encode()).hexdigest(),
             "status": outcome.status,
             "error": outcome.error,
             "error_kind": outcome.error_kind,
@@ -547,7 +580,11 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proo
             "unsupported_events": outcome.unsupported,
             "events_complete": outcome.complete,
             "gaps": list(outcome.gaps),
-            "skills": {**skill_use(case, plan, supplied, outcome), "digests": digests},
+            "skills": {
+                **skill_use(case, supplied, outcome),
+                "observed": usage.observe(outcome) if provider.observes_first_skill and not case.conduct else None,
+                "digests": digests,
+            },
             **({"stages": stages} if stages is not None else {}),
             "events": outcome.events,
         }
@@ -568,14 +605,14 @@ def attempt_run(case, condition, plan, skills, provider, folder, usd, slot, proo
     return score
 
 
-def skill_use(case, plan, supplied, outcome):
+def skill_use(case, supplied, outcome):
     """What was installed, what the client listed, and what it was seen to load. None means unknown."""
-    ours = set(harness.SKILL_NAMES)
-    seen = {name for name in [*(outcome.listed or []), *(outcome.skills or [])] if name in ours}
+    listed = usage.ours(outcome.listed)
+    seen = listed | usage.ours(outcome.skills)
     known = outcome.listed is not None
     return {
         "supplied": supplied,
-        "listed": sorted(ours & set(outcome.listed)) if known else None,
+        "listed": sorted(listed) if known else None,
         "loaded": outcome.skills,
         "unexpected": sorted(
             (seen - set(supplied)) | (set(outcome.skills or []) - set(conditions.required(case.skill)))
@@ -599,11 +636,20 @@ def print_plan(plan, order, done):
         where = f" at {condition['revision'][:12]}" if condition["revision"] else ""
         print(f"  {name}{where}: {len(condition['skills'])} skills. {condition['why']}".rstrip())
     print(f"Baseline: {plan['baseline']}. Candidate: {plan['candidate']}.")
+    asks = {
+        "direct": "direct: the request starts with the skill's name where the skill is supplied",
+        "auto": "auto: the request names no skill, and every condition gets the same words",
+    }
+    print(f"Invocation: {asks[plan['invocation']]}")
+    full = plan["toolbox"] == "full"
+    print(
+        f"Toolbox: {'full: every skill of a condition' if full else 'required: the case skill and what it depends on'}"
+    )
     if len(names) == 2:
         first, second = (plan["conditions"][name]["skills"] for name in names)
         differ = sorted(name for name in {*first, *second} if first.get(name) != second.get(name))
         print(f"The two differ in: {', '.join(differ) or 'nothing'}")
-        same = sorted({case["skill"] for case in plan["cases"].values()} - set(differ))
+        same = sorted({case["skill"] for case in plan["cases"].values() if case["skill"]} - set(differ))
         if same and not any(plan["conditions"][name].get("handoff") for name in names):
             print(f"  Note: {', '.join(same)} is the same in both, so its cases can't show an effect of its text.")
     pairs = len(plan["cases"]) * plan["repeat"]
@@ -621,9 +667,23 @@ def print_plan(plan, order, done):
     print(f"Order seed {plan['seed']}. Decision rule {plan['decision_version']}: {json.dumps(plan['thresholds'])}")
 
 
+def fill(args):
+    """What `run` uses for each option that wasn't given. A preset's fixed options can't be given another value."""
+    preset = PRESETS.get(args.preset, {"fixed": {}, "defaults": {}})
+    for name, value in preset["fixed"].items():
+        if getattr(args, name) not in (None, value):
+            raise conditions.ConditionError(f"--preset {args.preset} sets --{name} itself. Leave one of the two out")
+    for name, value in {**RUN_DEFAULTS, **preset["defaults"], **preset["fixed"]}.items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
+    if args.preset and not args.case and not args.skill:
+        args.case = [preset["case"]]
+
+
 def run(args):
+    fill(args)
     chosen = choose(taskkit.load_cases(), args)
-    names = list(dict.fromkeys(args.condition or ["current", "worktree"]))
+    names = list(dict.fromkeys(args.condition))
     provider = providers.get(args.provider, args.stand_in, "stand-in-key" if args.stand_in else None)
     if args.max_usd and not provider.limits_spending:
         raise conditions.ConditionError(f"{args.provider} has no spending limit. Use --max-runs and --timeout instead.")
@@ -647,7 +707,11 @@ def run(args):
         folders = {name: Path(tmp) / str(number) for number, name in enumerate(names)}
         built = {name: conditions.build(name, folder) for name, folder in folders.items()}
         for name, condition in built.items():
-            missing = sorted({case.skill for case in chosen} - set(condition["skills"])) if name != "plain" else []
+            missing = (
+                sorted({case.skill for case in chosen if case.skill} - set(condition["skills"]))
+                if name != "plain"
+                else []
+            )
             if missing:
                 raise conditions.ConditionError(f"{name} has no skill named {', '.join(missing)}")
         plan = settings(args, chosen, built, provider.version(), limits, names, order)
@@ -884,22 +948,26 @@ def main(argv=None):
     command = add("run", run, "plan an experiment, and start it only with --live")
     filters(command)
     command.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        help="automatic: no skills against the whole toolbox, same request, no skill named (default case: coverage-outbox)",
+    )
+    command.add_argument(
         "--condition", action="append", help="plain, current, rev:<commit>, worktree or variant:<name>"
     )
     command.add_argument("--provider", choices=sorted(providers.PROVIDERS), default="claude")
     command.add_argument("--model", help="a model name for that provider")
     command.add_argument("--effort", help="an effort level for that provider")
     command.add_argument(
-        "--invocation", choices=("direct", "auto"), default="direct", help="name the skill, or let the agent find it"
+        "--invocation", choices=("direct", "auto"), help="name the skill (default), or let the agent find it"
     )
     command.add_argument(
         "--toolbox",
         choices=("required", "full"),
-        default="required",
-        help="the skill and what it needs, or every skill",
+        help="the skill and what it needs (default), or every skill",
     )
-    command.add_argument("--repeat", type=positive, default=1, help="runs per case and condition")
-    command.add_argument("--seed", type=int, default=1, help="seed for the order of the runs")
+    command.add_argument("--repeat", type=positive, help="runs per case and condition (default 1)")
+    command.add_argument("--seed", type=int, help="seed for the order of the runs (default 1)")
     command.add_argument("--workers", type=int, choices=range(1, 5), default=1, help="runs at the same time")
     command.add_argument("--timeout", type=positive, default=1200, help="seconds per run")
     command.add_argument("--max-runs", type=positive, help="attempts in total, retries and resumes included")

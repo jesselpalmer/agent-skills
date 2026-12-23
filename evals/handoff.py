@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+import harness
 import providers
 import taskkit
 
@@ -109,7 +110,7 @@ class Launcher:
     def __init__(self, provider, shared, home, seconds, usd, folder):
         self.provider, self.shared, self.usd, self.folder = provider, shared, usd, Path(folder)
         self.deadline, self.spent = time.monotonic() + seconds, 0.0
-        self.temporary = tempfile.TemporaryDirectory(prefix="codepail-homes-")
+        self.temporary = tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}homes-")
         self.homes = Path(self.temporary.name).resolve()
         self.count = 0
         # Taken before any agent ran, so that every home starts the same.
