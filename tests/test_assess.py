@@ -244,6 +244,20 @@ class Assessment(GitCase):
         row = self.assess("--branch", "refs/heads/extra", cwd=clone)["candidates"][0]
         self.assertEqual(row["verdict"], "unknown")
 
+    def test_reftable_storage_is_never_clear(self):
+        # Its reflogs aren't files, so commits that only a reflog remembers can't be seen.
+        self.use_reftables()
+        self.path = self.root / "topic2"
+        self.commit("start", kept="x")
+        self.git("worktree", "add", "-q", "-b", "topic", str(self.path))
+        self.git("commit", "-q", "--amend", "--allow-empty", "-m", "amended", cwd=self.path)
+        self.git("merge", "-q", "--no-edit", "topic")
+        worktree, branch = self.both()
+        self.assertEqual(worktree["verdict"], "unknown", worktree)
+        self.assertNotEqual(branch["verdict"], "clear", branch)
+        for row in (worktree, branch):
+            self.assertIn("the ref storage isn't the files format", " ".join(row["unknown"]))
+
     def test_a_missing_folder_and_a_link(self):
         os.rename(self.path, self.root / "moved")
         self.keeps("missing")
