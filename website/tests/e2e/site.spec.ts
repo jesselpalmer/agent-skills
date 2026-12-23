@@ -32,7 +32,7 @@ test('the sitemap lists the home page, the catalog and a page for every skill fo
 });
 
 for (const path of pages) {
-  test(`${path} loads cleanly and passes axe`, async ({ page }) => {
+  test(`${path} loads cleanly and passes axe`, { tag: '@engines' }, async ({ page }) => {
     const problems = collectProblems(page);
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
@@ -307,7 +307,7 @@ test.describe('other hosts', () => {
   });
 });
 
-test('the skip link is the first stop and moves focus to the content', async ({ page }) => {
+test('the skip link is the first stop and moves focus to the content', { tag: '@engines' }, async ({ page }) => {
   await page.goto('/skills/ci');
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
@@ -317,7 +317,7 @@ test('the skip link is the first stop and moves focus to the content', async ({ 
   await expect(page.locator('main')).toBeFocused();
 });
 
-test('the main navigation reaches every section and marks where you are', async ({ page }) => {
+test('the main navigation reaches every section and marks where you are', { tag: '@engines' }, async ({ page }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Site' });
   for (const [name, path] of [
@@ -343,7 +343,7 @@ test('the main navigation reaches every section and marks where you are', async 
   }
 });
 
-test.describe('the menu on narrow screens', () => {
+test.describe('the menu on narrow screens', { tag: '@engines' }, () => {
   test.use({ viewport: { width: 600, height: 800 } });
 
   test('opens from the Menu button, closes on Escape and on a link to this page', async ({ page }) => {
@@ -453,7 +453,7 @@ test.describe('copy buttons', () => {
   };
   for (const [situation, setUp] of Object.entries(clipboards)) {
     for (const path of ['/', '/skills/ci', '/start']) {
-      test(`on ${path}, selects exactly the command when the clipboard ${situation}`, async ({ page }) => {
+      test(`on ${path}, selects exactly the command when the clipboard ${situation}`, { tag: '@engines' }, async ({ page }) => {
         await page.addInitScript(setUp);
         await page.goto(path);
         const button = page.locator('button.copy').filter({ visible: true }).first();
@@ -556,7 +556,7 @@ test.describe('nothing moves when the scripts arrive', () => {
 });
 
 test.describe('when the scripts fail to load', () => {
-  test('the home page goes back to its layout without scripts: every run shows, and so does the navigation on a phone', async ({ page }) => {
+  test('the home page goes back to its layout without scripts: every run shows, and so does the navigation on a phone', { tag: '@engines' }, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.route(/\/_astro\/.*\.js$/, (route) => route.abort());
     await page.goto('/');
@@ -800,7 +800,7 @@ test.describe('small screens', () => {
   const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
   for (const path of pages) {
-    test(`${path} has no sideways scrolling at 320px, as loaded or with every disclosure open`, async ({ page }) => {
+    test(`${path} has no sideways scrolling at 320px, as loaded or with every disclosure open`, { tag: '@engines' }, async ({ page }) => {
       await page.goto(path);
       expect(await overflow(page), 'as loaded').toBeLessThanOrEqual(0);
       await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));

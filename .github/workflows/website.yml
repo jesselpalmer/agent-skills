@@ -74,8 +74,10 @@ jobs:
       # The site with made-up visit counter IDs, for the browser tests and Lighthouse.
       - run: npm run build:analytics
       - run: npm run check:links
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
+      # Firefox, and the engine of Safari.
+      - run: npm run test:engines
       - run: npm run screenshots
       # Uses the runner's Google Chrome.
       - id: lighthouse
