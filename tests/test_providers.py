@@ -81,7 +81,7 @@ class Adapters(unittest.TestCase):
                 claude_tool("Skill", skill="codepail:coverage"),
                 claude_tool("Agent", prompt="Review it"),
                 claude_tool("Bash", parent="tool-Agent", command="ls"),
-                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tool-Agent"}]}},
+                stand_in.claude_result("tool-Agent", "Clean.", status="completed", agentId="a1"),
                 claude_tool("Edit", file_path="/a.py"),
                 CLAUDE_END,
             ],
@@ -91,6 +91,8 @@ class Adapters(unittest.TestCase):
         )
         self.assertEqual([event["actor"] for event in outcome.events], ["lead", "lead", "tool-Agent", "lead", "lead"])
         self.assertEqual(outcome.skills, ["coverage"])
+        end = outcome.events[3]
+        self.assertEqual((end["outcome"], end["agent"], end["result"]), ("completed", "a1", "Clean."))
         outcome = self.ask("codex", [*CODEX_START, CODEX_COMMAND, CODEX_EDIT, CODEX_END])
         self.assertEqual([(e["kind"], e["detail"]) for e in outcome.events], [("command", "ls"), ("edit", "a.py")])
 
@@ -99,7 +101,8 @@ class Adapters(unittest.TestCase):
             with self.subTest(client=name):
                 outcome = self.ask(name, [lines[0], '{"type": "assist', *lines[1:]])
                 self.assertEqual((outcome.status, outcome.text), ("completed", "Done."))
-                self.assertIsNone(outcome.events, "an incomplete record must not read as nothing happened")
+                self.assertFalse(outcome.complete, "an incomplete record must not read as nothing happened")
+                self.assertIn("1 unreadable lines", outcome.gaps)
 
     def test_a_truncated_stream_is_not_a_result(self):
         for name, lines in GOOD.items():
@@ -108,15 +111,16 @@ class Adapters(unittest.TestCase):
                 self.assertEqual((outcome.status, outcome.error_kind), ("error", "truncated"))
 
     def test_unsupported_events_are_counted(self):
-        strange = {"type": "item.completed", "item": {"id": "9", "type": "collab_tool_call"}}
+        strange = {"type": "item.completed", "item": {"id": "9", "type": "telepathy"}}
         outcome = self.ask("codex", [*CODEX_START, strange, CODEX_END])
         self.assertEqual(outcome.unsupported, 1)
-        self.assertIsNone(outcome.events, "what a subagent did is unknown")
+        self.assertFalse(outcome.complete)
         outcome = self.ask("claude", [CLAUDE_START, {"type": "novelty"}, CLAUDE_END])
-        self.assertEqual((outcome.status, outcome.unsupported), ("completed", 1))
-        self.assertIsNone(outcome.events)
+        self.assertEqual((outcome.status, outcome.unsupported, outcome.complete), ("completed", 1, False))
         outcome = self.ask("claude", [CLAUDE_START, {"type": "tool_progress"}, CLAUDE_END])
-        self.assertEqual(outcome.events, [], "a known type that only shows progress leaves no hole")
+        self.assertEqual(
+            (outcome.events, outcome.complete), ([], True), "a known type that only shows progress leaves no hole"
+        )
 
     def test_reported_failures_are_told_apart(self):
         reported = {
@@ -147,7 +151,8 @@ class Adapters(unittest.TestCase):
     def test_a_proxy_sign_in_is_a_secret(self):
         given = {name: "" for name in providers.NETWORK}
         with patch.dict(os.environ, {**given, "HTTPS_PROXY": "http://user:hunter22@proxy:1"}):
-            self.assertEqual(providers.get("claude", secret="key").secrets(), ["key", "user:hunter22"])
+            found = providers.get("claude", secret="a-key").secrets()
+        self.assertLessEqual({"a-key", "user:hunter22", "hunter22"}, set(found))
 
     def test_a_missing_client(self):
         for name in GOOD:
@@ -164,7 +169,9 @@ class Adapters(unittest.TestCase):
 
     def test_a_cancelled_run_is_not_a_result(self):
         def cancel():
-            while not (self.tmp / "pid").exists():
+            for _ in range(500):  # A client that never started must fail this test and not hang it.
+                if (self.tmp / "pid").exists():
+                    break
                 time.sleep(0.02)
             harness.stop_all()
 
@@ -239,7 +246,8 @@ class Confinement(unittest.TestCase):
         self.assertTrue(box["enabled"] and box["failIfUnavailable"])
         self.assertFalse(box["allowUnsandboxedCommands"])
         self.assertEqual(box["network"], {"allowedDomains": [], "strictAllowlist": True})
-        self.assertEqual(box["credentials"]["envVars"], [{"name": "ANTHROPIC_API_KEY", "mode": "deny"}])
+        hidden = {item["name"] for item in box["credentials"]["envVars"] if item["mode"] == "deny"}
+        self.assertLessEqual({"ANTHROPIC_API_KEY", "HTTPS_PROXY", "https_proxy"}, hidden)
         self.assertTrue(settings["permissions"]["blockReadsOutsideWorkingDirectories"])
 
     def test_codex_settings_confine_its_tools(self):

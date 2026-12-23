@@ -5,6 +5,8 @@
 - `rev:<revision>`: the skills at any other commit in this repository.
 - `worktree`: the skills in this checkout, with uncommitted changes.
 - `variant:<name>`: this checkout's skills with one experimental change from evals/variants.
+- `handoff:fresh` and `handoff:reuse`: this checkout's skills, for the case in which the runner hands
+  a verified finding to a new agent or back to the one that wrote the work.
 
 Each condition is written out as a folder of skills and identified by the digest of every skill
 in it, so a report can say exactly which folders two conditions differ in.
@@ -15,6 +17,7 @@ in it, so a report can say exactly which folders two conditions differ in.
 
 import argparse
 import io
+import os
 import re
 import runpy
 import shutil
@@ -26,10 +29,18 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness
+import sandbox
 from taskkit import folder_digest
 
 PINNED = "083ab781dfb68a75dbaa2ad2986030b492aa8fab"
 VARIANTS = Path(__file__).resolve().parent / "variants"
+
+
+# For the case that the runner itself conducts. The skills are the same in both.
+HANDOFFS = {
+    "handoff:fresh": "Once a reviewer's finding is verified, a new agent makes the repair.",
+    "handoff:reuse": "Once a reviewer's finding is verified, the agent that wrote the candidate makes the repair.",
+}
 
 
 class ConditionError(ValueError):
@@ -100,10 +111,15 @@ def apply_variant(variant, folder):
         path.write_text(text[:start] + edit.pointer.strip() + "\n\n" + text[end:], encoding="utf-8")
 
 
+def git_env():
+    """Reading this checkout needs no key and none of the user's Git settings."""
+    return {**sandbox.clean_env(), "HOME": os.environ.get("HOME", "/")}
+
+
 def resolve(revision):
     """The full commit id of a revision, or ConditionError with what to do about it."""
     command = ["git", "rev-parse", "--verify", "-q", "--end-of-options", f"{revision}^{{commit}}"]
-    done = subprocess.run(command, cwd=harness.ROOT, capture_output=True, text=True, check=False)
+    done = subprocess.run(command, cwd=harness.ROOT, env=git_env(), capture_output=True, text=True, check=False)
     if done.returncode:
         raise ConditionError(f"this checkout has no commit {revision}. In a shallow clone, run git fetch --unshallow.")
     return done.stdout.strip()
@@ -111,7 +127,7 @@ def resolve(revision):
 
 def extract(revision, folder):
     command = ["git", "archive", "--format=tar", resolve(revision), "skills"]
-    done = subprocess.run(command, cwd=harness.ROOT, capture_output=True, check=False)
+    done = subprocess.run(command, cwd=harness.ROOT, env=git_env(), capture_output=True, check=False)
     if done.returncode:
         raise ConditionError(f"can't read the skills at {revision}: {done.stderr.decode(errors='replace').strip()}")
     with tarfile.open(fileobj=io.BytesIO(done.stdout)) as archive:
@@ -130,6 +146,11 @@ def build(condition, folder):
     revision, why = None, ""
     if condition == "plain":
         pass
+    elif condition in HANDOFFS:
+        # Both use this checkout's skills unchanged. They differ only in who gets the repair.
+        for name in harness.SKILL_NAMES:
+            shutil.copytree(harness.SKILLS / name, folder / name, ignore=shutil.ignore_patterns(*harness.CLUTTER))
+        why = HANDOFFS[condition]
     elif condition == "current" or condition.startswith("rev:"):
         revision = resolve(PINNED if condition == "current" else condition[4:])
         extract(revision, folder)
@@ -142,10 +163,12 @@ def build(condition, folder):
             apply_variant(variant, folder)
     else:
         raise ConditionError(
-            f"unknown condition {condition!r}. Use plain, current, rev:<commit>, worktree or variant:<name>."
+            f"unknown condition {condition!r}. Use plain, current, rev:<commit>, worktree, variant:<name>, "
+            "handoff:fresh or handoff:reuse."
         )
     digests = {path.name: folder_digest(path) for path in sorted(folder.iterdir()) if (path / "SKILL.md").is_file()}
-    return {"name": condition, "revision": revision, "why": why, "skills": digests}
+    made = {"name": condition, "revision": revision, "why": why, "skills": digests}
+    return {**made, "handoff": condition.partition(":")[2]} if condition in HANDOFFS else made
 
 
 def names_in(folder):

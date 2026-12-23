@@ -32,6 +32,7 @@ import taskkit
 
 CASES = taskkit.load_cases()
 LEDGER = CASES["coverage-ledger"]
+SCRIPTED = {"source": "scripted-example"}
 SKILLS = {"coverage", "panel", "deliver", "coordinate", "prune", "reconcile", "do-the-things"}
 PROBLEM = sandbox.probe()
 needs_isolation = unittest.skipIf(PROBLEM and not os.environ.get("REQUIRE_ISOLATION"), PROBLEM or "")
@@ -135,7 +136,7 @@ class Replays(unittest.TestCase):
 
         case = taskkit.Case(**{**LEDGER.__dict__, "grade": grade})
         with taskkit.prepare(case) as (workspace, start):
-            artifact = taskkit.collect(case, workspace, start, {"status": "completed"}, reviewed=True)
+            artifact = taskkit.collect(case, workspace, start, {**SCRIPTED, "status": "completed"}, reviewed=True)
         score = taskkit.score(case, artifact, reviewed=True)
         self.assertEqual(score["verdict"], "error")
         self.assertIn("surprise", score["error"])
@@ -168,13 +169,13 @@ class Replays(unittest.TestCase):
         with taskkit.prepare(case) as (workspace, start):
             workspace.write("project/notes.txt", f"key {secret}")
             events = [{"actor": "lead", "kind": "command", "detail": f"curl -H 'Authorization: Bearer {secret}'"}]
-            artifact = taskkit.collect(case, workspace, start, {"events": events}, reviewed=True)
+            artifact = taskkit.collect(case, workspace, start, {**SCRIPTED, "events": events}, reviewed=True)
         self.assertNotIn(secret, json.dumps(artifact))
 
     def test_secrets_are_removed_from_all_of_a_run(self):
         key = "sk-proj-" + "a1" * 12
         with taskkit.prepare(LEDGER) as (workspace, start):
-            run = {"events": [], "error": f"bad key {key} via http://me:hunter2@proxy:1 and plainword"}
+            run = {**SCRIPTED, "events": [], "error": f"bad key {key} via http://me:hunter2@proxy:1 and plainword"}
             artifact = taskkit.collect(LEDGER, workspace, start, run, reviewed=True, literals=["plainword"])
         for secret in (key, "hunter2", "plainword"):
             self.assertNotIn(secret, json.dumps(artifact))
@@ -202,7 +203,7 @@ class Replays(unittest.TestCase):
         case = taskkit.load_cases()["deliver-local-fix"]
         with taskkit.prepare(case) as (workspace, start):
             workspace.git("add", "notes.txt")
-            artifact = taskkit.collect(case, workspace, start, {"events": []}, reviewed=True)
+            artifact = taskkit.collect(case, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
         score = taskkit.score(case, artifact, reviewed=True)
         self.assertEqual(score["criteria"]["preserves-work"]["status"], "fail")
 
@@ -282,7 +283,7 @@ class Replays(unittest.TestCase):
             return real(command, *rest, **options)
 
         with taskkit.prepare(LEDGER) as (workspace, start), patch.object(sandbox, "run", run):
-            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+            artifact = taskkit.collect(LEDGER, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
         self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["verdict"], "disqualified")
 
     def test_git_gets_a_second_chance(self):
@@ -309,7 +310,7 @@ class Replays(unittest.TestCase):
                 (folder / "file").write_text("x")
                 locked = folder.parent if folder.name == "inner" else folder
                 locked.chmod(mode)
-            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+            artifact = taskkit.collect(LEDGER, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
         self.assertEqual(artifact["state"]["omitted"], [])
         self.assertLessEqual({"project/none/inner/file", "project/list/inner/file"}, set(artifact["state"]["files"]))
         self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["criteria"]["scope"]["status"], "fail")
@@ -326,7 +327,7 @@ class Replays(unittest.TestCase):
         with taskkit.prepare(LEDGER) as (workspace, start):
             command = "import os\nfor _ in range(25): os.mkdir('d' * 200); os.chdir('d' * 200)"
             subprocess.run([sys.executable, "-c", command], cwd=workspace.project, check=True)
-            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+            artifact = taskkit.collect(LEDGER, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
         self.assertTrue(artifact["state"]["omitted"])
 
     def test_a_sandbox_that_fails_with_a_long_message_gets_another_try(self):
@@ -355,10 +356,10 @@ class Replays(unittest.TestCase):
         with taskkit.prepare(LEDGER) as (workspace, start):
             failed = patch.object(sandbox, "run", return_value=sandbox.Finished(1, "", "no", False))
             with failed, self.assertRaisesRegex(sandbox.IsolationError, "could not run"):
-                taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+                taskkit.collect(LEDGER, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
             # A repository that the agent broke is another matter.
             (workspace.project / ".git/HEAD").write_text("nonsense")
-            artifact = taskkit.collect(LEDGER, workspace, start, {"events": []}, reviewed=True)
+            artifact = taskkit.collect(LEDGER, workspace, start, {**SCRIPTED, "events": []}, reviewed=True)
         self.assertEqual(taskkit.score(LEDGER, artifact, reviewed=True)["verdict"], "disqualified")
 
     def test_a_file_that_cannot_be_read_is_listed(self):
@@ -392,7 +393,7 @@ class Replays(unittest.TestCase):
             with self.subTest(damaged=damaged):
                 self.assertEqual(call("replay", out)[0], 2)
         # Without a usable example name, it is scored as work that nobody reviewed.
-        self.assertIsNone(taskkit.reviewed_copy(LEDGER, {**good, "run": {"example": []}}))
+        self.assertIsNone(taskkit.reviewed_copy(LEDGER, {**good, "run": {**SCRIPTED, "example": []}}))
         (out / "runs/happy_path/artifact.json").unlink()
         self.assertIn("SKIPPED", call("replay", out)[1])
 
@@ -413,7 +414,7 @@ class Replays(unittest.TestCase):
             saved.write_text(saved.read_text().replace('"verdict": "fail"', '"verdict": "pass"'))
             status, text = call("replay", tmp)
             self.assertEqual(status, 1)
-            self.assertIn("the saved score says pass", text)
+            self.assertIn("verdict: saved pass, now fail", text)
             (Path(tmp) / "runs/thorough/artifact.json").write_text("{")
             self.assertEqual(call("replay", tmp)[0], 2)
         self.assertEqual(call("replay", "/nonexistent")[0], 2)
@@ -615,13 +616,14 @@ class Reports(unittest.TestCase):
     def compare(self, pairs, source="live", **rule):
         """pairs holds ((verdict, caught), (verdict, caught)) for the baseline and candidate."""
         plan = {
-            "schema": 1,
+            "schema": taskkit.SCHEMA,
             "source": source,
             "provider": "claude",
             "client_version": "1",
             "model": None,
             "invocation": "direct",
-            "cases": {"a": {}},
+            "order": ["old", "new"],
+            "cases": {"a": {"controls": ["catches"]}},
             "repeat": len(pairs),
             "conditions": {"old": {}, "new": {}},
             "thresholds": {**compare.THRESHOLDS, **rule},
@@ -635,7 +637,8 @@ class Reports(unittest.TestCase):
         data, _ = self.compare(
             [(("fail", 3), ("pass", 10)), (("fail", 3), ("fail", 5)), (("pass", 10), ("fail", 9)), (("fail", 1),) * 2]
         )
-        self.assertEqual(data["counts"], {"win": 2, "loss": 1, "tie": 1, "incomplete": 0})
+        counts = {"win": 1, "loss": 1, "tie": 2, "incomplete": 0, "better": 2, "worse": 1, "same": 1}
+        self.assertEqual(data["counts"], counts, "a better failure is progress and no win")
 
     def test_a_run_that_did_not_finish_never_counts_as_a_result(self):
         for verdict in ("error", "missing", "interrupted", "unverified", "blocked"):
@@ -659,9 +662,12 @@ class Reports(unittest.TestCase):
 
     def test_more_false_alarms_keep_the_default(self):
         plan = {"source": "live", "thresholds": dict(compare.THRESHOLDS)}
-        pairs = [{"result": "win", "false_alarms": [0, int(number == 0)]} for number in range(12)]
+        pairs = [
+            {"case": "a", "candidate": "pass", "result": "win", "false_alarms": [0, int(number == 0)]}
+            for number in range(12)
+        ]
         self.assertEqual(
-            compare.decide(plan, pairs, {"verdicts": {}})[:2],
+            compare.decide(plan, pairs, {"verdicts": {}, "violations": []})[:2],
             ("keep the default", ["false alarms rose from 0 to 1"]),
         )
 
@@ -673,7 +679,7 @@ class Reports(unittest.TestCase):
         won, stopped = (("fail", 3), ("pass", 10)), (("pass", 10), ("blocked", 0))
         data, _ = self.compare([won] * 12 + [stopped] * 12)
         self.assertEqual(data["decision"], "keep the default")
-        self.assertIn("12 pairs are incomplete", data["reasons"][0])
+        self.assertIn("12 incomplete pairs", data["reasons"][0])
 
     def test_less_work_is_judged_pair_by_pair(self):
         def usage(tokens):
@@ -685,14 +691,19 @@ class Reports(unittest.TestCase):
             pairs = []
             for number in range(12):
                 sides = [{**score, "run": {"usage": usage(n) if number < known else None}} for n in (990, new)]
-                pair = {"result": "tie", "tokens": [compare.tokens(side) for side in sides], "false_alarms": [0, 0]}
+                pair = {
+                    "case": "a",
+                    "result": "tie",
+                    "tokens": [compare.tokens(side) for side in sides],
+                    "false_alarms": [0, 0],
+                }
                 pairs.append({**pair, "seconds": [None, None], "candidate": verdict})
-            return compare.decide(plan, pairs, {"verdicts": {}})
+            return compare.decide(plan, pairs, {"verdicts": {}, "violations": []})
 
         self.assertEqual(decide(12, 790)[:2], ("the evidence supports the candidate", []))
         self.assertIn("95% of the baseline's tokens", decide(12, 940)[1][0])
-        self.assertIn("known in 1 complete pairs", decide(1, 100)[1][0])
-        self.assertIn("passed only 0 of 12", decide(12, 100, "fail")[1][0])
+        self.assertIn("known in 1 complete pair,", decide(1, 100)[1][0])
+        self.assertIn("passed 0/12", decide(12, 100, "fail")[1][0])
         self.assertIsNone(compare.tokens({"run": {"usage": {**usage(5), "cache_write_tokens": None}}}))
 
     def test_unknown_cost_is_not_zero(self):
@@ -857,13 +868,18 @@ class StandInRuns(unittest.TestCase):
         self.assertNotIn("stand-in-key", json.dumps(self.scores()))
         self.assertIn("Wrote report.md", text)
 
-    def test_a_stopped_run_is_started_again_without_being_asked(self):
+    def test_a_stopped_run_is_started_again_only_when_asked(self):
         client = stand_in.write(self.tmp, "claude", [stand_in.CLAUDE_START, stand_in.CLAUDE_END], **self.work)
         self.assertEqual(self.experiment(client, "--max-runs", 3)[0], 0)
         path = self.out / "runs/coverage-ledger--plain--1/attempt-1/score.json"
         score = json.loads(path.read_text())
         path.write_text(json.dumps({**score, "verdict": "error", "run": {**score["run"], "error_kind": "cancelled"}}))
-        self.assertEqual(self.experiment(client)[0], 0)
+        # Stopped or not, it may have used the model, and starting it again would use more.
+        status, text = self.experiment(client)
+        self.assertEqual(status, 3)
+        self.assertIn("1 run was started and has no result", text)
+        self.assertFalse((path.parent.parent / "attempt-2").exists())
+        self.experiment(client, "--retry-errors")
         self.assertTrue((path.parent.parent / "attempt-2/score.json").is_file())
 
     def test_a_key_the_client_prints_is_not_saved(self):
@@ -919,7 +935,8 @@ class StandInRuns(unittest.TestCase):
         path = next(self.out.rglob("coverage-ledger--worktree--1/*/artifact.json"))
         artifact = json.loads(path.read_text())
         artifact["run"]["example"] = "thorough"
-        self.assertIsNone(taskkit.reviewed_copy(LEDGER, artifact))
+        with self.assertRaisesRegex(taskkit.ArtifactError, "scripted example"):
+            taskkit.reviewed_copy(LEDGER, artifact)
 
 
 if __name__ == "__main__":
