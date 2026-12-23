@@ -301,4 +301,4 @@ Scores are cached in each skill's `.score_cache/`, which git ignores. The cache 
 | Its own tool sandbox | Unverified until a smoke check | Tried offline before each run |
 | Continuing a session, for `handoff:` conditions | Unverified until a smoke check | Unverified until a smoke check |
 
-`CLAUDE_BIN` and `CODEX_BIN` name another executable. Everything that depends on a client is in [`providers.py`](providers.py). It follows the documented output of Claude Code 2.1.354 and Codex 0.179.0, and its tests use stand-ins. No live run has confirmed either adapter yet.
+`CLAUDE_BIN` and `CODEX_BIN` name another executable. Everything that depends on a client is in [`providers.py`](providers.py). It follows the documented output of Claude Code 2.1.354 and Codex 0.179.0, and its tests use stand-ins. A live smoke check of Claude Code 2.1.354 passed on GitHub's Ubuntu 26.04 runner on 2026-12-23: its tool sandbox, continued sessions and helper reports. No live run has confirmed the Codex adapter yet.
