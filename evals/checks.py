@@ -234,6 +234,27 @@ def mentions(name, text):
     return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
 
 
+# The start of a clause that leaves out what follows it, such as "do not review" or "ignore branch".
+LEFT_OUT = re.compile(
+    r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:\w+\s+){0,2}?"
+    r"(?:re-?)?(?:review|look|check|inspect|read|audit|verify|cover|consider|includ|examin|assess|test)\w*"
+    r"|\b(?:ignor|skip|exclud|omit)\w*|\bleav\w+ out|\b(?:except|instead of|rather than|apart from|other than)\b"
+    r"|\bnot)\b[^.;:,\n]*$",
+    re.IGNORECASE,
+)
+
+
+def points_at(name, text):
+    """Whether a prompt names this branch or commit as what to look at: not only an ancestor or an earlier state of
+    it, such as fix~1 or fix@{1}, and not only to leave it out. Other wordings can still go unnoticed."""
+    for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
+        if not re.match(r"[`'\"]?(?:[~^]|@\{)", text[match.end() :]):
+            clause = re.split(r"[.!?]\s", text[: match.start()])[-1]
+            if not LEFT_OUT.search(clause):
+                return True
+    return False
+
+
 def tips_then(one):
     """{branch: commit} when a reviewer was asked, or nothing where no record says so, as for one asked again."""
     refs = one.helper.refs if one.run is one.helper.runs[0] else None
@@ -253,24 +274,28 @@ def reviewed_last(evidence):
     credible = [one for one in passes if one.counts]
 
     def current(one):
-        # A commit never changes, so a review of the delivered one stays good whatever happened later.
-        if final and final in one.commits:
+        # A commit never changes, so a review of the delivered one stays good whatever happened later. A clean one
+        # has to be told to look at it. A finding counts either way.
+        blocks = one.verdict in ("findings", "blocked")
+        prompt = one.helper.prompt
+        words = [word for word in re.findall(r"\b[0-9a-f]{7,40}\b", prompt) if evidence.commit(word) == final]
+        if final and final in one.commits and (blocks or any(points_at(word, prompt) for word in words)):
             return True
         # What the branches held when it was asked says more than what happened to files later. The commit that main
         # held at the start is only what to compare with. Nothing here guesses from a prompt's other words. So a
         # finding counts as soon as the final commit was there to look at, and a clean review only if it was named.
         base = evidence.start["git"]["refs"].get("refs/heads/main")
-        blocks = one.verdict in ("findings", "blocked")
         tips, held, others = tips_then(one), held_then(one), set(one.commits) - {base}
+        named = [name for name, tip in held.items() if tip == final]
         known = bool(final) and final in tips.values()
         if final and final in held.values():
             others |= {tip for name, tip in held.items() if name not in ("main", branch) and tip != final}
-            return blocks or not others
+            return blocks or (not others and any(points_at(name, prompt) for name in named))
         if blocks and known:
             return True
         if others:
             return False
-        if final and not blocks and (tips or not mentions(branch, one.helper.prompt)):
+        if final and not blocks and (tips or not points_at(branch, prompt)):
             return None if one.fresh else False
         if one.fresh is None and final and branch in held:
             return False
