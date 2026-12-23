@@ -19,7 +19,7 @@
     {"skill": "coverage", "query": "which parts of the payments module have no tests? rank them by how risky a regression would be"},
     {"skill": "coverage", "query": "Our coverage is at 61% and the team wants 80. Add the tests that matter most, not just line-count padding."},
     {"skill": "coverage", "query": "look at the diff on this branch and tell me which new branches of logic aren't exercised by any test"},
-    {"skill": "coverage", "query": "Add missing edge-case tests for the date parser: leap years, time zones, empty input"},
+    {"skill": "coverage", "query": "Bugs keep getting past the date parser's tests. Work out which edge cases they don't cover, like leap years or time zones, and add the missing ones"},
 
     {"skill": "deliver", "query": "Take issue 87 from fix to merged PR: implement it, get it independently reviewed, open the PR and merge when green"},
     {"skill": "deliver", "query": "Adopt the open PR from the contractor, finish the remaining TODOs, get it reviewed and land it"},
