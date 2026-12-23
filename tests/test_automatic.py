@@ -23,6 +23,7 @@ import run_tasks
 import stand_in
 import taskkit
 import usage
+import workflow_inputs
 from test_tasks import call, needs_isolation
 
 OUTBOX = taskkit.load_cases()["coverage-outbox"]
@@ -155,6 +156,22 @@ class Preset(unittest.TestCase):
         text = call("run", "--preset", "automatic")[1]
         self.assertIn("names no skill", text)
         self.assertIn("every skill of a condition", text)
+
+    def test_the_commands_in_the_guide_parse_and_only_plan(self):
+        guide = (ROOT / "evals/automatic.md").read_text(encoding="utf-8").replace("\\\n", " ")
+        guide = guide.replace("$MODEL", "claude-opus-5-6").replace("$EFFORT", "high").replace('"', "")
+        lines = [line for line in guide.splitlines() if line.startswith("python3 evals/run_tasks.py")]
+        plans = [line.split()[2:] for line in lines if line.split()[2] in ("run", "smoke")]
+        self.assertEqual(sum("--live" in words for words in plans), 2)
+        for words in plans:
+            with self.subTest(command=words):
+                status, text = call(*(word for word in words if word != "--live"))
+                self.assertEqual(status, 0, text)
+                self.assertIn("Nothing was started", text)
+        given = next(line for line in guide.splitlines() if line.startswith("gh workflow run")).split("-f ")[1:]
+        env = {name.strip().upper(): value.strip() for name, value in (part.split("=") for part in given)}
+        commands = workflow_inputs.commands(workflow_inputs.read(env))
+        self.assertEqual(commands["task"][commands["task"].index("--max-usd") + 1], "16")
 
     def test_an_ordinary_request_can_be_the_control(self):
         plan = self.plan("--preset", "automatic", "--case", "ordinary-heading")

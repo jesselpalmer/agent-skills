@@ -22,6 +22,8 @@ It scores three scripted test suites for a small ledger: one that catches every 
 
 `demo --case coordinate-focused-repair` shows the [repair experiment](worker-reuse.md): whether the author of a small defect or a new agent should repair it.
 
+[Does the toolbox help when nobody names a skill?](automatic.md) is the comparison to start with. It has the commands, their limits, and how to check hosted sessions. `run --preset automatic` prints its plan.
+
 More that needs no model:
 
 ```sh
@@ -63,7 +65,7 @@ python3 evals/run_tasks.py compare evals-out/outbox
 That asks what `coverage` adds to no skill at all, once. It shows how a comparison works and is far too small to decide anything.
 
 - Change one thing at a time. The plan names every skill folder in which two conditions differ, and says when the tested skill is the same in both or the pairs are too few for a decision.
-- The skill is named in the prompt by default. `--invocation auto` leaves the agent to find it, which is another question, so keep its results apart.
+- The skill is named in the prompt by default. `--invocation auto` leaves the agent to find it, which is [another question](automatic.md), so keep its results apart.
 - By default the agent gets the skill and what it requires. `--toolbox full` gives it every skill.
 - `--repeat`, `--seed`, `--model` and `--effort` are saved with the results. The order of the conditions is shuffled from the seed.
 - `--max-runs` counts every attempt, and is the number of planned runs unless you set it. `--timeout` limits each one. `--max-usd` is shared equally between the attempts. Codex has no spending limit, so `--max-usd` is refused there.
@@ -122,8 +124,8 @@ evals-out/outbox/
 | Field | Holds |
 | --- | --- |
 | `case`, `digests` | The case and the revisions of its folder, the scorer and the fixture. A mismatch is refused |
-| `run` | `source` (`live`, `stand-in` or `scripted-example`), `condition`, `provider`, `client_version`, `model`, `effort`, `invocation`, `status`, `error`, `error_kind`, `seconds` and `usage` |
-| `run.skills` | `supplied` (installed), `listed` (seen by the client), `loaded` (seen in use) and `unexpected` |
+| `run` | `source` (`live`, `stand-in`, `scripted-example` or `hosted-patch`), `condition`, `provider`, `client_version`, `model`, `effort`, `invocation`, `request` (a digest of the exact words), `status`, `error`, `error_kind`, `seconds` and `usage` |
+| `run.skills` | `supplied` (installed), `listed` (seen by the client), `loaded` (seen in use), `unexpected`, and `observed`: the first action, and each load with the name the client gave it, whether it was a call or a read of `SKILL.md`, and whether it worked. `codepail:ci` counts as `ci`. Another plugin's `ci` keeps its prefix and never does |
 | `run.events` | In order, each with `actor`, `kind` (`command`, `edit`, `read`, `skill`, `agent`, `agent-resume`, `agent-end` or `tool`) and `detail`. Those about helpers add `id` (the call), `agent` (the identity), `outcome` and `refs` (the branches at that moment) |
 | `run.events_complete`, `run.event_gaps` | Whether that is everything, and if not, why |
 | `state` | Files, refs, worktrees and a bundle of the Git history |
@@ -205,11 +207,12 @@ Each first checks that the client can reach the model. A run that can't finish, 
 python3 evals/run_triggers.py                       # every query, 3 runs each
 python3 evals/run_triggers.py --skill triage --runs 5
 python3 evals/run_triggers.py --model claude-haiku-5-5
+python3 evals/run_triggers.py --queries my-queries.json   # your own, in the same format
 ```
 
 Write queries with enough substance and context that an agent would want a skill. As skill-creator notes, agents answer simple, one-step requests directly, whatever the descriptions say, so those queries test nothing. In the first Skill evals run, "Is this a minor or a major bump?" picked no skill in any of its three runs.
 
-A query passes when the expected skill, or one listed in `also`, is the first one loaded in at least half its runs. A query with any run that could not finish is reported as an error, not scored. Run the trigger evals after changing a description. `--export DIR` writes skill-creator's per-skill `{query, should_trigger}` sets, which its `run_loop.py` can use to tune one description.
+A query passes when the expected skill, or one listed in `also`, is the first one loaded in at least half its runs. A query with any run that could not finish is reported as an error, not scored. The summary counts runs: expected, alternative, another skill, none and unknown, and skills loaded for requests that need none. Run the trigger evals after changing a description. `--export DIR` writes skill-creator's per-skill `{query, should_trigger}` sets, which its `run_loop.py` can use to tune one description.
 
 ## Behavior evals
 
@@ -273,6 +276,7 @@ The [Skill evals](../.github/workflows/evals.yml) workflow runs any of these eva
 ```sh
 gh workflow run evals.yml -f suite=smoke
 gh workflow run evals.yml -f suite=tasks -f case=coverage-outbox -f max_usd=30
+gh workflow run evals.yml -f suite=tasks -f automatic=true -f repeat=2 -f effort=high -f max_usd=20
 ```
 
 Claude Code enforces the limit on each call from its own cost estimate, so a run can end slightly above it. Codex has no limit, so `smoke` and `tasks` refuse it there. A tasks run prints its plan before anything is spent, and stops there if a case or condition is wrong. A job has time for 16 attempts, or 8 pairs, so the 12 pairs that a decision takes need a Linux machine of your own. The report is on the run's page, and the uploaded files can be scored again with `replay`. Transcripts aren't uploaded, because anyone signed in to GitHub can download the files of a public repository.
