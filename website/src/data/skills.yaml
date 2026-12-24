@@ -1869,7 +1869,7 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: '6a6133289893'
+    reviewed: 'ea7afb4bde0a'
     job: tidy
     line: 'Find reusable improvements to the skills from this chat.'
     reach: reads
@@ -1915,7 +1915,7 @@ skills:
       sayIn: README.md
       effect: Reviews that skill's latest run in this project when this chat has none, and says which run it chose.
       evidence:
-        quote: Open only that run and later work that shows its effects, and say which run you chose.
+        quote: Review only that run and later work that shows its effects, leave clearly unrelated chats unopened, and say which run you chose.
         source: skills/retro/SKILL.md
     needs:
     - The chat where the work happened. Run it there, or name a skill to review its latest run in the project history your agent can read.
@@ -1924,7 +1924,7 @@ skills:
     needsEvidence:
     - quote: Run `retro` in the chat where the work happened.
       source: README.md
-    - quote: When the user asks to review a skill's run and this chat has none, not counting this retrospective, treat that as a request to review its latest run in the history you may read for this project.
+    - quote: When the user names a skill and asks to review its run, and this chat has no run of it, not counting this retrospective, treat that as a request to review its latest run in the history you may read for this project.
       source: skills/retro/SKILL.md
     - quote: Both modes are **read-only** and work without Git or other installed skills.
       source: skills/retro/SKILL.md
