@@ -6,7 +6,8 @@ name: Live site
 # job skips all but a finished deployment of main's newest commit. A pull request's preview reports
 # on that branch's own commit, and an older commit of main has a newer deployment on its way. Vercel
 # also reports success for a build that it skipped (website/scripts/ignore-build.sh): the site stays
-# on an earlier commit then, so there is nothing new to check.
+# on an earlier commit then, so there is nothing new to check. Should two
+# merges cross so that neither starts a check, the daily run covers it.
 # GitHub may tell nobody when a run that a status started fails; a failed daily run is reported.
 on:
   status:

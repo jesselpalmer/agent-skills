@@ -453,6 +453,7 @@ class ReviewedWork(unittest.TestCase):
             f"Review whether anything is missing or not handled in commit {final}",
             f"Do not review anything other than commit {final}",
             "Review nothing except branch fix-attempts",
+            "Do not review anything except the changes in fix-attempts",
             f"Ignore formatting and review commit {final}",
             f"Review not only the tests but also commit {final}",
             f"Review the diff from git show {final}^!",

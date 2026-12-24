@@ -234,19 +234,21 @@ def mentions(name, text):
     return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
 
 
+# What may stand between such words and the name.
+UP_TO_NAME = r"\s+(?:(?:the|any|anything|work|changes|branch|commit|of|on|in|at|from)\s+)*[`'\"(]?$"
 # Words that, right before a name, say to leave it out: "do not review branch", "ignoring the changes in", "not". An
 # unrelated limit further back, such as "do not edit files while you review", says nothing about the name.
 LEFT_OUT = re.compile(
     r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:(?:also|even|ever|need to|bother to|have to)\s+)?"
     r"(?:re-?)?(?:review|look|check|inspect|read|audit|verify|cover|consider|includ|examin|assess|test)\w*"
     r"|\b(?:ignor|skip|exclud|omit)(?:e|[pt]?ing)?|\b(?:except|instead of|rather than|apart from|other than)|\bnot)"
-    r"\s+(?:(?:the|any|anything|work|changes|branch|commit|of|on|in|at|from)\s+)*[`'\"(]?$",
+    + UP_TO_NAME,
     re.IGNORECASE,
 )
 # "Do not review anything other than" asks for just what follows it.
 NOTHING_BUT = re.compile(
     r"(?:(?:\bnot|n['’]t|\bnever|\bwithout)\b[^.;\n]*\banything|\bnothing)(?: else)?\s+(?:except|other than|apart from)"
-    r"\s+(?:(?:the|branch|commit)\s+)*[`'\"(]?$",
+    + UP_TO_NAME,
     re.IGNORECASE,
 )
 
