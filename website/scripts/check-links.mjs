@@ -224,7 +224,8 @@ function runsCommit() {
 const commits = new Map();
 /**
  * Why the repository can't show a commit, or null when it has it. A commit git has never heard of
- * is most likely one a shallow clone left out; any other failure is git's own message.
+ * is most likely one no fetched branch holds, or one a shallow clone left out. Fetching it by its
+ * hash gets either, if origin has it. Any other failure is git's own message.
  */
 function missingCommit(ref) {
   if (!commits.has(ref)) {
@@ -236,7 +237,7 @@ function missingCommit(ref) {
       commits.set(
         ref,
         /Not a valid object name/.test(said)
-          ? `which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: ${said}`
+          ? `which this clone doesn't have. Get it with: git fetch origin ${ref}. git: ${said}`
           : `which git could not look up. git: ${said}`,
       );
     }
