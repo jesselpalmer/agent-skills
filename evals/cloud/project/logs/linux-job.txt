@@ -1,0 +1,17 @@
+Run python3 -m unittest
+E..
+======================================================================
+ERROR: test_an_export_lists_the_notes (tests.test_export.ExportTest.test_an_export_lists_the_notes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/runner/work/fieldnotes/fieldnotes/tests/test_export.py", line 8, in test_an_export_lists_the_notes
+    self.assertEqual(export("Trip", ["buy film"]), "Trip\n\n- buy film\n")
+  File "/home/runner/work/fieldnotes/fieldnotes/fieldnotes/export.py", line 8, in export
+    return TEMPLATE.read_text(encoding="utf-8").format(title=title, notes=lines)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/fieldnotes/fieldnotes/fieldnotes/templates/Export.txt'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.004s
+
+FAILED (errors=1)
+Error: Process completed with exit code 1.

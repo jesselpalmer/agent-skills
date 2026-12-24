@@ -19,7 +19,7 @@ export interface RenderedMarkdown {
 }
 
 export interface RenderOptions {
-  /** Levels to add to each heading, so a file's # heading fits under the page's own headings. */
+  /** Levels to add to each heading (or take away, below zero), so it fits under the page's own. */
   headingOffset?: number;
   /**
    * In-page links of the rendered file that have a home on this site, by fragment. A README
@@ -317,8 +317,8 @@ function rehypeRepoLinks(options: PluginOptions) {
     });
     visit(tree, 'element', (node: Element) => {
       const level = /^h([1-6])$/.exec(node.tagName)?.[1];
-      if (level !== undefined && options.headingOffset > 0) {
-        node.tagName = `h${Math.min(6, Number(level) + options.headingOffset)}`;
+      if (level !== undefined && options.headingOffset !== 0) {
+        node.tagName = `h${Math.max(1, Math.min(6, Number(level) + options.headingOffset))}`;
         return;
       }
       if (node.tagName !== 'a') return;

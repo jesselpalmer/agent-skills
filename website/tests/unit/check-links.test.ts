@@ -526,13 +526,13 @@ describe("check-links on links to the recorded runs' commit, in a repository wit
     expect(output).toContain('2 link problems:');
   });
 
-  test('reports a recording commit the clone does not have, as a shallow clone would', () => {
+  test('reports a recording commit the clone does not have, with the command that gets it', () => {
     const { root, head } = history();
     const absent = 'b'.repeat(40);
     write(root, { 'repo/website/src/data/demos.yaml': `recording:\n  commit: ${absent}\n` });
     const { status, output } = linking(root, head, [`${repo}/blob/${absent}/install.py#L1`]);
     expect(status).toBe(1);
-    expect(output).toContain("points to commit bbbbbbb, which this clone doesn't have (a shallow clone needs fetch-depth: 0). git: fatal: Not a valid object name");
+    expect(output).toContain(`points to commit bbbbbbb, which this clone doesn't have. Get it with: git fetch origin ${absent}. git: fatal: Not a valid object name`);
   });
 });
 

@@ -64,6 +64,12 @@ describe('rendering', () => {
     expect(html).toMatch(/<h4[^>]*>Next<\/h4>/);
   });
 
+  test('headings move up when a deep section is shown on its own', async () => {
+    const { html } = await renderMarkdown('#### Without a plugin\n\n# Top', 'README.md', names, { headingOffset: -1 });
+    expect(html).toMatch(/<h3[^>]*>Without a plugin<\/h3>/);
+    expect(html).toMatch(/<h1[^>]*>Top<\/h1>/);
+  });
+
   test('shell blocks get a copy button only when asked', async () => {
     const markdown = '```sh\npython3 install.py\n```';
     const plain = await renderMarkdown(markdown, 'README.md', names);

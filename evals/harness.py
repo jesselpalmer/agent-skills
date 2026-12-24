@@ -25,6 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 CASES = ROOT / "tests"
 SKILL_NAMES = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md"))
+# An agent sees the name of the folder it works in, so that name must not suggest the toolbox under test.
+NEUTRAL = "workspace-"
+# The name in .claude-plugin/plugin.json, which Claude Code puts before each skill as in codepail:ci.
+PLUGIN = "codepail"
 # What Finder, Python and the skill validator may leave in a skill's folder.
 CLUTTER = ("__pycache__", ".DS_Store", ".score_cache")
 # Tools that change files, run commands or reach the network. Evals simulate decisions, so
@@ -208,7 +212,7 @@ def take_batch(pairs, number, count):
 
 def make_project(with_skills=True, folder=".claude/skills", source=SKILLS):
     """A temporary project that holds a copy of every skill, or none for a baseline run."""
-    project = Path(tempfile.mkdtemp(prefix="codepail-eval-"))
+    project = Path(tempfile.mkdtemp(prefix=f"{NEUTRAL}eval-"))
     try:
         if with_skills:
             target = project / folder
@@ -258,11 +262,6 @@ def claude_command(prompt, model=None):
     return command
 
 
-def environment():
-    # Claude Code refuses to start inside another Claude Code session unless this is unset.
-    return {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
-
-
 class Stream(NamedTuple):
     """What a provider's client printed, before anyone decides what it means."""
 
@@ -271,19 +270,20 @@ class Stream(NamedTuple):
     returncode: int
     timed_out: bool
     stopped: bool  # The runner had what it needed and stopped the client early.
-    detail: str  # The end of standard error.
+    detail: str  # Standard error, whole. Whoever shows it removes sign-ins first and cuts it then.
 
 
-def stream(command, cwd, timeout, env=None, stop_when=None):
+def stream(command, cwd, timeout, env, stop_when=None, watch=None):
     """Run a client that prints JSON lines and return them, stopping everything it started.
 
-    With stop_when, the run ends at the first event for which it returns true.
+    `env` is everything the client may see. Nothing is inherited. With stop_when, the run ends at
+    the first event for which it returns true. `watch` is given each event as it arrives.
     """
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stderr:
         process = subprocess.Popen(
             command,
             cwd=cwd,
-            env=environment() if env is None else env,
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=stderr,
@@ -325,12 +325,16 @@ def stream(command, cwd, timeout, env=None, stop_when=None):
                     continue
                 try:
                     event = json.loads(line)
-                except json.JSONDecodeError:
+                    if deep(event):
+                        raise ValueError("nested too deeply")
+                except (ValueError, RecursionError):
                     garbled += 1
                     continue
                 if not isinstance(event, dict):
                     garbled += 1
                     continue
+                if watch:
+                    watch(event)
                 events.append(event)
                 if stop_when and stop_when(event):
                     stopped = True
@@ -346,22 +350,27 @@ def stream(command, cwd, timeout, env=None, stop_when=None):
             process.stdout.close()
             process.wait()
         stderr.seek(0)
-        detail = " ".join(stderr.read().split())[-300:]
+        detail = " ".join(stderr.read().split())
     return Stream(events, garbled, process.returncode, timed_out.is_set(), stopped, detail)
+
+
+def deep(value, most=100):
+    """Whether something is nested further than any reader here should follow."""
+    level = [value]
+    for _ in range(most):
+        level = [
+            item
+            for each in level
+            if isinstance(each, (dict, list))
+            for item in (each.values() if isinstance(each, dict) else each)
+        ]
+        if not level:
+            return False
+    return True
 
 
 def calls_tool(event):
     return any(block.get("type") == "tool_use" for block in content(event))
-
-
-def run_claude(command, cwd, timeout, stop_at_first_tool=False):
-    """Run `claude -p` and return its JSON events.
-
-    Raises RunError when the run times out, exits with an error, or reports an error result.
-    With stop_at_first_tool the run is stopped at its first tool call, which is all a trigger
-    eval needs.
-    """
-    return claude_events(stream(command, cwd, timeout, stop_when=calls_tool if stop_at_first_tool else None), timeout)
 
 
 def claude_events(done, timeout):
@@ -400,36 +409,40 @@ def main_guard(main):
         return EXIT_UNFINISHED
 
 
-def preflight(model, timeout=120):
-    """Check once that Claude Code runs and can reach the model, before spending many runs."""
-    project = make_project(with_skills=False)
-    try:
-        run_claude(claude_command("Reply with the word ok.", model), project, timeout)
-    finally:
-        remove_project(project)
-
-
 def content(event):
     """The content blocks of an assistant event, or nothing for other events."""
     if event.get("type") != "assistant":
         return []
-    blocks = (event.get("message") or {}).get("content")
+    message = event.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
     return [block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else []
+
+
+def skill_name(raw):
+    """A skill's name without this plugin's own prefix. Another plugin's skill keeps its prefix, so it is never ours."""
+    owner, _, name = raw.rpartition(":")
+    return name if owner == PLUGIN else raw
+
+
+def skill_source(block):
+    """(how, what) a tool call loads a skill from: ("call", the name given) or ("read", the path). None for neither."""
+    if block.get("type") != "tool_use":
+        return None
+    given = block.get("input") if isinstance(block.get("input"), dict) else {}
+    if block.get("name") == "Skill" and given.get("skill"):
+        return "call", str(given["skill"])
+    if block.get("name") == "Read" and Path(str(given.get("file_path", ""))).name == "SKILL.md":
+        return "read", str(given["file_path"])
+    return None
 
 
 def skill_of_tool_use(block):
     """The skill a tool call loads, if it is a Skill call or a read of a SKILL.md."""
-    if block.get("type") != "tool_use":
+    found = skill_source(block)
+    if not found:
         return None
-    tool_input = block.get("input") or {}
-    if block.get("name") == "Skill":
-        # Plugin skills arrive as plugin:skill.
-        return str(tool_input.get("skill", "")).split(":")[-1] or None
-    if block.get("name") == "Read":
-        path = Path(str(tool_input.get("file_path", "")))
-        if path.name == "SKILL.md":
-            return path.parent.name
-    return None
+    how, what = found
+    return (skill_name(what) if how == "call" else Path(what).parent.name) or None
 
 
 def first_skill(events):

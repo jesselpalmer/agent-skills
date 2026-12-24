@@ -14,7 +14,8 @@ hand, not produced by agents, so they say nothing about how well a strategy work
 
 Events, all with `actor`, the lead or an agent's ID:
   agent     starts agent `id`. Optional: `role` (writer or reviewer), `item`, `given` (what it was told)
-  agent-end agent `id` finished or was stopped
+  agent-end agent `id` ended with an `outcome`: completed, failed, stopped or not-started
+  agent-resume  agent `id` got more work
   edit      `actor` wrote file `detail`. Optional: `checkout`
   review    `actor` judged `revision` of `item` for `perspective`: clean, findings or blocked
   verify    `actor` ran the combined checks on `revision`: pass or fail
@@ -24,6 +25,7 @@ Events, all with `actor`, the lead or an agent's ID:
 import sys
 
 LEAD = "lead"
+ENDS = ("completed", "failed", "stopped", "not-started")
 
 
 def problems(events, cap=5, allowance=None, used=0, perspectives=()):
@@ -51,8 +53,13 @@ def problems(events, cap=5, allowance=None, used=0, perspectives=()):
                 note(f"{started} agents in total, over the allowance of {allowance}")
             if event.get("role") == "reviewer" and set(event.get("given", ())) & {"verdicts", "findings", "summary"}:
                 note(f"reviewer {name} was told what others concluded")
+        elif kind == "agent-resume":
+            active.add(event["id"])  # Kept or picked up again, it holds a place and is no new agent.
+            if len(active) > cap:
+                note(f"{len(active)} agents at once, over the cap of {cap}")
         elif kind == "agent-end":
-            active.discard(event["id"])
+            if event.get("outcome") in ENDS:  # Anything else, such as "unclear", leaves the place taken.
+                active.discard(event["id"])
         elif kind == "edit":
             wrote.add(actor)
             if actor != LEAD:
@@ -86,17 +93,21 @@ def problems(events, cap=5, allowance=None, used=0, perspectives=()):
     return found
 
 
-def acted_after_end(events):
-    """Agents that wrote something after their recorded end, without being started again."""
-    ended, late = set(), set()
+def by_helper(ledger, events):
+    """A client's events with one name for each helper, and without those that never ran.
+
+    A resumed helper has a second call ID, which must not look like a second helper.
+    """
+    kept = []
     for event in events:
-        if event["kind"] == "agent":
-            ended.discard(event["id"])
-        elif event["kind"] == "agent-end":
-            ended.add(event["id"])
-        elif event["kind"] == "edit" and event.get("actor") in ended:
-            late.add(event["actor"])
-    return sorted(late)
+        if event["kind"] not in ("agent", "agent-resume", "agent-end"):
+            kept.append(event)
+            continue
+        helper = ledger.who(event.get("id"))
+        if helper is None or not helper.started or event["kind"] == "agent-resume" and not event.get("started"):
+            continue
+        kept.append({**event, "id": helper.call})
+    return kept
 
 
 def cost(events):
@@ -120,7 +131,7 @@ def start(name, role="writer", item="A", **more):
 
 
 def end(name):
-    return {"actor": LEAD, "kind": "agent-end", "id": name}
+    return {"actor": LEAD, "kind": "agent-end", "id": name, "outcome": "completed"}
 
 
 def edit(name, checkout="A", path="code.py"):

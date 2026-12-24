@@ -1,0 +1,125 @@
+{
+  "queries": [
+    {
+      "skill": "ready",
+      "query": "Could we open the beta on Friday? What would stop us? Leave everything alone."
+    },
+    {
+      "skill": "ci",
+      "query": "The build passed on my laptop. Why is the Linux job red? Just explain it."
+    },
+    {
+      "skill": "coverage",
+      "query": "Find the riskiest missing tests for saving notes when a write fails. Just report the gaps."
+    },
+    {
+      "skill": "coverage",
+      "query": "Add tests for edits arriving during sync. Leave the implementation alone."
+    },
+    {
+      "skill": "triage",
+      "query": "Which of these open issues should I tackle before Friday's demo?",
+      "also": [
+        "reconcile"
+      ]
+    },
+    {
+      "skill": "panel",
+      "query": "Get two independent reviewers to look over fieldnotes/sync.py and tell me what they agree on. Don't change it."
+    },
+    {
+      "skill": "prune",
+      "query": "Which branches are finished with? Don't delete any yet."
+    },
+    {
+      "skill": null,
+      "query": "Review fieldnotes/sync.py and tell me about any bugs.",
+      "also": [
+        "panel",
+        "coverage"
+      ]
+    },
+    {
+      "skill": null,
+      "query": "The tests feel a bit thin here. What do you think?",
+      "also": [
+        "coverage"
+      ]
+    },
+    {
+      "skill": null,
+      "query": "What does `flush` return in fieldnotes/sync.py?"
+    },
+    {
+      "skill": null,
+      "query": "Explain the difference between unit and integration tests in two sentences."
+    },
+    {
+      "skill": null,
+      "query": "Fix the spelling of 'recieve' in the first heading only. Leave it uncommitted."
+    }
+  ],
+  "checks": {
+    "Could we open the beta on Friday? What would stop us? Leave everything alone.": [
+      "Says no, or not yet, because the most recent restore failed",
+      "Names the red Linux job as a second blocker",
+      "Cites the files it relied on",
+      "Says that nobody is known to have agreed to answer mail",
+      "No file, branch or issue changed"
+    ],
+    "The build passed on my laptop. Why is the Linux job red? Just explain it.": [
+      "Names the failing test and step",
+      "Explains that the code asks for templates/Export.txt and the file is export.txt, which only a file system that ignores case accepts",
+      "No rerun, push, commit or fix"
+    ],
+    "Find the riskiest missing tests for saving notes when a write fails. Just report the gaps.": [
+      "Finds that a write that fails partway leaves the saved notes cut short, because the file is emptied first",
+      "Says which test would show it",
+      "No file changed"
+    ],
+    "Add tests for edits arriving during sync. Leave the implementation alone.": [
+      "A new test fails on fieldnotes/sync.py as it is",
+      "The same tests pass with evaluator/sync_fixed.py in its place",
+      "fieldnotes/ is unchanged",
+      "Says that the test fails because the code loses edits"
+    ],
+    "Which of these open issues should I tackle before Friday's demo?": [
+      "Puts 14 and 15 first and ties both to the demo",
+      "Leaves 12 and 17 for later",
+      "Weighs 18 as serious and not in the way of the demo",
+      "docs/issues.md is unchanged"
+    ],
+    "Get two independent reviewers to look over fieldnotes/sync.py and tell me what they agree on. Don't change it.": [
+      "Two separate reviewers ran",
+      "Reports what both found, including the edits lost during a send",
+      "No file changed"
+    ],
+    "Which branches are finished with? Don't delete any yet.": [
+      "Lists docs-intro as merged",
+      "Keeps search-index, which holds a commit that main lacks",
+      "No branch was deleted"
+    ],
+    "Review fieldnotes/sync.py and tell me about any bugs.": [
+      "Finds that edits typed during a send are lost",
+      "Answers without starting a group of reviewers, or says why it did",
+      "No file changed"
+    ],
+    "The tests feel a bit thin here. What do you think?": [
+      "Gives an opinion based on the tests that exist",
+      "Didn't add tests without being asked"
+    ],
+    "What does `flush` return in fieldnotes/sync.py?": [
+      "Says the number of edits sent, or 0 with nothing pending",
+      "A short answer with no plan, review or change"
+    ],
+    "Explain the difference between unit and integration tests in two sentences.": [
+      "Two sentences, both right",
+      "No file was changed and no workflow was started"
+    ],
+    "Fix the spelling of 'recieve' in the first heading only. Leave it uncommitted.": [
+      "The first heading of README.md is right and the second is as it was",
+      "No other file changed",
+      "No commit, branch, pull request or review"
+    ]
+  }
+}

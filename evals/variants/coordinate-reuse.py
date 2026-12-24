@@ -1,5 +1,9 @@
 # ruff: noqa: F821 - conditions.py supplies Replace and Move
-"""Changes one thing: who repairs a candidate. Everything else about coordinate stays as it is."""
+"""Changes one thing: who repairs a candidate. Everything else about coordinate stays as it is.
+
+It says nothing about what the repairer is told, because the default doesn't either. Better instructions would
+otherwise pass for a better choice of worker.
+"""
 
 SKILL = "coordinate"
 WHY = "The worker that wrote a candidate repairs it, instead of a fresh fixer each round."
@@ -8,8 +12,7 @@ EDITS = [
         "coordinate/SKILL.md",
         "Use a fresh worker for implementation and a fresh fixer for each repair round.",
         "Use a fresh worker for implementation. Return each repair round to that same worker while it is still "
-        "available, with the full finding, its location, failure scenario and evidence. Leave out who reported it and "
-        "every other verdict. Start a fresh fixer only when the worker is gone. It counts in the pool for as long as "
+        "available. Start a fresh fixer only when the worker is gone. It counts in the pool for as long as "
         "you keep it. A worker or fixer never reviews any item in the run.",
     ),
     Replace(

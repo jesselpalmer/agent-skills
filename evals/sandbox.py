@@ -176,6 +176,34 @@ def run(command, cwd, read=(), write=(), env=None, timeout=20, reviewed=False):
     return execute(command_line(command, cwd, read, write), None, env, timeout)
 
 
+def nesting():
+    """Why a client can't start its own bubblewrap inside this one, or None. Claude Code's tool sandbox does that."""
+    inner = [
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-net",
+        "--ro-bind",
+        "/",
+        "/",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+    ]
+    line = command_line([shutil.which("bwrap") or "bwrap", *inner, "--", "/bin/true"], "/tmp", network=True)
+    try:
+        done = execute(line, None, clean_env(), 20)
+    except OSError as error:
+        return f"bubblewrap could not start: {error}"
+    if not done.code:
+        return None
+    said = " ".join(done.err.split())[-160:] or f"exit code {done.code}"
+    return (
+        f"a sandbox can't start inside another one here: {said}. Ubuntu's AppArmor profile bwrap-userns-restrict "
+        "forbids it, and so does running as root in some containers"
+    )
+
+
 PROBE = textwrap.dedent(
     """\
     import os, socket, sys
