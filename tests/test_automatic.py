@@ -17,6 +17,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
 
+import conditions
 import harness
 import providers
 import run_tasks
@@ -179,7 +180,9 @@ class Preset(unittest.TestCase):
         self.assertEqual(plan["limits"]["runs"], 4)
 
     def test_plain_runs_keep_their_defaults(self):
-        plan = self.plan("--case", "coverage-outbox")
+        # The default baseline is an older commit, which a shallow clone doesn't have.
+        with patch.object(conditions, "PINNED", "HEAD"):
+            plan = self.plan("--case", "coverage-outbox")
         kept = [plan[name] for name in ("order", "invocation", "toolbox", "repeat", "seed")]
         self.assertEqual(kept, [["current", "worktree"], "direct", "required", 1, 1])
 
