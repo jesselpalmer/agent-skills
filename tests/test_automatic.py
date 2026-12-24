@@ -17,6 +17,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "evals"), str(ROOT / "tests")]
 
+import compare
 import conditions
 import harness
 import providers
@@ -119,6 +120,73 @@ class Observation(unittest.TestCase):
         self.assertEqual(observed(listed=["other:ci", "init"], supplied=())["contaminated"], [])
         used = observed(stand_in.claude_tool("Skill", skill="codepail:retro"), listed=[], supplied=())
         self.assertEqual(used["contaminated"], ["retro"])
+
+    def test_a_listed_skill_was_missed_only_if_the_whole_run_was_seen(self):
+        look = stand_in.claude_tool("Bash", command="ls")
+        self.assertEqual(observed(look)["missed"], "yes")
+        self.assertEqual(observed(look, stand_in.claude_tool("Skill", skill="coverage"))["missed"], "no")
+        self.assertEqual(observed(look, listed=[])["missed"], "no", "it was never offered")
+        self.assertEqual(observed(look, finished=False)["missed"], "unknown", "it may have loaded it later")
+
+    def test_the_first_action_is_unknown_when_an_earlier_one_may_be_unreadable(self):
+        printed = [start(LISTED), stand_in.claude_tool("Skill", skill="coverage"), stand_in.CLAUDE_END]
+        outcome = providers.Claude().parse(harness.Stream(printed, 0, 0, False, False, ""))
+        seen = usage.observe(outcome._replace(complete=False, gaps=("1 unreadable lines",)))
+        found = usage.classify("coverage", {"skills": {"observed": seen, "listed": LISTED}})
+        self.assertEqual((found["first"], found["loaded"]), ("unknown", "yes"))
+
+
+class Totals(unittest.TestCase):
+    """The numbers of a report, from saved runs made up here."""
+
+    def summary(self, *runs):
+        """Of (case, repetition, request, skill loaded). A run with the request None left no result."""
+        rows = []
+        for case, number, request, skill in runs:
+            score = None
+            if request:
+                loads = [{"skill": skill, "worked": True}] if skill else []
+                first = {"kind": "skill" if skill else "none", "skill": skill}
+                seen = {"complete": True, "first": first, "loads": loads}
+                listed = {"observed": seen, "listed": LISTED, "supplied": harness.SKILL_NAMES}
+                score = {"run": {"request": request, "skills": listed}}
+            verdict = "pass" if score else "missing"
+            rows.append(
+                {"case": case, "condition": "worktree", "repetition": number, "verdict": verdict, "score": score}
+            )
+        cases = {"task": {"skill": "coverage"}, "other": {"skill": "coverage"}, "control": {"skill": None}}
+        return usage.summarize({"cases": cases}, rows)
+
+    def test_an_ordinary_request_is_never_counted_as_a_task(self):
+        side = self.summary(("task", 1, "a", "coverage"), ("control", 1, "b", "retro"), ("control", 2, "b", None))
+        side = side["conditions"]["worktree"]
+        self.assertEqual((side["tasks"], side["controls"], side["runs"]), (1, 2, 3))
+        self.assertEqual(side["loaded"], {"yes": 1})
+        self.assertEqual(side["outcomes"], {"yes": {"pass": 1}})
+        self.assertEqual(side["needless"], {"yes": 1, "no": 1})
+
+    def test_requests_are_the_same_only_when_every_run_of_a_case_shows_it(self):
+        for text, runs in (
+            ("yes", (("task", 1, "a", None), ("task", 2, "a", None), ("other", 1, "b", None))),
+            ("no", (("task", 1, "a", None), ("task", 2, "changed", None))),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.summary(*runs)["same_request"], text)
+        # Results saved before requests were recorded don't say what was asked.
+        run = {"case": "task", "condition": "worktree", "repetition": 1, "verdict": "pass"}
+        run["score"] = {"run": {"skills": {"listed": []}}}
+        found = usage.summarize({"cases": {"task": {"skill": "coverage"}}}, [run])
+        self.assertEqual(found["same_request"], "unknown")
+
+    def test_the_cost_of_a_pass_includes_failures_and_is_never_guessed(self):
+        for text, passes, total, known in (
+            ("$1.50", 2, 3.0, 4),
+            ("unknown", 2, 3.0, 3),
+            ("no full pass", 0, 3.0, 4),
+        ):
+            with self.subTest(text=text):
+                side = {"passes": passes, "usd": {"total": total, "known": known, "of": 4}}
+                self.assertEqual(compare.per_pass(side), text)
 
 
 class Preset(unittest.TestCase):
