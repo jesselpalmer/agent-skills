@@ -168,7 +168,7 @@ class Totals(unittest.TestCase):
     def test_requests_are_the_same_only_when_every_run_of_a_case_shows_it(self):
         for text, runs in (
             ("yes", (("task", 1, "a", None), ("task", 2, "a", None), ("other", 1, "b", None))),
-            ("no", (("task", 1, "a", None), ("task", 2, "changed", None))),
+            ("no", (("task", 1, "a", None), ("task", 2, "changed", None), ("other", 1, "b", None))),
         ):
             with self.subTest(text=text):
                 self.assertEqual(self.summary(*runs)["same_request"], text)
