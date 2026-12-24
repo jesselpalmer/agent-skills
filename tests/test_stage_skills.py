@@ -1,7 +1,10 @@
 """Check the copies that scripts/stage_skills.py makes, in throwaway repositories."""
 
 import io
+import itertools
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -263,6 +266,129 @@ class Source(Project):
         self.assertIn("needs panel", self.refused("ready"))
         self.assertEqual(self.stage("ready", "panel", "--apply")[0], 0)
         self.assertEqual(self.folders(), ["panel", "ready"])
+
+    def versions(self):
+        """Two commits between which a file changes, one goes, one comes and one becomes a folder."""
+        self.write("ready/SKILL.md", "first\n")
+        self.write("ready/old/notes.md", "old\n")
+        self.write("ready/notes", "old\n")
+        first = self.commit()
+        self.git("rm", "-q", "-r", "skills/ready/old", "skills/ready/notes")
+        self.write("ready/notes/a.md", "new\n")
+        self.write("ready/SKILL.md", "second\n")
+        self.write("ready/scripts/new.py", "new\n")
+        self.commit()
+        return first
+
+    def stopped(self, owner, call, number, *args):
+        """Whether a run got as far as this call of a function, which then fails as on a full disk."""
+        real, calls = getattr(owner, call), []
+
+        def failing(*given, **options):
+            calls.append(given)
+            if len(calls) == number:
+                raise OSError(28, "No space left on device")
+            return real(*given, **options)
+
+        with patch.object(owner, call, failing):
+            code, text = self.stage(*args, "--apply")
+        if len(calls) < number:
+            self.assertEqual(code, 0, text)
+            return False
+        self.assertEqual(code, 1, text)
+        self.assertIn("stopped partway", text)
+        return True
+
+    def clear(self):
+        shutil.rmtree(self.project / ".claude", ignore_errors=True)
+
+    def test_a_run_that_stops_partway_can_be_finished_or_undone(self):
+        first = self.versions()
+        self.stage("ready", "--apply")
+        finished = self.snapshot()
+        starts, afters = ((), ("ready", "--revision", first)), (("ready",), ("--remove",))
+        for (owner, call), start, after in itertools.product(((os, "replace"), (Path, "unlink")), starts, afters):
+            for number in range(1, 30):
+                with self.subTest(call=call, refresh=bool(start), after=after, number=number):
+                    self.clear()
+                    if start:
+                        self.assertEqual(self.stage(*start, "--apply")[0], 0)
+                    if not self.stopped(owner, call, number, "ready"):
+                        break
+                    code, text = self.stage(*after, "--apply")
+                    self.assertEqual(code, 0, text)
+                    self.assertEqual(self.snapshot(), finished if after == ("ready",) else {})
+                    self.assertEqual(self.folders(), ["ready"] if after == ("ready",) else [])
+            if call == "replace":
+                self.assertEqual(number, 6, "three files, and the manifest before and after them")
+            else:
+                self.assertGreater(number, 6)
+
+    def test_a_removal_that_stops_partway_can_be_finished(self):
+        self.versions()
+        for number in range(1, 10):
+            with self.subTest(number=number):
+                self.clear()
+                self.stage("ready", "--apply")
+                if not self.stopped(Path, "rmdir", number, "--remove"):
+                    break
+                self.assertEqual(self.stage("--remove", "--apply")[0], 0)
+                self.assertEqual((self.snapshot(), self.folders()), ({}, []))
+        self.assertGreater(number, 1)
+
+    def test_a_link_at_the_temporary_path_is_never_written_through(self):
+        self.versions()
+        self.skills.mkdir(parents=True)
+        mine = self.project.parent / "mine"
+        mine.write_text("mine\n")
+        for args in (("ready",), ("--remove",)):
+            with self.subTest(args=args):
+                (self.skills / stage_skills.UNFINISHED).symlink_to(mine)
+                self.assertEqual(self.stage(*args, "--apply")[0], 0)
+                self.assertFalse((self.skills / stage_skills.UNFINISHED).is_symlink())
+                self.assertEqual(mine.read_text(), "mine\n")
+
+    def whole(self, real, call, *args):
+        with patch.object(Path, "open", real):
+            return call(*args)
+
+    def test_a_file_that_is_cut_short_never_takes_the_old_ones_place(self):
+        first = self.versions()
+        self.stage("ready", "--revision", first, "--apply")
+
+        class Full(io.FileIO):
+            def write(self, data):
+                super().write(data[:1])
+                raise OSError(28, "No space left on device")
+
+        real = Path.open
+        with patch.object(
+            Path, "open", lambda path, mode="r", **rest: (Full if mode == "xb" else real)(path, mode, **rest)
+        ):
+            # The manifest is the first file written, so let that one through.
+            whole = stage_skills.write_manifest
+            with patch.object(stage_skills, "write_manifest", lambda *args: self.whole(real, whole, *args)):
+                self.assertEqual(self.stage("ready", "--apply")[0], 1)
+        self.assertEqual((self.skills / "ready/SKILL.md").read_text(), "first\n")
+        self.assertEqual(self.stage("ready", "--apply")[0], 0)
+
+    def test_a_file_where_a_copied_folder_was_is_kept(self):
+        self.versions()
+        self.stage("ready", "--apply")
+        shutil.rmtree(self.skills / "ready/scripts")
+        (self.skills / "ready/scripts").write_text("mine\n")
+        code, text = self.stage("--remove", "--apply")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.snapshot(), {self.skills / "ready/scripts": b"mine\n"})
+
+    def test_a_change_made_after_a_run_stopped_is_kept(self):
+        first = self.versions()
+        self.stage("ready", "--revision", first, "--apply")
+        self.assertTrue(self.stopped(os, "replace", 3, "ready"))
+        (self.skills / "ready/SKILL.md").write_text("mine\n")
+        for args in (("ready",), ("--remove",)):
+            with self.subTest(args=args):
+                self.assertIn("ready/SKILL.md was changed", self.refused(*args))
 
 
 if __name__ == "__main__":
