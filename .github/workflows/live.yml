@@ -3,7 +3,9 @@ name: Live site
 # Checks codepail.dev as visitors get it (website/scripts/check-live.mjs): after each production
 # deployment, every day, by hand, and on a pull request that changes the check itself.
 # Vercel reports a deployment as a commit status, so every status starts this workflow, and the
-# job skips all but a finished deployment of main.
+# job skips all but a finished deployment of main's newest commit. A pull request's preview reports
+# on that branch's own commit, and an older commit of main has a newer deployment on its way.
+# GitHub may tell nobody when a run that a status started fails; a failed daily run is reported.
 on:
   status:
   schedule:
@@ -22,7 +24,7 @@ jobs:
   check:
     if: >-
       github.event_name != 'status' ||
-      (github.event.context == 'Vercel' && github.event.state == 'success' && contains(github.event.branches.*.name, 'main'))
+      (github.event.context == 'Vercel' && github.event.state == 'success' && github.event.sha == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,4 +33,7 @@ jobs:
         with:
           node-version-file: website/.nvmrc
       # The check uses only what Node has, so there is nothing to install.
-      - run: node website/scripts/check-live.mjs
+      # After a deployment, the home page must name the commit that was deployed.
+      - run: node website/scripts/check-live.mjs ${DEPLOYED:+--commit "$DEPLOYED"}
+        env:
+          DEPLOYED: ${{ github.event_name == 'status' && github.sha || '' }}

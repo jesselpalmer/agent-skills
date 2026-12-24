@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Checks the site as visitors get it, after Vercel has deployed it: every page in the sitemap and
- * its Markdown copy, vercel.json's headers and redirects, the 404 page, and the skills index with
- * each archive's digest. The other tests run against a build served by serve.mjs, so only this one
+ * its Markdown copy, the files they load, vercel.json's headers and redirects, the 404 page, and the
+ * skills index with each archive's digest. The other tests run against a build served by serve.mjs, so only this one
  * would notice a deployment, a domain or a Vercel setting that does something else. It only reads
  * pages and runs no scripts, so no visit is counted.
  *
- * Usage: node scripts/check-live.mjs [--url https://codepail.dev]
- * With another address, such as a local serve.mjs, it leaves out the redirects from other domains.
+ * Usage: node scripts/check-live.mjs [--url https://codepail.dev] [--commit <full hash>]
+ * With another address, such as a local serve.mjs, it leaves out the redirects from other domains. A
+ * preview deployment fails, since it is served without the Content-Security-Policy. With --commit,
+ * the site must have been built from that commit.
  */
 import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
@@ -18,11 +20,12 @@ const SITE = 'https://codepail.dev';
 const TIMEOUT_MS = 15_000;
 const ATTEMPTS = 3;
 const CONCURRENCY = 6;
-const { values } = parseArgs({ options: { url: { type: 'string', default: SITE } } });
+const { values } = parseArgs({ options: { url: { type: 'string', default: SITE }, commit: { type: 'string' } } });
 const origin = new URL(values.url).origin;
 const host = new URL(SITE).host;
 const config = loadVercelConfig();
 const failures = [];
+const seen = new Set();
 let checked = 0;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,6 +54,7 @@ async function get(url) {
 /** Fetches a path, and checks its status and every header that vercel.json sets for it. */
 async function expectPath(pathname, status = 200) {
   checked++;
+  seen.add(pathname);
   const response = await get(new URL(pathname, origin));
   if (response.status !== status) {
     failures.push(`${pathname}: ${response.problem ?? `HTTP ${response.status}`}, not ${status}`);
@@ -90,19 +94,23 @@ async function all(checks) {
   );
 }
 
+const sitemapIndex = (await expectPath('/sitemap-index.xml'))?.body.toString('utf8');
+if (sitemapIndex !== undefined && !sitemapIndex.includes(`<loc>${SITE}/sitemap-0.xml</loc>`)) failures.push('/sitemap-index.xml: does not list /sitemap-0.xml');
 const sitemap = (await expectPath('/sitemap-0.xml'))?.body.toString('utf8') ?? '';
 const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 for (const location of locations) if (new URL(location).origin !== SITE) failures.push(`/sitemap-0.xml: lists ${location}, which is on another site`);
 const pages = locations.map((location) => new URL(location).pathname);
 if (!pages.includes('/')) failures.push('/sitemap-0.xml: does not list the home page');
 
-const assets = new Set();
+/** Every other file of the site that a page links to or loads. */
+const files = new Set();
 let commit;
 const index = await expectPath('/.well-known/agent-skills/index.json');
 let skills = [];
 try {
   if (index !== undefined) skills = JSON.parse(index.body.toString('utf8')).skills;
   if (index !== undefined && skills.length === 0) failures.push('/.well-known/agent-skills/index.json: lists no skills');
+  for (const { name } of skills) if (!pages.includes(`/skills/${name}`)) failures.push(`/sitemap-0.xml: does not list /skills/${name}`);
 } catch (error) {
   failures.push(`/.well-known/agent-skills/index.json: ${error.message}`);
 }
@@ -114,8 +122,10 @@ await all([
     const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
     if (canonical !== new URL(page, SITE).href) failures.push(`${page}: its canonical address is ${canonical}`);
     if (!html.trimEnd().endsWith('</html>')) failures.push(`${page}: is cut off, with no </html> at its end`);
+    if (/<meta name="robots" content="[^"]*(?:noindex|none)/.test(html)) failures.push(`${page}: kept out of search by its robots tag`);
     if (page === '/') commit = /\/commit\/([0-9a-f]{40})"/.exec(html)?.[1];
-    for (const [, asset] of html.matchAll(/(?:src|href)="(\/_astro\/[^"]+)"/g)) assets.add(asset);
+    for (const [, file] of html.matchAll(/(?:src|href)="(\/(?!\/)[^"#?]*)/g)) files.add(file);
+    for (const [, file] of html.matchAll(/content="https:\/\/codepail\.dev(\/[^"#?]*)"/g)) files.add(file);
   }),
   ...pages.map((page) => async () => {
     const copy = page === '/' ? '/index.md' : `${page}.md`;
@@ -143,8 +153,18 @@ await all([
       })
     : []),
 ]);
-if (assets.size === 0) failures.push('/: no page loads a script or style from /_astro/');
-await all([...assets].map((asset) => () => expectPath(asset)));
+if (commit === undefined) failures.push('/: does not name the commit it was built from');
+else if (values.commit !== undefined && commit !== values.commit) failures.push(`/: was built from ${commit}, not ${values.commit}`);
+if (![...files].some((file) => file.startsWith('/_astro/'))) failures.push('/: no page loads a script or style from /_astro/');
+// A script may load another, so go on until no new file turns up.
+for (let left = [...files]; left.length > 0; left = [...files].filter((file) => !seen.has(file))) {
+  await all(
+    left.filter((file) => !seen.has(file)).map((file) => async () => {
+      const script = file.endsWith('.js') ? (await expectPath(file))?.body.toString('utf8') : void (await expectPath(file));
+      for (const [, name] of (script ?? '').matchAll(/["'`]\.\/([\w.-]+\.js)["'`]/g)) files.add(new URL(name, new URL(file, SITE)).pathname);
+    }),
+  );
+}
 
 const inCI = process.env.GITHUB_ACTIONS === 'true';
 const shown = `built from ${commit ?? 'an unknown commit'}`;
