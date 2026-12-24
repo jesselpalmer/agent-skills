@@ -162,7 +162,6 @@ test.describe('blocks that scroll sideways', () => {
           });
           return { wrong, scrolling: shown.filter((pre) => pre.scrollWidth > pre.clientWidth + 1).length };
         });
-      let scrolling = 0;
       for (const path of ['/', '/start', '/runs/ci']) {
         await page.goto(path);
         await settle();
@@ -170,12 +169,23 @@ test.describe('blocks that scroll sideways', () => {
         // Blocks inside a closed disclosure are measured when it opens.
         await page.evaluate(() => document.querySelectorAll('details').forEach((details) => (details.open = true)));
         await settle();
-        const opened = await look();
-        expect(opened.wrong, `${path}, every disclosure open`).toEqual([]);
-        scrolling += opened.scrolling;
+        expect((await look()).wrong, `${path}, every disclosure open`).toEqual([]);
+        // Whether the page's own commands are long enough to scroll depends on their text, so make
+        // one that is: otherwise this test could pass without a block to check.
+        const before = (await look()).scrolling;
+        await page.evaluate(() => {
+          const fits = [...document.querySelectorAll<HTMLElement>('pre[data-name]')].find((pre) => pre.checkVisibility() && pre.scrollWidth <= pre.clientWidth + 1);
+          // A box, not text, since some blocks wrap their text.
+          const wide = document.createElement('span');
+          wide.style.cssText = 'display: inline-block; width: 3000px';
+          fits?.append(wide);
+          window.dispatchEvent(new Event('resize'));
+        });
+        await settle();
+        const lengthened = await look();
+        expect(lengthened.wrong, `${path}, with a longer block`).toEqual([]);
+        expect(lengthened.scrolling, `${path}, with a longer block`).toBe(before + 1);
       }
-      // Otherwise this test would pass without a block to check.
-      expect(scrolling).toBeGreaterThan(0);
     });
   }
 });

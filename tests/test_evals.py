@@ -6,6 +6,7 @@ shapes the runners and Anthropic's skill-creator expect, and that the runners sc
 results correctly, including runs and grading that fail.
 """
 
+import argparse
 import io
 import json
 import os
@@ -192,6 +193,27 @@ class TriggerQueries(unittest.TestCase):
         self.assertEqual(rows[2]["rate"], 1.0)
         self.assertEqual(rows[3]["errors"], ["bad key", "bad key"])
         self.assertEqual(rows[4]["picks"], [None, "ci"])
+
+    def test_routing_counts_runs_and_keeps_the_unknown_apart(self):
+        rows = [
+            {"skill": "ci", "also": ["triage"], "picks": ["ci", "triage", None, "other:ci"], "errors": ["timeout"]},
+            {"skill": None, "also": ["design"], "picks": [None, "design", "start-task"], "errors": ["timeout"]},
+        ]
+        found = run_triggers.routing(rows)
+        wanted = {"asked": 5, "expected": 1, "alternative": 1, "other": 1, "none": 1, "unknown": 1}
+        self.assertEqual(found["skills"], wanted, "another plugin's ci is no pick of ours")
+        self.assertEqual(found["controls"], {"asked": 4, "none": 2, "needless": 1, "unknown": 1})
+        self.assertIn("1 none (missed opportunities), 1 unknown", run_triggers.describe(found))
+
+    def test_a_file_of_queries_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "queries.json"
+            path.write_text(json.dumps({"queries": [{"query": "Why is it red?", "skill": "ci"}]}), encoding="utf-8")
+            self.assertEqual(len(run_triggers.queries_file(str(path))), 1)
+            for bad in ({"queries": [{"query": "x", "skill": "cy"}]}, {"queries": [{"query": "x"}]}, {}, "x"):
+                path.write_text(json.dumps(bad), encoding="utf-8")
+                with self.subTest(bad=bad), self.assertRaises(argparse.ArgumentTypeError):
+                    run_triggers.queries_file(str(path))
 
 
 class StreamParsing(unittest.TestCase):

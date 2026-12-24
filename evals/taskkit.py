@@ -91,7 +91,7 @@ class Example:
 @dataclass(frozen=True)
 class Case:
     id: str
-    skill: str
+    skill: str | None  # None for an ordinary request that calls for no skill.
     title: str
     task: str
     rules: tuple[str, ...]
@@ -220,7 +220,7 @@ def git(args, cwd):
 @contextmanager
 def prepare(case):
     """Yield a fresh workspace and the record of its state before anyone works in it."""
-    with tempfile.TemporaryDirectory(prefix="codepail-task-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"{harness.NEUTRAL}task-") as tmp:
         workspace = Workspace(tmp)
         case.setup(workspace)
         yield workspace, before(case, workspace)
@@ -613,7 +613,8 @@ def check_envelope(case, artifact):
         raise ArtifactError("it names a scripted example and says it comes from somewhere else")
 
 
-SOURCES = ("live", "stand-in", "scripted-example")
+# A hosted patch is only files: it has no events, so nothing about commands, skills or publishing is known from it.
+SOURCES = ("live", "stand-in", "scripted-example", "hosted-patch")
 
 
 def check_artifact(case, artifact, start):

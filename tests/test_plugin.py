@@ -62,6 +62,22 @@ class PluginManifestTests(unittest.TestCase):
         self.assertNotIn("skills", plugin)
         self.assertNotIn("version", plugin)
 
+    def test_claude_can_choose_every_skill_by_its_description(self):
+        # Claude Code leaves a skill with disable-model-invocation out of what the model sees, and shortens a
+        # listed description after 1,536 characters.
+        for path in (ROOT / "skills").glob("*/SKILL.md"):
+            with self.subTest(skill=path.parent.name):
+                head = path.read_text(encoding="utf-8").split("\n---\n")[0]
+                self.assertNotRegex(head, r"(?m)^(disable-model-invocation|user-invocable|when_to_use|paths)\s*:")
+                self.assertLessEqual(len(head), 1536)
+
+    def test_an_account_can_add_the_plugin(self):
+        # What claude.ai accepts, checked in December 2026: up to 5,000 files and 200 MB, and no bin folder at the top.
+        files = [path for path in repository_files() if path.is_file()]
+        self.assertLess(len(files), 5000)
+        self.assertLess(sum(path.stat().st_size for path in files), 200_000_000)
+        self.assertFalse((ROOT / "bin").exists())
+
     def test_marketplace_lists_the_repository_root_as_the_plugin(self):
         marketplace = load(MARKETPLACE)
         self.assertEqual(marketplace["name"], NAME)
