@@ -6,7 +6,7 @@ An agent can have every skill and never use one, use the right one and still get
 2. **Used:** did the agent load it, when the request didn't mention it?
 3. **Result:** was the finished work better, worse or the same?
 
-**No live run has answered any of them yet.** The commands below are tested with scripted work and a fake client, which say nothing about an agent.
+A hosted session with the plugin on the account lists all 17 skills, checked on 2026-12-24. **No live run has answered the other two yet.** The commands below are tested with scripted work and a fake client, which say nothing about an agent.
 
 ## What is compared
 

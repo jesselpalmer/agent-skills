@@ -67,7 +67,7 @@ You don't need Python to install Codepail. Most agents can install it from this 
 | Agent | Install with | Checked |
 | --- | --- | --- |
 | Claude Code | [Its plugin commands](#install-as-a-claude-code-plugin) | Installed; a skill ran from the plugin loaded locally |
-| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | Installed locally from the same marketplace; hosted sessions not yet checked |
+| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | All 17 skills listed in a cloud session; running one there not yet checked |
 | Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
 | Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
@@ -120,7 +120,7 @@ This needs only your own account, on any plan. On Team and Enterprise plans an o
 | "Missing prerequisite" | Only some skills were copied or uploaded | Use the plugin, which holds all of them |
 | A step stops for a tool | The session has no subagents, GitHub access or network for it | The skill says what it needs, and does the rest |
 
-What is known, as of 2026-12-23: the steps follow Anthropic's documentation for [plugins](https://code.claude.com/docs/en/plugins/install) and [skills in cloud sessions](https://code.claude.com/docs/en/skills#skills-in-cowork-and-cloud-sessions). Installing this repository's marketplace with Claude Code 2.1.357 in an empty home folder listed all 17 skills with their full descriptions, in a project that isn't Codepail. **Adding it to an account and using it in a hosted session hasn't been checked yet.** Sessions in Claude Code on the web and threads in a project both load account plugins. Claude Code in your terminal does too, from version 2.1.273, when you sign in with `/login`. A session that runs on your own computer through Remote Control uses that computer's plugins and skills.
+What is known, as of 2026-12-24: with the plugin added to an account, a new hosted session listed all 17 skills under `/`, and so did a project thread. **Whether Claude picks them without being asked, and how a skill runs there, hasn't been checked yet.** The steps follow Anthropic's documentation for [plugins](https://code.claude.com/docs/en/plugins/install) and [skills in cloud sessions](https://code.claude.com/docs/en/skills#skills-in-cowork-and-cloud-sessions). Installing this repository's marketplace with Claude Code 2.1.357 in an empty home folder listed all 17 skills with their full descriptions, in a project that isn't Codepail. Sessions in Claude Code on the web and threads in a project both load account plugins. Claude Code in your terminal does too, from version 2.1.273, when you sign in with `/login`. A session that runs on your own computer through Remote Control uses that computer's plugins and skills.
 
 These skills expect a coding agent with a shell, Git and subagents, so they are most useful in Claude Code, locally or in the cloud. In a claude.ai chat without your repository, most of their steps stop early.
 
