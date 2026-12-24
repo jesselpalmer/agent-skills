@@ -66,6 +66,7 @@
     {"skill": "retro", "query": "Looking back at this chat, which of the skills went badly and how should their instructions change?"},
     {"skill": "retro", "query": "I had to correct you on the review step three times today. What should change in the skill so that stops happening?"},
     {"skill": "retro", "query": "do a quick retrospective on how the delivery skill worked in this session"},
+    {"skill": "retro", "query": "How did the prune skill do the last time it ran in this project? Tell me what its instructions should change."},
 
     {"skill": "start-task", "query": "Fix the typo in the README heading. Another session has uncommitted changes in this checkout, so keep my edit separate from theirs."},
     {"skill": "start-task", "query": "Set up an isolated worktree and branch for issue 44 before you touch anything"},
