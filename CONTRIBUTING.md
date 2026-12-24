@@ -125,6 +125,7 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 - Give the pull request a title in the same format as a commit header. CI checks it.
 - Merge pull requests with a merge commit, not a squash or rebase, so every commit on the branch lands on `main`. Make each one a clean conventional commit, and keep formatting-only commits separate so they can go in `.git-blame-ignore-revs`. GitHub writes the merge commit's message, and the check skips it.
 - Update the README and the tests when behavior changes.
+- After changing a skill, recheck its website entry, as [Repository layout](#repository-layout) describes.
 
 ## Releases
 
@@ -137,7 +138,7 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 
 ## Repository layout
 
-- `skills/` holds one folder per skill, each with a `SKILL.md`. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+- `skills/` holds one folder per skill, each with a `SKILL.md`. After your last change to any file in a skill's folder, reread its entry in `website/src/data/skills.yaml`, fix what no longer holds, and run `npm run review:skills -- <name>` in `website/` to record that you checked it. That needs Node.js 22.23.4 or later, but no `npm ci`. The site's build, which CI runs on your pull request, fails until the entry is up to date. See [Adding or changing a skill](website/README.md#adding-or-changing-a-skill). Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 - `install.py` is the standalone installer. It uses only the standard library.
 - `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
 - `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md). `brand/tokens.css` and `brand/tokens.json` state the same colors, and `tokens.json` and the tables in the brand README state the same roles and hex values. Nothing in the repository generates one from another, so change them together.
