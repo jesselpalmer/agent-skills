@@ -4,7 +4,9 @@ name: Live site
 # deployment, every day, by hand, and on a pull request that changes the check itself.
 # Vercel reports a deployment as a commit status, so every status starts this workflow, and the
 # job skips all but a finished deployment of main's newest commit. A pull request's preview reports
-# on that branch's own commit, and an older commit of main has a newer deployment on its way.
+# on that branch's own commit, and an older commit of main has a newer deployment on its way. Vercel
+# also reports success for a build that it skipped (website/scripts/ignore-build.sh): the site stays
+# on an earlier commit then, so there is nothing new to check.
 # GitHub may tell nobody when a run that a status started fails; a failed daily run is reported.
 on:
   status:
@@ -24,7 +26,8 @@ jobs:
   check:
     if: >-
       github.event_name != 'status' ||
-      (github.event.context == 'Vercel' && github.event.state == 'success' && github.event.sha == github.sha)
+      (github.event.context == 'Vercel' && github.event.state == 'success' && github.event.sha == github.sha &&
+      github.event.description != 'Canceled by Ignored Build Step')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
