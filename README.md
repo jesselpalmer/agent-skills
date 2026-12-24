@@ -133,7 +133,7 @@ python3 scripts/stage_skills.py ../my-app
 python3 scripts/stage_skills.py ../my-app --apply
 ```
 
-Name skills after the folder, such as `../my-app ci ready`, to copy only those and what they need. Review the files and commit them there yourself, then start a new session on that repository. Run it again after `git pull` here to refresh the copies, or with `--remove --apply` to take them out. It changes only files it wrote, and stops if one was edited or a skill of the same name was already there. Don't commit the links that `install.py` makes, which point into your computer.
+Name skills after the folder, such as `../my-app ci ready`, to copy only those and what they need. Review the files and commit them there yourself, then start a new session on that repository. Run it again after `git pull` here to refresh the copies, or with `--remove --apply` to take them out. If a run stops partway, run it again. It changes only files it wrote, and stops if one was edited or a skill of the same name was already there. Don't commit the links that `install.py` makes, which point into your computer.
 
 Hosted sessions and project threads read a repository's `.claude/skills`. Threads started before October 2026 and self-hosted environments don't. The copied skills are called `ci` and `ready`, without `codepail:`. Everybody who works in that repository gets them.
 

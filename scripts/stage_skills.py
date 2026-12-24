@@ -4,6 +4,7 @@
 Use it only where the codepail plugin can't be added to a Claude account. With both, every skill shows twice.
 It previews by default and changes nothing until --apply. A manifest beside the skills records the commit and
 the digest of every copied file, so a later run refreshes or removes only files it wrote that nobody changed.
+It lists new files before they are written, so a run that stops partway can be repeated, or undone with --remove.
 
     python3 scripts/stage_skills.py ../my-app                      # preview every skill
     python3 scripts/stage_skills.py ../my-app coverage --apply     # coverage and what it depends on
@@ -14,8 +15,10 @@ It never commits. Review the files in the other repository, then commit them the
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -26,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 import install
 
 MANIFEST = ".codepail.json"
+UNFINISHED = ".codepail.tmp"  # Where a file is written before it moves into place whole.
 SIBLING = re.compile(r"\.\./([a-z][a-z-]*)/")
 
 
@@ -85,16 +89,18 @@ def target_folder(project):
 
 
 def read_manifest(target):
+    """{path: the digests it may have}. A run that stopped partway leaves some files old and some new."""
     path = target / MANIFEST
     if not path.exists() and not path.is_symlink():
         return {}
     try:
         if path.is_symlink():
             raise ValueError("it is a link")
-        owned = json.loads(path.read_text(encoding="utf-8"))["files"]
-        for name, value in owned.items():
+        kept, owned = json.loads(path.read_text(encoding="utf-8")), {}
+        for name, value in (*kept["files"].items(), *kept.get("pending", {}).items()):
             if not re.fullmatch(r"[\w-]+(/[\w.-]+)+", name) or ".." in name.split("/") or not isinstance(value, str):
                 raise ValueError(f"it lists {name!r}")
+            owned.setdefault(name, set()).add(value)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise StageError(f"{path} can't be used: {error}") from None
     return owned
@@ -122,7 +128,7 @@ def plan(target, owned, wanted):
         if name.split("/")[0] in strangers:
             continue
         now = state(target, name)
-        if now is not None and now != owned.get(name):
+        if now is not None and now not in owned.get(name, ()):
             problems.append(f"{name} was changed or added here")
         elif name not in wanted:
             steps["remove"] += [name] if now else []
@@ -133,20 +139,55 @@ def plan(target, owned, wanted):
     return steps, problems
 
 
-def carry_out(target, steps, wanted):
-    for name in (*steps["add"], *steps["update"]):
-        data, executable = wanted[name]
+def write(target, name, data, executable=False):
+    """Put a whole file in place or none, so that a full disk never leaves half of one."""
+    path, unfinished = target / name, target / UNFINISHED
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished.unlink(missing_ok=True)
+    try:
+        # "x" never writes through a link that somebody put there.
+        with unfinished.open("xb") as file:
+            file.write(data)
+        unfinished.chmod(0o755 if executable else 0o644)
+        os.replace(unfinished, path)
+    finally:
+        unfinished.unlink(missing_ok=True)
+
+
+def write_manifest(target, revision, files, pending=None):
+    kept = {"source": "https://github.com/jesselpalmer/codepail", "revision": revision, "files": files}
+    if pending:
+        kept["pending"] = pending
+    write(target, MANIFEST, (json.dumps(kept, indent=2) + "\n").encode())
+
+
+def remove(target, names):
+    """Delete these files, and the folders that leaves empty. Some may be gone since a run that stopped partway."""
+    for name in names:
         path = target / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        path.chmod(0o755 if executable else 0o644)
-    for name in steps["remove"]:
-        path = target / name
-        path.unlink()
+        # A file of somebody's own can now be where the copy's folder was.
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+            path.unlink()
         for folder in path.parents:
-            if folder == target or any(folder.iterdir()):
+            if folder == target or folder.is_dir() and any(folder.iterdir()):
                 break
-            folder.rmdir()
+            if folder.is_dir():
+                folder.rmdir()
+
+
+def carry_out(target, steps, owned, wanted, revision):
+    new = {name: digest(data) for name, (data, _) in sorted(wanted.items())}
+    changed = [*steps["add"], *steps["update"]]
+    # Removing comes first, while the last manifest still lists those files, and the next one leaves them out.
+    # A new folder can have the name of an old file, which must then be forgotten.
+    remove(target, [name for name in owned if name not in wanted])
+    # Whatever stops this run, the manifest then knows each file by its old content and its new.
+    before = {name: state(target, name) for name in sorted(owned)}
+    before = {name: now for name, now in before.items() if now}
+    write_manifest(target, revision, before, {name: new[name] for name in changed})
+    for name in changed:
+        write(target, name, *wanted[name])
+    write_manifest(target, revision, new)
 
 
 def main(argv=None):
@@ -186,15 +227,22 @@ def main(argv=None):
     if not args.apply:
         print("Preview only. Add --apply to make these changes.")
         return 0
-    carry_out(target, steps, wanted)
+    try:
+        if args.remove:
+            # The manifest goes last, and nothing is written, so this works on a full disk and can be repeated.
+            remove(target, owned)
+            (target / UNFINISHED).unlink(missing_ok=True)
+            (target / MANIFEST).unlink()
+        else:
+            carry_out(target, steps, owned, wanted, revision)
+    except OSError as error:
+        print(f"stage_skills.py: stopped partway: {error}", file=sys.stderr)
+        undo = "" if args.remove else ", or use --remove --apply to take the copies out"
+        print(f"Fix that, then run the same command again to finish{undo}.", file=sys.stderr)
+        return 1
     if args.remove:
-        (target / MANIFEST).unlink()
         print("Removed. Review and commit the change in that repository.")
         return 0
-    kept = {"source": "https://github.com/jesselpalmer/codepail", "revision": revision}
-    kept["files"] = {name: digest(data) for name, (data, _) in sorted(wanted.items())}
-    target.mkdir(parents=True, exist_ok=True)
-    (target / MANIFEST).write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
     print("Done. Review and commit the change in that repository, then start a new cloud session there.")
     print("Don't also enable the codepail plugin for those sessions, or each skill shows twice.")
     return 0
