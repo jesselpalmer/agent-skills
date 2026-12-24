@@ -6,7 +6,19 @@ An agent can have every skill and never use one, use the right one and still get
 2. **Used:** did the agent load it, when the request didn't mention it?
 3. **Result:** was the finished work better, worse or the same?
 
-A hosted session with the plugin on the account lists all 17 skills, checked on 2026-12-24. **No live run has answered the other two yet.** The commands below are tested with scripted work and a fake client, which say nothing about an agent.
+A hosted session with the plugin on the account lists all 17 skills, checked on 2026-12-24. A small live pilot is the only evidence on the other two so far.
+
+**Pilot, 2026-12-24:** `coverage-outbox`, two pairs, Claude Code 2.1.354 with `claude-opus-5-6` at high effort, in the [Skill evals workflow](https://github.com/jesselpalmer/codepail/actions/runs/51542686281) rather than a hosted session.
+
+| Question | No skills | All 17 skills |
+| --- | --- | --- |
+| Was `coverage` available? | 0 of 2 | 2 of 2 |
+| Was it loaded without being named? | 0 of 2 | 2 of 2 |
+| Did the tests catch every seeded fault? | 0 of 2, 15 of 16 each | 0 of 2, 15 of 16 each |
+| Median tokens, cached input included | 132,180 | 180,456 |
+| Cost of both runs | $0.56 | $0.69 |
+
+The result was **unchanged**: all four runs missed the same fault, a repeated receipt treated as a decline. Two pairs can't support a change, and a case where both sides miss the same thing can't tell them apart.
 
 ## What is compared
 
