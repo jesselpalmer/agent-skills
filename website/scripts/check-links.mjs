@@ -224,8 +224,8 @@ function runsCommit() {
 const commits = new Map();
 /**
  * Why the repository can't show a commit, or null when it has it. A commit git has never heard of
- * is one no fetched branch holds, or one a shallow clone left out, and fetching it by its hash gets
- * either; any other failure is git's own message.
+ * is most likely one no fetched branch holds, or one a shallow clone left out. Fetching it by its
+ * hash gets either, if origin has it. Any other failure is git's own message.
  */
 function missingCommit(ref) {
   if (!commits.has(ref)) {

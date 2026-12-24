@@ -34,7 +34,7 @@ Open http://localhost:4321. The dev server reloads when anything the site is bui
 
 `test:e2e`, `screenshots`, `lighthouse`, `serve`, `check:links` and `check:external` use the built site, so run `npm run build` first, and `npm run build:analytics` as well for `test:e2e`, `screenshots` and `lighthouse` (`verify` runs both). The first time you run the browser tests, install Playwright's Chromium with `npx playwright install chromium`. To use a Chromium you already have, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for the browser tests and `CHROME_PATH` for Lighthouse.
 
-`check:links` (and so `verify`) reads files at the commit the recorded runs used, `recording.commit` in `src/data/demos.yaml`. A clone doesn't include that commit, so fetch it once with `git fetch origin <hash>`.
+`check:links` (and so `verify`) reads files at the commit the recorded runs used, `recording.commit` in `src/data/demos.yaml`. A clone doesn't include that commit, so fetch it first with `git fetch origin <hash>`.
 
 ## Where the content comes from
 
