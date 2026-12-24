@@ -11,7 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
-# Keeps releases in a JSON file and appends each call to a log. FAIL holds a pattern of calls that fail.
+# Keeps releases in a JSON file and appends each call to a log. FAIL holds a pattern of calls that fail,
+# LATE one of calls that do their work and then report an error, and SHORT makes `create` lose a file without saying so.
 GH = r"""#!/usr/bin/env python3
 import json, os, re, sys
 from pathlib import Path
@@ -22,6 +23,7 @@ def leave(status=0, error=""):
     place.write_text(json.dumps(state))
     sys.exit(error or status)
 failing = os.environ.get("FAIL") and re.search(os.environ["FAIL"], " ".join(args))
+late = os.environ.get("LATE") and re.search(os.environ["LATE"], " ".join(args))
 releases = state["releases"]
 if args[0] == "api":
     if failing:
@@ -33,7 +35,7 @@ action, tag, rest = args[1], args[2], args[3:]
 if action == "create":
     files = [Path(name).name for name in rest if name.endswith(".zip")]
     notes = Path(rest[rest.index("--notes-file") + 1]).read_text()
-    releases[tag] = {"draft": "--draft" in rest, "assets": files[:-1] if failing else files, "notes": notes}
+    releases[tag] = {"draft": "--draft" in rest, "assets": files[:-1] if failing or os.environ.get("SHORT") else files, "notes": notes}
     leave(1 if failing else 0)
 if failing:
     leave(error="HTTP 502")
@@ -50,7 +52,7 @@ elif action == "edit":
     releases[tag]["prerelease"] = "--prerelease" in rest
 elif action == "delete":
     del releases[tag]
-leave()
+leave(error="HTTP 502" if late else "")
 """
 GIT = f"#!/bin/sh\nprintf '%s\\trefs/heads/main\\n' \"${{MAIN:-{SHA}}}\"\n"
 
@@ -151,8 +153,23 @@ class Publish(unittest.TestCase):
                     self.assertIn("Deleted the draft", self.publish(dry, status=1, FAIL=calls))
                     self.assertEqual((list(self.after["releases"]), self.after["tags"]), (["skills-latest"], []))
 
-    def test_a_draft_that_cannot_be_deleted_is_an_error(self):
-        self.assertIn("Delete it by hand", self.publish("true", status=1, FAIL="^release delete"))
+    def test_a_draft_that_lost_a_file_is_not_published(self):
+        for dry in ("true", "false"):
+            with self.subTest(dry=dry):
+                said = self.publish(dry, status=1, SHORT="1")
+                self.assertIn("don't match the build", said)
+                self.assertNotIn("ready to publish", said)
+                self.assert_nothing_public()
+
+    def test_a_draft_that_may_be_left_behind_is_an_error(self):
+        for calls, words in (("^release delete", "Delete it by hand"), ("isDraft", "delete it by hand")):
+            with self.subTest(calls=calls):
+                self.save({})
+                self.assertIn(words, self.publish("true", status=1, FAIL=calls))
+
+    def test_a_release_that_went_out_despite_an_error_is_kept(self):
+        self.assertIn("v0.1.0 is published, although", self.publish(status=1, LATE="--draft=false"))
+        self.assertFalse(self.after["releases"]["v0.1.0"]["draft"])
 
     def test_a_published_release_stays_when_skills_latest_fails(self):
         for calls in ("view skills-latest", "edit skills-latest"):

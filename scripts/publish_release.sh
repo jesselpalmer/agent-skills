@@ -38,15 +38,19 @@ finish() {
   rm -rf "$work"
   # Deletes only a draft, and only once this run has started to make one.
   if [ "$drafted" = true ]; then
-    if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+    if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1); then
+      echo "::error::Could not look up the draft $tag: $draft. If the releases page shows it, delete it by hand."
+      status=1
+    elif [ "$draft" = true ]; then
       if gh release delete "$tag" --yes; then
         echo "::notice::Deleted the draft $tag."
       else
         echo "::error::Could not delete the draft $tag. Delete it by hand before the next run."
         status=1
       fi
-    elif [ "$DRY_RUN" = true ]; then
-      echo "::warning::Found no draft $tag to delete. Check the releases page for one."
+    else
+      echo "::error::$tag is published, although GitHub reported an error. Don't run this again for it."
+      status=1
     fi
   fi
   exit "$status"
