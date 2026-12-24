@@ -22,6 +22,7 @@ STILL_TO_CHECK = [
     "that the person owns each resource and its work is finished",
     "open pull requests, stacks, queues, agents and automation that use it",
     "the live state on the host, because remote-tracking refs can be old",
+    "files or jobs that read, by ID, a commit no branch or tag would hold afterward",
     "retention rules, protected names and other effects of deletion",
     "everything here again, right before removal",
 ]
