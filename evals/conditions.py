@@ -177,7 +177,9 @@ def names_in(folder):
 
 
 def required(skill):
-    """A skill and every sibling it needs, from the installer's own list."""
+    """A skill and every sibling it needs, from the installer's own list. A case without a skill needs none."""
+    if skill is None:
+        return []
     sys.path.insert(0, str(harness.ROOT))
     import install
 

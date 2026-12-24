@@ -24,6 +24,7 @@ export const readmeAnchors: Readonly<Record<string, string>> = {
   'install-with-the-github-cli': '/start#github-cli',
   uninstall: '/start#uninstall',
   'claude-apps-and-cloud-sessions': '/start#claude-apps-and-cloud-sessions',
+  'without-an-account-plugin': '/start#without-an-account-plugin',
   compatibility: '/start#compatibility',
 };
 
@@ -58,12 +59,15 @@ async function render(markdown: string, headingOffset = 1): Promise<string> {
 
 /**
  * A README section, or only its text before the first subsection. `omit` leaves out paragraphs,
- * by their opening words, that the page shows somewhere else.
+ * by their opening words, that the page shows somewhere else. The page gives the section an h2, so
+ * its topmost headings become h3, however deep they are in the README.
  */
 export function readmeHtml(heading: string, options: { subsections?: boolean; omit?: readonly string[] } = {}): Promise<string> {
   const { omit = [], ...sectionOptions } = options;
   const section = readmeSection(source().readme, heading, sectionOptions);
-  return render(omit.length > 0 ? withoutParagraphs(section, omit) : section);
+  const shown = omit.length > 0 ? withoutParagraphs(section, omit) : section;
+  const levels = [...shown.replace(/^```[\s\S]*?^```/gm, '').matchAll(/^(#{1,6}) /gm)].map((m) => (m[1] ?? '').length);
+  return render(shown, levels.length > 0 ? 3 - Math.min(...levels) : 0);
 }
 
 /** A README section's text before and after its table, for pages that build the table themselves. */

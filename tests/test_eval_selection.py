@@ -305,6 +305,10 @@ class WorkflowInputs(unittest.TestCase):
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "8"}, "at least $52"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "REPEAT": "0"}, "whole number"),
             ({"SUITE": "tasks", "CASE": "coverage-outbox", "CANDIDATE": "plain"}, "two different conditions"),
+            ({"SUITE": "tasks", "AUTOMATIC": "true", "BASELINE": "current"}, "plain with worktree"),
+            ({"SUITE": "smoke", "AUTOMATIC": "true"}, "Choose the tasks suite"),
+            ({"SUITE": "smoke", "EFFORT": "high"}, "for the tasks suite"),
+            ({"SUITE": "tasks", "CASE": "coverage-outbox", "EFFORT": "--live"}, "one of low"),
         ):
             with self.subTest(env=env):
                 code, text = self.check(**env)
@@ -358,6 +362,18 @@ class WorkflowInputs(unittest.TestCase):
                 self.assertEqual(code, 0, name)
                 self.assertIn("Nothing was started", "".join(map(str, printed)))
 
+    def test_automatic_runs_the_preset_with_a_fixed_effort(self):
+        env = {"SUITE": "tasks", "AUTOMATIC": "true", "REPEAT": "2", "EFFORT": "high"}
+        command = workflow_inputs.commands(workflow_inputs.read(env))["task"]
+        with patch.dict(os.environ, {"CLAUDE_BIN": "no-such-client"}):
+            code, *printed = call(run_tasks, *(part for part in command[1:] if part != "--live"))
+        text = "".join(map(str, printed))
+        self.assertEqual(code, 0, text)
+        self.assertIn("1 cases x 2 conditions x 2 = 4 runs", text)
+        self.assertIn("names no skill", text)
+        self.assertIn("every skill of a condition", text)
+        self.assertEqual(command[command.index("--effort") + 1], "high")
+
     def test_a_wrong_condition_is_refused_before_anything_is_spent(self):
         env = {"PATH": os.environ["PATH"], "SUITE": "tasks", "CASE": "coverage-outbox", "HAS_CLAUDE_KEY": "true"}
         for candidate, expected in (("worktree", 0), ("variant:nope", 2), ("rev:0000000", 2), ("--live", 2)):
@@ -407,6 +423,8 @@ class WorkflowInputs(unittest.TestCase):
             "MODEL",
             "RUNS",
             "MAX_USD",
+            "AUTOMATIC",
+            "EFFORT",
         ):
             self.assertIn(f"{name}: ${{{{ inputs.", job)
         self.assertNotIn("${{ inputs.", steps.replace("if: ${{ inputs.", ""))

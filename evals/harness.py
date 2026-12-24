@@ -25,6 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 CASES = ROOT / "tests"
 SKILL_NAMES = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md"))
+# An agent sees the name of the folder it works in, so that name must not suggest the toolbox under test.
+NEUTRAL = "workspace-"
+# The name in .claude-plugin/plugin.json, which Claude Code puts before each skill as in codepail:ci.
+PLUGIN = "codepail"
 # What Finder, Python and the skill validator may leave in a skill's folder.
 CLUTTER = ("__pycache__", ".DS_Store", ".score_cache")
 # Tools that change files, run commands or reach the network. Evals simulate decisions, so
@@ -208,7 +212,7 @@ def take_batch(pairs, number, count):
 
 def make_project(with_skills=True, folder=".claude/skills", source=SKILLS):
     """A temporary project that holds a copy of every skill, or none for a baseline run."""
-    project = Path(tempfile.mkdtemp(prefix="codepail-eval-"))
+    project = Path(tempfile.mkdtemp(prefix=f"{NEUTRAL}eval-"))
     try:
         if with_skills:
             target = project / folder
@@ -414,19 +418,31 @@ def content(event):
     return [block for block in blocks if isinstance(block, dict)] if isinstance(blocks, list) else []
 
 
-def skill_of_tool_use(block):
-    """The skill a tool call loads, if it is a Skill call or a read of a SKILL.md."""
+def skill_name(raw):
+    """A skill's name without this plugin's own prefix. Another plugin's skill keeps its prefix, so it is never ours."""
+    owner, _, name = raw.rpartition(":")
+    return name if owner == PLUGIN else raw
+
+
+def skill_source(block):
+    """(how, what) a tool call loads a skill from: ("call", the name given) or ("read", the path). None for neither."""
     if block.get("type") != "tool_use":
         return None
-    tool_input = block.get("input") if isinstance(block.get("input"), dict) else {}
-    if block.get("name") == "Skill":
-        # Plugin skills arrive as plugin:skill.
-        return str(tool_input.get("skill", "")).split(":")[-1] or None
-    if block.get("name") == "Read":
-        path = Path(str(tool_input.get("file_path", "")))
-        if path.name == "SKILL.md":
-            return path.parent.name
+    given = block.get("input") if isinstance(block.get("input"), dict) else {}
+    if block.get("name") == "Skill" and given.get("skill"):
+        return "call", str(given["skill"])
+    if block.get("name") == "Read" and Path(str(given.get("file_path", ""))).name == "SKILL.md":
+        return "read", str(given["file_path"])
     return None
+
+
+def skill_of_tool_use(block):
+    """The skill a tool call loads, if it is a Skill call or a read of a SKILL.md."""
+    found = skill_source(block)
+    if not found:
+        return None
+    how, what = found
+    return (skill_name(what) if how == "call" else Path(what).parent.name) or None
 
 
 def first_skill(events):

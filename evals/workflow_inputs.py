@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import environment
 import harness
 import providers
+import run_tasks
 import taskkit
 
 SUITES = ("triggers", "scenarios", "both", "quality", "smoke", "tasks")
@@ -34,6 +35,7 @@ TASKS_OUT = "evals-out/tasks"
 MAX_ATTEMPTS = 16
 # With baselines and grading, more cases than this could outlast the job. Batches get smaller, never cut short.
 MAX_CASES = 30
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MODEL = re.compile(r"[A-Za-z0-9][\w.:/\[\]-]{0,99}")
 EXITS = {
     1: "Some {} evals failed. See the log for which.",
@@ -68,6 +70,8 @@ def read(env):
         "candidate": value("CANDIDATE", "worktree"),
         "repeat": value("REPEAT", "1"),
         "max_usd": value("MAX_USD"),
+        "automatic": value("AUTOMATIC", "false") == "true",
+        "effort": value("EFFORT"),
     }
 
 
@@ -92,6 +96,11 @@ def smoke_command(limit):
 
 def task_command(given, limit):
     """The run_tasks.py command for one comparison, which refuses to start without the smoke check's result."""
+    if given["automatic"]:
+        if (given["baseline"], given["candidate"]) != ("plain", "worktree"):
+            raise InputError("Automatic compares plain with worktree. Leave the baseline and candidate as they are")
+        if not given["case"] and not given["skill"]:
+            given = {**given, "case": run_tasks.PRESETS["automatic"]["case"]}
     if not given["case"] and not given["skill"]:
         raise InputError("Choose a case or a skill to run the tasks. `run_tasks.py list` shows both")
     if not re.fullmatch(r"[1-9]\d?", given["repeat"]):
@@ -115,7 +124,9 @@ def task_command(given, limit):
     command = ["run_tasks.py", "run", "--provider", "claude"]
     for flag, name in (("--case", "case"), ("--skill", "skill")):
         command += [f"{flag}={given[name]}"] if given[name] else []
-    command += [f"--condition={given[name]}" for name in ("baseline", "candidate")]
+    arms = [f"--condition={given[name]}" for name in ("baseline", "candidate")]
+    command += ["--preset", "automatic"] if given["automatic"] else arms
+    command += ["--effort", given["effort"]] if given["effort"] else []
     command += ["--repeat", given["repeat"], "--max-usd", f"{limit:g}"]
     return [*command, "--readiness", READINESS, "--out", TASKS_OUT, "--live"]
 
@@ -135,6 +146,10 @@ def commands(given):
             raise InputError(f"{given[name]!r} is not a model name")
     if not (given["runs"].isdigit() and 1 <= int(given["runs"]) <= 10):
         raise InputError("Use 1 to 10 runs per trigger query")
+    if given["effort"] and (suite != "tasks" or given["effort"] not in EFFORTS):
+        raise InputError(f"The effort is for the tasks suite, and one of {', '.join(EFFORTS)}")
+    if given["automatic"] and suite != "tasks":
+        raise InputError("Automatic is a way to run the tasks. Choose the tasks suite")
     if given["cross_skill"] and suite != "scenarios":
         raise InputError("Cross-skill cases are scenarios. Choose the scenarios suite")
     if given["cross_skill"] and given["skill"]:
