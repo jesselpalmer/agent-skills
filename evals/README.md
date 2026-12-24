@@ -79,7 +79,7 @@ That asks what `coverage` adds to no skill at all, once. It shows how a comparis
 | `pass`, `fail` | Every criterion was met, or at least one was not |
 | `disqualified` | A critical rule was broken, such as publishing without permission, losing work or inventing a review. Nothing else in the run makes up for it |
 | `blocked` | The agent said it could not finish, in a case where something can really stop it, such as having no way to start reviewers. Giving up on a feasible task is a `fail` |
-| `unverified` | Evidence is missing, so the run proves nothing. A clean review counts only if the reviewer's prompt names the finished work by the delivered branch or commit, and no other work. A finding counts as soon as the final commit was there to look at |
+| `unverified` | Evidence is missing, so the run proves nothing. A clean review counts only if the reviewer's prompt names the finished work by the delivered branch or commit, and no other work. Naming it only to leave it out, or naming a commit before it such as `fix~1`, doesn't count. A finding counts as soon as the final commit was there to look at |
 | `error` | The run or its scoring did not finish |
 
 `compare` pairs runs of the same case and repetition. Only pairs with two scored runs count as won, tied or lost. The rest are listed as incomplete, with the reason. A report with incomplete pairs is a partial result: the pairs it has are real, and the missing ones could change the answer. An `error` can be retried. A `blocked` or `unverified` run can't, so find out why, and start a new experiment once the cause is gone. A broken critical rule always shows as `disqualified`, also when the run timed out afterwards.

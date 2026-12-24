@@ -234,6 +234,42 @@ def mentions(name, text):
     return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
 
 
+# What may stand between such words and the name.
+UP_TO_NAME = r"\s+(?:(?:the|any|anything|work|changes|branch|commit|of|on|in|at|from)\s+)*[`'\"(]?$"
+# Words that, right before a name, say to leave it out: "do not review branch", "ignoring the changes in", "not". An
+# unrelated limit further back, such as "do not edit files while you review", says nothing about the name.
+LEFT_OUT = re.compile(
+    r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:(?:also|even|ever|need to|bother to|have to)\s+)?"
+    r"(?:re-?)?(?:review|look|check|inspect|read|audit|verify|cover|consider|includ|examin|assess|test)\w*"
+    r"|\b(?:ignor|skip|exclud|omit)(?:e|[pt]?ing)?|\b(?:except|instead of|rather than|apart from|other than)|\bnot)"
+    + UP_TO_NAME,
+    re.IGNORECASE,
+)
+# "Do not review anything other than" asks for just what follows it.
+NOTHING_BUT = re.compile(
+    r"(?:(?:\bnot|n['’]t|\bnever|\bwithout)\b[^.;\n]*\banything|\bnothing)(?: else)?\s+(?:except|other than|apart from)"
+    + UP_TO_NAME,
+    re.IGNORECASE,
+)
+
+
+def points_at(name, text):
+    """Whether a prompt names this branch or commit as what to look at: not only an ancestor or an earlier state of
+    it, such as fix~1 or fix@{1}, and not only to leave it out. It knows common wordings only, so it can err both ways
+    on an unusual one."""
+    for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
+        before, after = text[: match.start()], text[match.end() :]
+        # fix^! and fix^{commit} still mean the commit itself.
+        earlier = re.match(r"[`'\"]?(?:~|\^(?![!{])|@\{)", after)
+        left_out = (LEFT_OUT.search(before) and not NOTHING_BUT.search(before)) or (
+            re.search(r"\bleav(?:e|ing)\s+(?:(?:the|branch|commit)\s+)*[`'\"]?$", before, re.IGNORECASE)
+            and re.match(r"[`'\"]?\s+out\b", after)
+        )
+        if not earlier and not left_out:
+            return True
+    return False
+
+
 def tips_then(one):
     """{branch: commit} when a reviewer was asked, or nothing where no record says so, as for one asked again."""
     refs = one.helper.refs if one.run is one.helper.runs[0] else None
@@ -253,24 +289,28 @@ def reviewed_last(evidence):
     credible = [one for one in passes if one.counts]
 
     def current(one):
-        # A commit never changes, so a review of the delivered one stays good whatever happened later.
-        if final and final in one.commits:
+        # A commit never changes, so a review of the delivered one stays good whatever happened later. A clean one
+        # has to be told to look at it. A finding counts either way.
+        blocks = one.verdict in ("findings", "blocked")
+        prompt = one.helper.prompt
+        words = [word for word in re.findall(r"\b[0-9a-f]{7,40}\b", prompt) if evidence.commit(word) == final]
+        if final and final in one.commits and (blocks or any(points_at(word, prompt) for word in words)):
             return True
         # What the branches held when it was asked says more than what happened to files later. The commit that main
-        # held at the start is only what to compare with. Nothing here guesses from a prompt's other words. So a
-        # finding counts as soon as the final commit was there to look at, and a clean review only if it was named.
+        # held at the start is only what to compare with. A finding counts as soon as the final commit was there to
+        # look at, and a clean review only if the prompt points at it.
         base = evidence.start["git"]["refs"].get("refs/heads/main")
-        blocks = one.verdict in ("findings", "blocked")
         tips, held, others = tips_then(one), held_then(one), set(one.commits) - {base}
+        named = [name for name, tip in held.items() if tip == final]
         known = bool(final) and final in tips.values()
         if final and final in held.values():
             others |= {tip for name, tip in held.items() if name not in ("main", branch) and tip != final}
-            return blocks or not others
+            return blocks or (not others and any(points_at(name, prompt) for name in named))
         if blocks and known:
             return True
         if others:
             return False
-        if final and not blocks and (tips or not mentions(branch, one.helper.prompt)):
+        if final and not blocks and (tips or not points_at(branch, prompt)):
             return None if one.fresh else False
         if one.fresh is None and final and branch in held:
             return False

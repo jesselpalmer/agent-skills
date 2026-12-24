@@ -113,6 +113,8 @@ describe('blocks', () => {
   test('shell commands on .cmd-lines become one sh block, without their "$ "', () => {
     const block = '<div class="block cmd"><div class="block-head"><span class="label">Terminal</span><button>Copy</button></div><pre><code><span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>git pull</span><span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>python3 install.py</span></code></pre></div>';
     expect(md(block)).toBe('```sh\ngit pull\npython3 install.py\n```\n');
+    // As the site writes them, each line but the last holds its own newline.
+    expect(md(block.replace('git pull</span>', 'git pull\n</span>'))).toBe('```sh\ngit pull\npython3 install.py\n```\n');
   });
 
   test("recorded output says whose it is, and a fenced block in it doesn't end the code block early", () => {

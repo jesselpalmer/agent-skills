@@ -145,3 +145,16 @@ exec "$REAL_GIT" "$@"
                 self.assertEqual((self.root / ".git" / REF).read_text().strip(), value)
                 self.assertEqual(self.git("rev-parse", "main"), self.head)
                 (self.root / ".git" / REF).write_text(self.head + "\n")
+
+    def test_reftable_storage_is_refused_and_the_branch_stays(self):
+        # Git can keep refs in reftables since 2.45, and plans to make that the default in 3.0. The guard
+        # rereads refs as the files format locks them, so the helper has to refuse any other storage.
+        repo = self.root / "reftable"
+        if self.run_cmd("git", "init", "-b", "main", "--ref-format=reftable", str(repo)).returncode:
+            self.skipTest("Git lacks reftables")
+        self.root = repo
+        self.git("commit", "--allow-empty", "-m", "first")
+        self.head = self.git("rev-parse", "HEAD")
+        self.git("branch", "topic")
+        self.assertIn("unsupported backend", self.delete().stderr)
+        self.assertEqual(self.git("rev-parse", REF), self.head)
