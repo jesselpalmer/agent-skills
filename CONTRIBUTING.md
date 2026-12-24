@@ -137,7 +137,7 @@ On 2026-12-20 the older commits on `main` were reworded to follow the convention
 
 ## Repository layout
 
-- `skills/` holds one folder per skill, each with a `SKILL.md`. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
+- `skills/` holds one folder per skill, each with a `SKILL.md`. After any change to a skill, reread its entry in `website/src/data/skills.yaml`, fix what no longer holds, and run `npm run review:skills -- <name>` in `website/`. The site's build fails until you do. Keep the installer's prerequisite map and the relative links in each skill aligned. If the handoff between skills becomes incompatible, update their shared workflow version together.
 - `install.py` is the standalone installer. It uses only the standard library.
 - `.claude-plugin/` holds the plugin and marketplace manifests that publish every skill as one `codepail` plugin. The plugin is the repository root, so it picks up the `skills` folder as it is. After changing a manifest, run `claude plugin validate .` if you have Claude Code. Its warnings about a missing version are expected: without one, plugin updates follow commits. `.claude-plugin/icon.png` is a copy of `brand/png/codepail-icon-1024.png`, so replace both together.
 - `brand/` holds the logo, icons, colors and type. See [brand/README.md](brand/README.md). `brand/tokens.css` and `brand/tokens.json` state the same colors, and `tokens.json` and the tables in the brand README state the same roles and hex values. Nothing in the repository generates one from another, so change them together.
