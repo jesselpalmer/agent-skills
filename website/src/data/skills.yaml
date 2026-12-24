@@ -1869,7 +1869,7 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: 'b8a2c61d5b80'
+    reviewed: 'ea7afb4bde0a'
     job: tidy
     line: 'Find reusable improvements to the skills from this chat.'
     reach: reads
@@ -1911,13 +1911,21 @@ skills:
       evidence:
         quote: Honor a narrower focus such as a stage, correction, or handoff.
         source: skills/retro/SKILL.md
+    - say: retro prune
+      sayIn: README.md
+      effect: Reviews that skill's latest run in this project when this chat has none, and says which run it chose.
+      evidence:
+        quote: Review only that run and later work that shows its effects, leave clearly unrelated chats unopened, and say which run you chose.
+        source: skills/retro/SKILL.md
     needs:
-    - The chat where the work happened. Run it there.
+    - The chat where the work happened. Run it there, or name a skill to review its latest run in the project history your agent can read.
     - Nothing else. It works without Git or other installed skills.
     - Readable skill sources for the comparison. If it cannot tell which copy would load, it marks coverage unknown and says what evidence would settle it.
     needsEvidence:
     - quote: Run `retro` in the chat where the work happened.
       source: README.md
+    - quote: When the user names a skill and asks to review its run, and this chat has no run of it, not counting this retrospective, treat that as a request to review its latest run in the history you may read for this project.
+      source: skills/retro/SKILL.md
     - quote: Both modes are **read-only** and work without Git or other installed skills.
       source: skills/retro/SKILL.md
     - quote: If discovery does not resolve which copy would load, mark effective coverage **unknown** and say what evidence would settle it.
