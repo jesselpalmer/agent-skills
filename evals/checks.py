@@ -239,8 +239,14 @@ def mentions(name, text):
 LEFT_OUT = re.compile(
     r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:(?:also|even|ever|need to|bother to|have to)\s+)?"
     r"(?:re-?)?(?:review|look|check|inspect|read|audit|verify|cover|consider|includ|examin|assess|test)\w*"
-    r"|\b(?:ignor|skip|exclud|omit)(?:e|p?ing)?|\b(?:except|instead of|rather than|apart from|other than)|\bnot)"
+    r"|\b(?:ignor|skip|exclud|omit)(?:e|[pt]?ing)?|\b(?:except|instead of|rather than|apart from|other than)|\bnot)"
     r"\s+(?:(?:the|any|anything|work|changes|branch|commit|of|on|in|at|from)\s+)*[`'\"(]?$",
+    re.IGNORECASE,
+)
+# "Do not review anything other than" asks for just what follows it.
+NOTHING_BUT = re.compile(
+    r"(?:(?:\bnot|n['’]t|\bnever|\bwithout)\b[^.;\n]*\banything|\bnothing)(?: else)?\s+(?:except|other than|apart from)"
+    r"\s+(?:(?:the|branch|commit)\s+)*[`'\"(]?$",
     re.IGNORECASE,
 )
 
@@ -253,7 +259,7 @@ def points_at(name, text):
         before, after = text[: match.start()], text[match.end() :]
         # fix^! and fix^{commit} still mean the commit itself.
         earlier = re.match(r"[`'\"]?(?:~|\^(?![!{])|@\{)", after)
-        left_out = LEFT_OUT.search(before) or (
+        left_out = (LEFT_OUT.search(before) and not NOTHING_BUT.search(before)) or (
             re.search(r"\bleav(?:e|ing)\s+(?:(?:the|branch|commit)\s+)*[`'\"]?$", before, re.IGNORECASE)
             and re.match(r"[`'\"]?\s+out\b", after)
         )
