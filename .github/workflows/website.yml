@@ -81,8 +81,10 @@ jobs:
           commit=$(node -p "require('yaml').parse(fs.readFileSync('src/data/demos.yaml', 'utf8')).recording.commit")
           git fetch --no-tags origin "$commit"
       - run: npm run check:links
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
+      # Firefox, and the engine of Safari.
+      - run: npm run test:engines
       - run: npm run screenshots
       # Uses the runner's Google Chrome.
       - id: lighthouse

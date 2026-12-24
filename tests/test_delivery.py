@@ -53,6 +53,16 @@ class GitCase(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", message, cwd=cwd)
         return self.git("rev-parse", "HEAD", cwd=cwd)
 
+    def use_reftables(self):
+        """Go on in a new repository that keeps its refs in reftables, Git's planned default from 3.0."""
+        repo = self.root / "reftable"
+        command = ["git", "init", "-q", "-b", "main", "--ref-format=reftable", str(repo)]
+        if subprocess.run(command, capture_output=True, check=False).returncode:
+            self.skipTest("Git lacks reftables")
+        self.repo = repo
+        self.git("config", "maintenance.auto", "false")
+        self.base = self.commit("first")
+
 
 class Delivery(GitCase):
     status = 0  # What reconcile should exit with.
@@ -311,6 +321,24 @@ class Records(Delivery):
         given = ("removing", self.record, ids["branch"], "--operation", "git branch -d")
         self.refused("Say how you know", *given)
         self.call(*given, "--evidence", "nobody else worked here")
+
+    def test_reftable_storage_never_passes_another_branch_off_as_ours(self):
+        # Without a reflog file, only this run's worktree shows that a branch is still its own.
+        self.use_reftables()
+        self.start()
+        ids = self.worktree()["ids"]
+        self.assertEqual(self.live(ids["branch"]), "unchanged")
+        self.git("worktree", "remove", str(self.root / "topic"))
+        self.git("branch", "-D", "topic")
+        self.git("branch", "topic")
+        self.status = 3
+        self.assertEqual(self.live(ids["branch"]), "used", "the same commit, in a branch made by someone else")
+        given = ("removing", self.record, ids["branch"], "--operation", "git branch -d")
+        self.refused("Say how you know", *given)
+        self.commit("later")
+        self.git("branch", "-f", "topic")
+        self.assertEqual(self.live(ids["branch"]), "unproven")
+        self.refused("unproven", *given)
 
     def test_a_recreated_branch_is_not_ours_but_a_rebased_one_is(self):
         self.start()

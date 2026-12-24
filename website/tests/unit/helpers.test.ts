@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { codeBreaksHtml, codeWords, keepWhole, needsBreaks, shellWords, WHOLE_NAME } from '../../src/lib/code-breaks.ts';
+import { codeBreaksHtml, codeWords, commandLinesHtml, keepWhole, needsBreaks, shellWords, WHOLE_NAME } from '../../src/lib/code-breaks.ts';
 import { quoteLink } from '../../src/lib/quotes.ts';
 import { pagesWithPlaceholders, refusesPlaceholders } from '../../src/lib/release.ts';
 import { loadCatalog, normalize, quoteLines } from '../../src/lib/repo/catalog.ts';
@@ -113,6 +113,11 @@ describe('where code may break across lines', () => {
     expect(codeBreaksHtml('a <b> ~/x/y')).toBe('<span class="nw">a</span> <span class="nw">&lt;b&gt;</span> <span class="nw">~/x/</span><wbr><span class="nw">y</span>');
     expect(codeBreaksHtml('e24d438bb0f41e2becd8b073a3bcb56cf84fd046')).toBe('<span class="nw-long">e24d438bb0f41e2becd8b073a3bcb56cf84fd046</span>');
     expect(escapeHtml(`"a" & <b>`)).toBe('&quot;a&quot; &amp; &lt;b&gt;');
+  });
+
+  test('ends every command but the last in a newline, so that Firefox copies them as separate lines', () => {
+    const line = (inside: string) => `<span class="cmd-line"><span class="ps" aria-hidden="true">$ </span>${inside}</span>`;
+    expect(commandLinesHtml(['ls', 'pwd'])).toBe(line('<span class="nw">ls</span>\n') + line('<span class="nw">pwd</span>'));
   });
 
   test('keeps each flag and hyphenated name in a sentence on one line, and only those', () => {

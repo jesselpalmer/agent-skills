@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build one ZIP per skill in dist/, for upload to Claude apps. Each ZIP holds the skill's
-# folder, whose name must match the skill's name. Used by release.yml and publish.yml.
+# folder, whose name must match the skill's name. Used by release.yml and publish_release.sh.
 set -euo pipefail
 shopt -s nullglob
 
