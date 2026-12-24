@@ -1869,7 +1869,7 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: 'b8a2c61d5b80'
+    reviewed: '03424ed27710'
     job: tidy
     line: 'Find reusable improvements to the skills from this chat.'
     reach: reads
@@ -1912,12 +1912,14 @@ skills:
         quote: Honor a narrower focus such as a stage, correction, or handoff.
         source: skills/retro/SKILL.md
     needs:
-    - The chat where the work happened. Run it there.
+    - The chat where the work happened. Run it there, or name a skill to review its latest run in the project history your agent can read.
     - Nothing else. It works without Git or other installed skills.
     - Readable skill sources for the comparison. If it cannot tell which copy would load, it marks coverage unknown and says what evidence would settle it.
     needsEvidence:
     - quote: Run `retro` in the chat where the work happened.
       source: README.md
+    - quote: When the user names a skill that has no run in this chat, treat that as a request to review its latest run in the history you may read for this project.
+      source: skills/retro/SKILL.md
     - quote: Both modes are **read-only** and work without Git or other installed skills.
       source: skills/retro/SKILL.md
     - quote: If discovery does not resolve which copy would load, mark effective coverage **unknown** and say what evidence would settle it.
