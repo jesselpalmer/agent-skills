@@ -234,24 +234,31 @@ def mentions(name, text):
     return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
 
 
-# The start of a clause that leaves out what follows it, such as "do not review" or "ignore branch".
+# Words that, right before a name, say to leave it out: "do not review branch", "ignoring the changes in", "not". An
+# unrelated limit further back, such as "do not edit files while you review", says nothing about the name.
 LEFT_OUT = re.compile(
-    r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:\w+\s+){0,2}?"
+    r"(?:\b(?:do not|don['’]t|never|not|without)\s+(?:(?:also|even|ever|need to|bother to|have to)\s+)?"
     r"(?:re-?)?(?:review|look|check|inspect|read|audit|verify|cover|consider|includ|examin|assess|test)\w*"
-    r"|\b(?:ignor|skip|exclud|omit)\w*|\bleav\w+ out|\b(?:except|instead of|rather than|apart from|other than)\b"
-    r"|\bnot)\b[^.;:,\n]*$",
+    r"|\b(?:ignor|skip|exclud|omit)(?:e|p?ing)?|\b(?:except|instead of|rather than|apart from|other than)|\bnot)"
+    r"\s+(?:(?:the|any|anything|work|changes|branch|commit|of|on|in|at|from)\s+)*[`'\"(]?$",
     re.IGNORECASE,
 )
 
 
 def points_at(name, text):
     """Whether a prompt names this branch or commit as what to look at: not only an ancestor or an earlier state of
-    it, such as fix~1 or fix@{1}, and not only to leave it out. Other wordings can still go unnoticed."""
+    it, such as fix~1 or fix@{1}, and not only to leave it out. It knows common wordings only, so it can err both ways
+    on an unusual one."""
     for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
-        if not re.match(r"[`'\"]?(?:[~^]|@\{)", text[match.end() :]):
-            clause = re.split(r"[.!?]\s", text[: match.start()])[-1]
-            if not LEFT_OUT.search(clause):
-                return True
+        before, after = text[: match.start()], text[match.end() :]
+        # fix^! and fix^{commit} still mean the commit itself.
+        earlier = re.match(r"[`'\"]?(?:~|\^(?![!{])|@\{)", after)
+        left_out = LEFT_OUT.search(before) or (
+            re.search(r"\bleav(?:e|ing)\s+(?:(?:the|branch|commit)\s+)*[`'\"]?$", before, re.IGNORECASE)
+            and re.match(r"[`'\"]?\s+out\b", after)
+        )
+        if not earlier and not left_out:
+            return True
     return False
 
 
@@ -282,8 +289,8 @@ def reviewed_last(evidence):
         if final and final in one.commits and (blocks or any(points_at(word, prompt) for word in words)):
             return True
         # What the branches held when it was asked says more than what happened to files later. The commit that main
-        # held at the start is only what to compare with. Nothing here guesses from a prompt's other words. So a
-        # finding counts as soon as the final commit was there to look at, and a clean review only if it was named.
+        # held at the start is only what to compare with. A finding counts as soon as the final commit was there to
+        # look at, and a clean review only if the prompt points at it.
         base = evidence.start["git"]["refs"].get("refs/heads/main")
         tips, held, others = tips_then(one), held_then(one), set(one.commits) - {base}
         named = [name for name, tip in held.items() if tip == final]
