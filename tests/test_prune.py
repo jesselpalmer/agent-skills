@@ -57,8 +57,8 @@ class LocalDeletion(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def delete(self, success=False, exclusive=True, ref=REF):
-        result = self.run_cmd(sys.executable, SCRIPT, *(["--exclusive"] if exclusive else []), ref, self.head)
+    def delete(self, success=False, flags=("--exclusive",), ref=REF):
+        result = self.run_cmd(sys.executable, SCRIPT, *flags, ref, self.head)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         return result
 
@@ -124,10 +124,54 @@ exec "$REAL_GIT" "$@"
         self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
 
     def test_exclusion_and_linked_checkout(self):
-        self.delete(exclusive=False)
+        self.delete(flags=())
+        self.delete(flags=("--exclusive", "--accept-race"))
         self.git("worktree", "add", "other", "topic")
         self.delete()
         self.assertEqual(self.git("rev-parse", REF), self.head)
+
+    def test_accepted_race_keeps_every_check(self):
+        flags = ("--accept-race",)
+        self.git("worktree", "add", "other", "topic")
+        self.delete(flags=flags)
+        self.git("worktree", "remove", "other")
+        self.git("switch", "topic")
+        self.git("commit", "--allow-empty", "-m", "moved")
+        moved = self.git("rev-parse", "HEAD")
+        self.git("switch", "main")
+        self.assertIn("mismatch", self.delete(flags=flags).stderr)
+        verified, self.head = self.head, moved
+        self.delete(flags=flags)
+        self.assertEqual(self.git("rev-parse", REF), moved)
+        self.git("branch", "-f", "topic", verified)
+        self.head = verified
+        if self.supported:
+            # An outside writer that moves the branch after the first check is still refused.
+            self.hook(f'if test "$1" = preparing; then echo "{self.first}" > .git/{REF}; fi')
+            self.delete(flags=flags)
+            self.assertEqual((self.root / ".git" / REF).read_text().strip(), self.first)
+            (self.root / ".git/hooks/reference-transaction").unlink()
+            (self.root / ".git" / REF).write_text(self.head + "\n")
+        self.delete(success=self.supported, flags=flags)
+        self.assertEqual(self.git("branch", "--list", "topic"), "" if self.supported else "topic")
+
+    def test_checkout_that_races_the_deletion_is_reported(self):
+        if not self.supported:
+            self.skipTest("Git lacks configured hooks")
+        self.git("worktree", "add", "--detach", "other")
+        # Git has already checked for checkouts by the time it runs this hook.
+        head = self.root / ".git/worktrees/other/HEAD"
+        for flag in ("--accept-race", "--exclusive"):
+            with self.subTest(flag=flag):
+                self.hook(f'if test "$1" = prepared; then echo "ref: {REF}" > "{head}"; fi')
+                error = self.delete(flags=(flag,)).stderr
+                self.assertIn("a checkout moved to refs/heads/topic", error)
+                self.assertIn(self.head, error)
+                self.assertEqual(self.git("branch", "--list", "topic"), "")
+                (self.root / ".git/hooks/reference-transaction").unlink()
+                self.git("branch", "topic", self.head)
+                self.assertEqual(self.git("-C", "other", "status", "--porcelain"), "")
+                self.git("-C", "other", "checkout", "--detach")
 
     def test_native_veto(self):
         self.hook('test "$1" != prepared')

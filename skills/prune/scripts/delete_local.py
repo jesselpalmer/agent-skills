@@ -33,11 +33,18 @@ def guard(ref, oid, phase):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    # Either way the checks below are the same. The flag records what the caller established.
+    control = parser.add_mutually_exclusive_group(required=True)
+    control.add_argument(
         "--exclusive",
-        required=True,
         action="store_true",
         help="I verified prune eligibility and exclude competing use through deletion",
+    )
+    control.add_argument(
+        "--accept-race",
+        action="store_true",
+        help="I verified prune eligibility, the user named this branch, nothing is using the"
+        " repository, and I will report that a checkout could still race the deletion",
     )
     parser.add_argument("ref")
     parser.add_argument("oid")
@@ -69,6 +76,9 @@ def main():
     sys.stderr.buffer.writelines(diagnostics)
     if result.returncode != 2:
         sys.exit("absence unverified, reconcile before proceeding")
+    # A checkout that raced the deletion is now on a missing branch.
+    if b"branch " + os.fsencode(ref) in git("worktree", "list", "--porcelain").stdout.splitlines():
+        sys.exit(f"a checkout moved to {ref} during deletion, restore it now: git branch NAME {oid}")
 
 
 if __name__ == "__main__":
