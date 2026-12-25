@@ -279,6 +279,253 @@ class Assessment(GitCase):
         row = self.assess("--branch", "refs/heads/topic", cwd=bare)["candidates"][0]
         self.assertEqual(row["verdict"], "unknown", "a bare repository keeps no reflog")
 
+    def add_remote(self):
+        """A remote that has main and topic, both merged and copied here."""
+        self.host = self.root / "host.git"
+        self.git("clone", "-q", "--bare", str(self.repo), str(self.host))
+        self.git("remote", "add", "origin", str(self.host))
+        self.git("fetch", "-q", "origin")
+        # Newer versions of Git make this on fetch. It is no branch, so it is never listed.
+        self.git("remote", "set-head", "origin", "main")
+
+    def verdicts(self, *args, **options):
+        return {row["name"]: row["verdict"] for row in self.assess(*args, **options)["candidates"]}
+
+    def test_an_inventory_lists_every_kind_and_changes_nothing(self):
+        self.add_remote()
+        self.git("branch", "open", self.git("commit-tree", "-p", "main", "-m", "open work", "main^{tree}"))
+        before = self.snapshot()
+        everything = {
+            str(self.path): "clear",
+            "refs/heads/main": "keep",
+            "refs/heads/open": "needs-proof",
+            "refs/heads/topic": "clear",
+            "refs/remotes/origin/main": "keep",
+            "refs/remotes/origin/topic": "clear",
+        }
+        self.assertEqual(self.verdicts(), everything)
+        self.assertEqual(self.verdicts("--scope", "all"), everything)
+        self.assertEqual(self.verdicts(target="refs/remotes/origin/main"), everything)
+        self.assertEqual(self.snapshot(), before)
+        for scope, start in (("remote", "refs/remotes/"), ("worktrees", str(self.path))):
+            found = {name: verdict for name, verdict in everything.items() if name.startswith(start)}
+            self.assertEqual(self.verdicts("--scope", scope), found)
+        # The worktree isn't going in this one, so it still needs its branch.
+        local = {name: verdict for name, verdict in everything.items() if name.startswith("refs/heads/")}
+        self.assertEqual(self.verdicts("--scope", "local"), {**local, "refs/heads/topic": "keep"})
+
+    def test_an_inventory_does_not_mix_with_named_candidates(self):
+        command = [
+            sys.executable,
+            "-B",
+            str(SCRIPT),
+            "--target",
+            "main",
+            "--scope",
+            "all",
+            "--branch",
+            "refs/heads/topic",
+        ]
+        self.assertEqual(subprocess.run(command, cwd=self.repo, capture_output=True, check=False).returncode, 2)
+
+    def test_a_branch_listed_with_others_is_not_their_backup(self):
+        tip = self.git("commit-tree", "-p", "main", "-m", "only here", "main^{tree}")
+        for name in ("one", "two"):
+            self.git("branch", name, tip)
+        rows = {row["name"]: row for row in self.assess("--scope", "local")["candidates"]}
+        for name in ("one", "two"):
+            self.assertIn("no ref that stays", " ".join(rows[f"refs/heads/{name}"]["proof_needed"]))
+
+    def test_a_remote_branch(self):
+        self.add_remote()
+        name = "refs/remotes/origin/topic"
+        row = self.assess("--branch", name)["candidates"][0]
+        self.assertEqual((row["verdict"], row["oid"]), ("clear", self.tip))
+        self.assertEqual((row["remote"], row["remote_ref"]), ("origin", "refs/heads/topic"))
+        self.assertEqual(self.verdicts("--branch", "refs/remotes/origin/gone"), {"refs/remotes/origin/gone": "absent"})
+        self.git("remote", "set-head", "origin", "topic")
+        self.assertIn("default branch", " ".join(self.assess("--branch", name)["candidates"][0]["reasons"]))
+
+    def test_a_remote_branch_merged_only_here(self):
+        # The target has the work, and nothing else on the remote does.
+        self.add_remote()
+        later = self.commit("later", cwd=self.path, later="x")
+        self.git("push", "-q", "origin", "topic", cwd=self.path)
+        self.git("merge", "-q", "--ff-only", "topic")
+        row = self.assess("--branch", "refs/remotes/origin/topic")["candidates"][0]
+        self.assertEqual((row["verdict"], row["oid"]), ("needs-proof", later))
+        self.assertIn("no other branch copied from origin", row["proof_needed"][0])
+
+    def test_work_that_only_a_remote_branch_log_remembers(self):
+        self.add_remote()
+        lost = self.git("commit-tree", "-p", "main", "-m", "pushed", "main^{tree}")
+        for oid in (lost, self.tip):
+            self.git("push", "-q", "--force", "origin", f"{oid}:refs/heads/topic")
+        row = self.assess("--branch", "refs/remotes/origin/topic")["candidates"][0]
+        self.assertEqual(row["verdict"], "keep")
+        self.assertIn(lost[:12], " ".join(row["reasons"]))
+
+    def test_a_copied_pull_request_is_no_remote_branch(self):
+        self.add_remote()
+        self.git("config", "--add", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*")
+        self.git("update-ref", "refs/remotes/origin/pr/5", self.tip)
+        found = self.assess("--scope", "remote")
+        self.assertEqual(found["not_listed"], ["refs/remotes/origin/pr/5"])
+        self.assertNotIn("refs/remotes/origin/pr/5", [row["name"] for row in found["candidates"]])
+        row = self.assess("--branch", "refs/remotes/origin/pr/5")["candidates"][0]
+        self.assertEqual(row["verdict"], "keep")
+        self.assertIn("isn't a copy of one branch", " ".join(row["reasons"]))
+
+    def test_copies_of_uncertain_origin_are_listed_and_kept(self):
+        self.git("update-ref", "refs/remotes/team/fork/topic", self.tip)
+        name = {"refs/remotes/team/fork/topic": "keep"}
+        self.assertEqual(self.verdicts("--scope", "remote"), name, "no remote is configured")
+        for remote in ("team", "team/fork"):
+            self.git("config", f"remote.{remote}.fetch", f"+refs/heads/*:refs/remotes/{remote}/*")
+        self.assertEqual(self.verdicts("--scope", "remote"), name, "either remote could have it")
+
+    def test_a_stale_default_is_no_backup_in_an_inventory(self):
+        self.add_remote()
+        tip = self.git("commit-tree", "-p", "main", "-m", "old", "main^{tree}")
+        for name in ("master", "topic"):
+            self.git("update-ref", f"refs/remotes/origin/{name}", tip)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+        self.git("merge", "-q", "--ff-only", tip)
+        gone = ("--also-removing", "refs/remotes/origin/master")
+        for how in (("--scope", "remote"), ("--branch", "refs/remotes/origin/topic")):
+            self.assertEqual(self.verdicts(*how, *gone)["refs/remotes/origin/topic"], "needs-proof")
+
+    def test_a_remote_branch_that_a_local_one_tracks(self):
+        self.add_remote()
+        self.git("branch", "-q", "--set-upstream-to=origin/topic", "topic")
+        name = "refs/remotes/origin/topic"
+        row = self.assess("--branch", name)["candidates"][0]
+        self.assertEqual((row["verdict"], row["unknown"]), ("unknown", ["refs/heads/topic tracks it and stays"]))
+        self.assertEqual(self.verdicts()[name], "clear", "both are going")
+
+    def test_refs_that_do_not_show_what_stays_on_the_remote(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=old)
+        self.git("push", "-q", "origin", "main")
+        self.git("merge", "-q", "--no-edit", "topic")  # Only here. The remote's main still lacks it.
+        default = "+refs/heads/*:refs/remotes/origin/*"
+        for extra in (None, "refs/heads/main:refs/heads/main", "+refs/heads/*:refs/remotes/mirror/*"):
+            with self.subTest(extra=extra):
+                self.git("config", "--replace-all", "remote.origin.fetch", default)
+                if extra:
+                    self.git("config", "--add", "remote.origin.fetch", extra)
+                self.git("update-ref", "refs/remotes/mirror/topic", old)
+                found = self.assess("--branch", "refs/remotes/origin/topic")
+                self.assertEqual([row["path"] for row in found["named_commits"]], ["job"])
+                self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+                self.assertIn("no other branch copied from origin", " ".join(found["candidates"][0]["proof_needed"]))
+
+    def test_the_search_covers_the_tree_whatever_the_work_tree_setting(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=old)
+        for folder in ("..", str(self.repo)):
+            self.git("config", "core.worktree", folder)
+            found = self.assess("--branch", "refs/heads/topic")
+            self.assertEqual([row["path"] for row in found["named_commits"]], ["job"])
+
+    def test_a_remote_that_pushes_elsewhere(self):
+        self.add_remote()
+        self.git("remote", "set-url", "--push", "origin", "https://user:hidden@example.org/fork")
+        found = self.assess("--branch", "refs/remotes/origin/topic")
+        self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+        self.assertIn("pushes to another address", found["candidates"][0]["unknown"][0])
+        self.assertNotIn("hidden", json.dumps(found))
+
+    def test_one_copy_of_unknown_origin_does_not_hold_the_rest(self):
+        self.git("update-ref", "refs/remotes/git-svn", self.tip)
+        found = self.verdicts()
+        self.assertEqual((found["refs/remotes/git-svn"], found["refs/heads/topic"]), ("keep", "clear"))
+
+    def test_a_broken_worktree_does_not_hide_the_rest(self):
+        (self.path / ".git").write_text("gitdir: /nowhere\n")
+        self.git("branch", "done")
+        found = self.verdicts()
+        self.assertEqual((found[str(self.path)], found["refs/heads/topic"]), ("unknown", "keep"))
+        self.assertEqual(found["refs/heads/done"], "clear")
+
+    def test_an_unreadable_file_is_a_gap_in_the_search(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=old)
+        blob = self.git("rev-parse", "main:job")
+        (self.repo / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        row = self.assess("--branch", "refs/heads/topic")["candidates"][0]
+        self.assertEqual(row["verdict"], "unknown")
+        self.assertIn("could not be fully searched", " ".join(row["unknown"]))
+
+    def test_ids_beside_other_characters_and_unusual_branch_names(self):
+        old = self.leave_old_history()
+        self.git("branch", "-m", "topic", "fix\u3000x\u2028y")
+        name = "refs/heads/fix\u3000x\u2028y"
+        for text in (f"ref{old[:7]}", f"tree%2F{old}", f"{old}abc", f"{old[:7]}build"):
+            with self.subTest(text=text):
+                self.commit("read it", job=text)
+                found = self.assess("--branch", name)
+                self.assertEqual([row["held_by"] for row in found["named_commits"]], [[name]])
+                self.assertIn("job names", " ".join(found["candidates"][0]["unknown"]))
+
+    def leave_old_history(self):
+        """Work whose commits only `topic` holds, here and on the remote, while main has a rewritten copy."""
+        self.add_remote()
+        old = self.commit("old history", cwd=self.path, later="x")
+        self.git("push", "-q", "origin", "topic", cwd=self.path)
+        self.git("worktree", "remove", str(self.path))
+        self.commit("rewritten", later="x")
+        return old
+
+    def test_files_that_name_a_dropped_commit(self):
+        old = self.leave_old_history()
+        (self.repo / "sub").mkdir()
+        (self.repo / "sub/job.yaml").write_text(f"secret words\ncommit: {old[:7].upper()}\nagain: {old}\n")
+        self.commit("read it", other=f"{self.tip} is on main, {old[:6]} is too short, 1234567 is nothing\n")
+        self.git("push", "-q", "origin", "main")
+        for name, place in (("refs/heads/topic", "this repository"), ("refs/remotes/origin/topic", "origin")):
+            with self.subTest(place=place):
+                # From a subfolder, all of the tree still counts.
+                found = self.assess("--branch", name, cwd=self.repo / "sub")
+                (row,) = found["named_commits"]
+                self.assertEqual((row["commit"], row["dropped_from"], row["held_by"]), (old, place, [name]))
+                self.assertEqual((row["path"], row["lines"], row["mentions"]), ("sub/job.yaml", [2, 3], 2))
+                self.assertNotIn("secret words", json.dumps(found))
+                (branch,) = found["candidates"]
+                self.assertEqual(branch["verdict"], "unknown")
+                self.assertIn(f"sub/job.yaml names {old[:12]}", " ".join(branch["unknown"]))
+
+    def test_what_still_holds_a_named_commit(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=old)
+        remote = ("--branch", "refs/remotes/origin/topic")
+        # A clone of the remote never gets this repository's own tags.
+        self.git("tag", "backup", old)
+        self.assertEqual(len(self.assess(*remote)["named_commits"]), 1)
+        self.assertEqual(self.assess("--branch", "refs/heads/topic")["named_commits"], [])
+        # Another branch on the remote does hold it, unless that one is going too.
+        self.git("push", "-q", "origin", f"{old}:refs/heads/copy")
+        self.assertEqual(self.assess(*remote)["named_commits"], [])
+        (row,) = self.assess(*remote, "--also-removing", "refs/remotes/origin/copy")["named_commits"]
+        self.assertEqual(row["held_by"], ["refs/remotes/origin/copy", "refs/remotes/origin/topic"])
+
+    def test_another_maintained_branch_that_names_a_commit(self):
+        old = self.leave_old_history()
+        self.git("branch", "release")
+        self.git("switch", "-q", "release")
+        # Git treats this file as binary, and a build may read it all the same.
+        self.commit("read it", **{".gitattributes": "job binary\n", "job": old})
+        remote = ("--branch", "refs/remotes/origin/topic")
+        self.assertEqual(self.assess(*remote)["named_commits"], [])
+        (row,) = self.assess(*remote, "--search", "release")["named_commits"]
+        self.assertEqual((row["revision"], row["path"]), ("release", "job"))
+        self.assertIn("can't be searched", self.assess(*remote, "--search", "gone", status=3)["error"])
+
+    def test_a_remote_ref_from_no_configured_remote(self):
+        self.git("update-ref", "refs/remotes/old/topic", self.tip)
+        found = self.assess("--branch", "refs/heads/topic", "--also-removing", "refs/remotes/old/topic")
+        self.assertIn("its repository is unknown", " ".join(found["candidates"][0]["unknown"]))
+
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])
 

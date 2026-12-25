@@ -48,21 +48,28 @@ When cleanup needs a user decision, open the first request with **Recommendation
 
 ### Collect the local facts
 
-Set `prune_dir` to the physical directory of this trusted skill. The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, and commits that would lose their last lasting ref. Before running it verify that it and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, without redirection through any component, and that it matches its checksum.
+Set `prune_dir` to the physical directory of this trusted skill. The [assessment helper](scripts/assess.py) gathers local Git evidence for rules 1 to 5 in one read-only pass: registration, checkouts in use, unfinished operations, changed, ignored and hidden files, integration, commits that would lose their last lasting ref, and files that name a commit the removal would drop. Before running it verify that it and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, without redirection through any component, and that it matches its checksum.
 
 ```sh
+python3 "$prune_dir/scripts/assess.py" --target "$target_ref"
 python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
 ```
 
-Name the whole removal set in one call, so no candidate counts as another's backup. Give every other ref that is going away, such as `refs/remotes/origin/topic`, with `--also-removing`. Then act on each verdict:
+The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again.
+
+The second form names that whole set in one call, so no candidate counts as another's backup. Give every other ref that is going away with `--also-removing`. Name a remote branch by its copy here, such as `refs/remotes/origin/topic`. The helper contacts no remote, so its copies can miss live branches, and a deleted one can wrongly count as still holding a commit. List the live branches yourself. Check that each candidate's `oid` matches, and pass each copy whose live branch is gone or has moved with `--also-removing`.
+
+Then act on each verdict:
 
 - `keep`: keep it.
 - `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
 - `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
 - `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
-- `absent`: there is no such local branch.
+- `absent`: there is no such ref here. This says nothing about the live remote.
 
-None of them gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
+`named_commits` lists each file in the target that names a commit the removal would drop, for rule 2. Search other maintained branches too, with a `--search` for each. Find out how each file is read before you apply that rule. A mention in prose needs no hold. An empty list covers only the text of files in the revisions searched, not link targets, submodule entries or UTF-16. For a remote the helper counts no tags, because it can't see which ones are there.
+
+No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 
 ### Record and recover delivery removals
 
