@@ -104,3 +104,5 @@ Use trusted Git with the files backend and configured reference transaction hook
 ## Report
 
 State the repository, scope, and whether anything changed. Separate eligible previews, verified removals, already absent resources, retained items, and unresolved attempts. Give paths or qualified refs, revisions, integration evidence, and specific reasons for holds. Include coverage gaps and the smallest useful next action, such as a scoped removal request after a preview. Omit secrets.
+
+For each deletion you propose or ask the user to approve, say where it would run (this machine, or which host and through which tool or account) and whether permission to delete there is confirmed, denied or unknown. Rely on what the host and environment already report. Never test access with a write. Being able to read or push does not confirm permission to delete. When it is denied or unknown, say so before asking for approval and name another place it could run, such as the user's own machine.
