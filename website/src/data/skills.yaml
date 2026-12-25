@@ -1748,7 +1748,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '139634838ce7'
+    reviewed: '481aebbde146'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
@@ -1774,7 +1774,7 @@ skills:
         quote: Local branches only
         source: skills/prune/SKILL.md
     - what: Live branches on the intended remote
-      when: Only with `prune remote` or `prune all`. Remote deletion is never inferred from local cleanup.
+      when: Only with `prune remote` or `prune all`, or after you approve the listed deletions. Remote deletion is never inferred from local cleanup.
       evidence:
         quote: Live branches on the intended remote only
         source: skills/prune/SKILL.md
