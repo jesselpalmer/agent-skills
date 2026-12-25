@@ -1748,7 +1748,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '461ad99afde9'
+    reviewed: 'f95c955ca615'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
@@ -1769,7 +1769,7 @@ skills:
     - A repository has leftovers from earlier sessions and you want them inventoried.
     canModify:
     - what: Local branches
-      when: Only with `prune local` or `prune all`, and only branches that pass every shared cleanup check.
+      when: Only with `prune local` or `prune all`, or when you name the branches, and only branches that pass every shared cleanup check.
       evidence:
         quote: Local branches only
         source: skills/prune/SKILL.md
@@ -1826,7 +1826,7 @@ skills:
     needs:
     - A Git repository. If the request and context do not make clear which one, it asks before any live reads.
     - 'For remote branches: access to the host, and a deletion that can be bound to the exact verified commit. If any safeguard is unavailable, the branch is skipped.'
-    - 'For local branches: trusted Git with the files backend and configured reference transaction hooks (tested on Git 2.54), plus exclusive control across all linked checkouts and writers. If exclusion cannot be established, local deletion is held.'
+    - 'For local branches: trusted Git with the files backend and configured reference transaction hooks (tested on Git 2.54), plus exclusive control across all linked checkouts and writers. If exclusion cannot be established, local deletion is held, unless you named the branch and nothing is using the repository. The report then says which race remained.'
     needsEvidence:
     - quote: If none is clear, ask which repository before any live reads.
       source: skills/prune/SKILL.md
