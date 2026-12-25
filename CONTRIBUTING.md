@@ -1,6 +1,6 @@
 # Contributing to Codepail
 
-Thanks for helping improve Codepail. This guide covers how to set up the repository, run the checks, and write commits and pull requests. Most changes here are written with a coding agent, so these rules apply to agents as much as to people. [AGENTS.md](AGENTS.md) points agents to this file.
+Thanks for helping improve Codepail. This guide covers how to set up the repository, run the checks, and write commits and pull requests. Most changes here are written with a coding agent, so these rules apply to agents as much as to people. [AGENTS.md](AGENTS.md) points agents to this file and to the skills. `CLAUDE.md` only imports it, so edit `AGENTS.md`.
 
 ## Report a bug or ask for a change
 
