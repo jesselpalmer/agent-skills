@@ -1174,7 +1174,7 @@ skills:
     - skill: release
       basis: installs this skill
   coverage:
-    reviewed: '3933292af574'
+    reviewed: 'ce991acfd2a8'
     job: check
     line: 'Find what the tests miss and add focused tests.'
     reach: local
