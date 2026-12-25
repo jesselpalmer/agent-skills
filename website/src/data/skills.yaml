@@ -1748,7 +1748,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '481aebbde146'
+    reviewed: '461ad99afde9'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks
@@ -1843,7 +1843,7 @@ skills:
       source: README.md
     - prompt: prune all
       source: README.md
-    output: The repository, the scope and whether anything changed. Eligible previews, verified removals, already absent resources, retained items and unresolved attempts are listed separately, with paths or qualified refs, revisions, integration evidence and the specific reason for each hold. It ends with coverage gaps and the smallest useful next action.
+    output: The repository, the scope and whether anything changed. Eligible previews, verified removals, already absent resources, retained items and unresolved attempts are listed separately, with paths or qualified refs, revisions, integration evidence and the specific reason for each hold. Proposed deletions say where they would run and whether access is confirmed. When merged branches keep piling up on the remote, it recommends a lasting fix. It ends with coverage gaps and the smallest useful next action.
     outputSections:
     - eligible previews
     - verified removals
