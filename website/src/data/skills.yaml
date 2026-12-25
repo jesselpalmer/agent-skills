@@ -1174,7 +1174,7 @@ skills:
     - skill: release
       basis: installs this skill
   coverage:
-    reviewed: '3933292af574'
+    reviewed: 'ce991acfd2a8'
     job: check
     line: 'Find what the tests miss and add focused tests.'
     reach: local
@@ -1869,9 +1869,9 @@ skills:
     - skill: deliver
       basis: installs this skill
   retro:
-    reviewed: 'ea7afb4bde0a'
+    reviewed: '9a2039232d4f'
     job: tidy
-    line: 'Find reusable improvements to the skills from this chat.'
+    line: 'Find reusable improvements to the skills from past runs.'
     reach: reads
     reachEvidence:
       quote: Both modes are **read-only** and work without Git or other installed skills.
@@ -1917,14 +1917,22 @@ skills:
       evidence:
         quote: Review only that run and later work that shows its effects, leave clearly unrelated chats unopened, and say which run you chose.
         source: skills/retro/SKILL.md
+    - say: How have the skills worked across this project?
+      sayIn: README.md
+      effect: Reviews the latest run of each skill in the project history your agent can read, up to ten, and lists the runs it reviewed.
+      evidence:
+        quote: Take the newest first and at most ten unless the user sets another number.
+        source: skills/retro/SKILL.md
     needs:
-    - The chat where the work happened. Run it there, or name a skill to review its latest run in the project history your agent can read.
+    - The chat where the work happened. Run it there, or ask about a named skill or the whole project to review runs in the project history your agent can read.
     - Nothing else. It works without Git or other installed skills.
     - Readable skill sources for the comparison. If it cannot tell which copy would load, it marks coverage unknown and says what evidence would settle it.
     needsEvidence:
     - quote: Run `retro` in the chat where the work happened.
       source: README.md
     - quote: When the user names a skill and asks to review its run, and this chat has no run of it, not counting this retrospective, treat that as a request to review its latest run in the history you may read for this project.
+      source: skills/retro/SKILL.md
+    - quote: When the user asks how skills have worked across this project, or in several of its chats, review recent runs in the history you may read for this project, including any in this chat except this retrospective.
       source: skills/retro/SKILL.md
     - quote: Both modes are **read-only** and work without Git or other installed skills.
       source: skills/retro/SKILL.md
